@@ -201,29 +201,63 @@ def _complete_body(analysis: NewsAnalysis, item: NewsItem) -> str | None:
 
 
 class OpenAICompatibleNewsAnalyzer:
-    """Optional strict-schema adapter for an approved OpenAI-compatible endpoint."""
+    """Chat-completions adapter for OpenRouter or another approved OpenAI-style endpoint.
 
-    def __init__(self, base_url: str, api_key: str, model: str) -> None:
-        self.base_url, self.api_key, self.model = base_url.rstrip("/"), api_key, model
+    Like the Gemini adapter, it tries the configured model, then each fallback
+    model when one is overloaded, rate-limited, unavailable or times out.
+    """
+
+    def __init__(self, base_url: str, api_key: str, model: str, fallback_models: tuple[str, ...] = (),
+                 provider: str = "openai-compatible") -> None:
+        self.base_url, self.api_key, self.provider = base_url.rstrip("/"), api_key, provider
+        self.models = tuple(dict.fromkeys((model, *fallback_models)))
         self._client = httpx.AsyncClient(timeout=90.0, limits=httpx.Limits(max_keepalive_connections=10, max_connections=20))
 
     async def close(self) -> None:
         await self._client.aclose()
 
     async def analyse(self, item: NewsItem, source: Source) -> NewsAnalysis:
-        prompt = _editor_prompt(item, source)
-        payload = {"model": self.model, "messages": [{"role": "user", "content": prompt}], "response_format": {"type": "json_object"}}
-        headers = {"Authorization": f"Bearer {self.api_key}"}
-        response = await self._client.post(f"{self.base_url}/chat/completions", json=payload, headers=headers)
-        response.raise_for_status()
-        content = response.json()["choices"][0]["message"]["content"]
-        analysis = NewsAnalysis.model_validate_json(content)
-        # Deterministic policy is authoritative over model self-assessment.
-        risk, reasons = assess_risk(f"{item.source_title}\n{item.clean_text}", analysis.regulatory_status, source.trust_tier)
-        return analysis.model_copy(update={"source_tier": source.trust_tier, "risk_level": risk, "risk_reasons": reasons,
-                                           "image_url": item.image_url or analysis.image_url,
-                                           "varoom_body": _complete_body(analysis, item),
-                                           "model_provider": "openai-compatible", "model_version": self.model})
+        messages = [{"role": "user", "content": _editor_prompt(item, source)}]
+        headers = {"Authorization": f"Bearer {self.api_key}", "X-Title": "VaRoom Property News"}
+        for index, model in enumerate(self.models):
+            last = index + 1 == len(self.models)
+            try:
+                response = await self._client.post(f"{self.base_url}/chat/completions", headers=headers, json={
+                    "model": model, "messages": messages, "response_format": {"type": "json_object"},
+                    # Room for the full-length story body; a cut-off answer is invalid JSON.
+                    "max_tokens": 8000})
+            except httpx.TransportError as error:
+                if last:
+                    raise
+                logger.warning("AI model %s failed (%s); trying %s", model, type(error).__name__, self.models[index + 1])
+                continue
+            response = _with_embedded_error_status(response)
+            if response.status_code in MODEL_FALLBACK_STATUS and not last:
+                logger.warning("AI model %s returned %d; trying %s", model, response.status_code, self.models[index + 1])
+                continue
+            response.raise_for_status()
+            content = response.json()["choices"][0]["message"]["content"] or ""
+            # Some models wrap the JSON in a code fence despite JSON mode.
+            content = content[content.find("{"):content.rfind("}") + 1]
+            if not content:
+                raise ValueError("AI model returned no JSON analysis")
+            return _finalise(NewsAnalysis.model_validate_json(content), item, source, self.provider, model)
+        raise RuntimeError("No AI model configured")
+
+
+def _with_embedded_error_status(response: httpx.Response) -> httpx.Response:
+    """OpenRouter can report an upstream failure inside a 200; give it its real status."""
+    if response.status_code != 200:
+        return response
+    try:
+        error = response.json().get("error")
+    except (ValueError, AttributeError):
+        return response
+    if not error:
+        return response
+    code = error.get("code") if isinstance(error, dict) else None
+    status = code if isinstance(code, int) and code >= 400 else 502
+    return httpx.Response(status, content=response.content, headers=response.headers, request=response.request)
 
 
 class GeminiNewsAnalyzer:
@@ -264,13 +298,17 @@ class GeminiNewsAnalyzer:
         content = "".join(str(part.get("text", "")) for part in parts)
         if not content:
             raise ValueError("Gemini returned no JSON analysis")
-        analysis = NewsAnalysis.model_validate_json(content)
-        risk, reasons = assess_risk(f"{item.source_title}\n{item.clean_text}", analysis.regulatory_status, source.trust_tier)
-        return analysis.model_copy(update={"source_tier": source.trust_tier, "risk_level": risk, "risk_reasons": reasons,
-                                           "category": _allowed_category(analysis),
-                                           "varoom_body": _complete_body(analysis, item),
-                                           "image_url": item.image_url or analysis.image_url,
-                                           "model_provider": "gemini", "model_version": model})
+        return _finalise(NewsAnalysis.model_validate_json(content), item, source, "gemini", model)
+
+
+def _finalise(analysis: NewsAnalysis, item: NewsItem, source: Source, provider: str, model: str) -> NewsAnalysis:
+    # Deterministic policy is authoritative over model self-assessment.
+    risk, reasons = assess_risk(f"{item.source_title}\n{item.clean_text}", analysis.regulatory_status, source.trust_tier)
+    return analysis.model_copy(update={"source_tier": source.trust_tier, "risk_level": risk, "risk_reasons": reasons,
+                                       "category": _allowed_category(analysis),
+                                       "varoom_body": _complete_body(analysis, item),
+                                       "image_url": item.image_url or analysis.image_url,
+                                       "model_provider": provider, "model_version": model})
 
 
 def _allowed_category(analysis: NewsAnalysis) -> str | None:
@@ -279,12 +317,12 @@ def _allowed_category(analysis: NewsAnalysis) -> str | None:
     if analysis.category in PROPERTY_CATEGORIES:
         return analysis.category
     if analysis.category:
-        logger.warning("Gemini returned unsupported category %r; using 'property'", analysis.category)
+        logger.warning("AI model returned unsupported category %r; using 'property'", analysis.category)
     return "property" if analysis.relevant else None
 
 
 RETRYABLE_PROVIDER_STATUS = {429, 500, 502, 503, 504}
-# Statuses for which another Gemini model is tried (404: model retired).
+# Statuses for which another model is tried (404: model retired or unknown).
 MODEL_FALLBACK_STATUS = RETRYABLE_PROVIDER_STATUS | {404}
 
 
@@ -372,6 +410,8 @@ def build_analyzer(config: Settings) -> NewsAnalyzer:
     if config.ai_provider == "gemini" and config.ai_api_key and config.ai_model:
         fallback_models = (config.ai_fallback_model,) if config.ai_fallback_model else ()
         return FallbackNewsAnalyzer(GeminiNewsAnalyzer(config.ai_api_key, config.ai_model, fallback_models))
-    if config.ai_provider == "openai-compatible" and config.ai_base_url and config.ai_api_key and config.ai_model:
-        return FallbackNewsAnalyzer(OpenAICompatibleNewsAnalyzer(config.ai_base_url, config.ai_api_key, config.ai_model))
+    if config.ai_provider in {"openrouter", "openai-compatible"} and config.ai_base_url and config.ai_api_key and config.ai_model:
+        fallback_models = (config.ai_fallback_model,) if config.ai_fallback_model else ()
+        return FallbackNewsAnalyzer(OpenAICompatibleNewsAnalyzer(
+            config.ai_base_url, config.ai_api_key, config.ai_model, fallback_models, provider=config.ai_provider))
     return RulesBasedNewsAnalyzer()
