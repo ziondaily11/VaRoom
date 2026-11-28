@@ -5,6 +5,15 @@ from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from urllib.parse import urlparse
 
+# Kenya has no daylight saving, so East Africa Time is always UTC+3.
+EAST_AFRICA_TIME = timezone(timedelta(hours=3), "EAT")
+
+
+def start_of_current_month(now: datetime | None = None) -> datetime:
+    """Midnight on the 1st of this month in Kenya: only news from this month qualifies."""
+    local = (now or datetime.now(timezone.utc)).astimezone(EAST_AFRICA_TIME)
+    return local.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+
 # Phrases, matched as whole words. Single words such as "values" or "mission"
 # also occur in real news ("property values", "National Land Commission").
 INSTITUTIONAL_PHRASES = (
@@ -101,7 +110,7 @@ def parse_source_date(value: str | None) -> datetime | None:
 
 
 def classify_quality(title: str, text: str, url: str, published_at: datetime | None,
-                     *, now: datetime | None = None, max_age_days: int = 90,
+                     *, now: datetime | None = None,
                      allow_evergreen: bool = False) -> tuple[str, str] | None:
     title_text = " ".join(title.split()).strip()
     sample = f"{title_text}\n{text[:1600]}"
@@ -117,8 +126,9 @@ def classify_quality(title: str, text: str, url: str, published_at: datetime | N
     date_value = published_at if published_at.tzinfo else published_at.replace(tzinfo=timezone.utc)
     if date_value > current + timedelta(days=1):
         return "INVALID_PUBLICATION_DATE", "source publication date is in the future"
-    if not allow_evergreen and date_value < current - timedelta(days=max_age_days):
-        return "TOO_OLD", f"source_published_at={date_value.date()} max_age_days={max_age_days}"
+    month_start = start_of_current_month(current)
+    if not allow_evergreen and date_value < month_start:
+        return "TOO_OLD", f"source_published_at={date_value.date()} before {month_start:%Y-%m-01} (not this month)"
     words = re.findall(r"\b[\w'-]+\b", text)
     if len(words) < 40 or len(text.strip()) < 240:
         return "LOW_INFORMATION_DENSITY", f"word_count={len(words)} character_count={len(text.strip())}"
