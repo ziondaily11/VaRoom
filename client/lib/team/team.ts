@@ -13,11 +13,11 @@ export const TEAM_ROLES: Array<{ key: TeamRole; label: string; desc: string }> =
   { key: 'finance', label: 'Finance', desc: 'Plans, billing and analytics' },
 ];
 
-export interface TeamPerson { id: string; full_name: string | null; username: string | null; avatar_url: string | null }
+export interface TeamPerson { id: string; full_name: string | null; username: string | null; avatar_url: string | null; verified?: boolean | null }
 export interface TeamMember { member: TeamPerson; roles: TeamRole[]; status: 'invited' | 'active' }
 export interface Membership { host: TeamPerson; roles: TeamRole[]; status: 'invited' | 'active' }
 
-const PERSON = 'id,full_name,username,avatar_url';
+const PERSON = 'id,full_name,username,avatar_url,verified';
 
 export async function loadTeam(client: SupabaseClient, hostId: string): Promise<TeamMember[]> {
   const { data, error } = await client.from('host_team_members')

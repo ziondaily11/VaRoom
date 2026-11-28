@@ -11,6 +11,8 @@ export interface ShellIdentity {
   avatar_url: string | null;
   email: string;
   role?: string | null;
+  /** A host verified by VaRoom (from the signed-in profile only). */
+  verified?: boolean;
 }
 
 /** Host sidebar placeholder for server render and first client render. */
@@ -58,7 +60,7 @@ export function storedIdentity(active: StoredAccountLike, fallback: ShellIdentit
 
 export interface IdentitySources {
   authUser: { id: string; email?: string | null; user_metadata?: unknown } | null;
-  profile: { id: string; full_name?: string | null; username?: string | null; avatar_url?: string | null; role?: string | null } | null;
+  profile: { id: string; full_name?: string | null; username?: string | null; avatar_url?: string | null; role?: string | null; verified?: boolean | null } | null;
   hasMounted: boolean;
   stored: ShellIdentity | null;
   initial: ShellIdentity;
@@ -75,6 +77,7 @@ export function resolveShellIdentity({ authUser, profile, hasMounted, stored, in
       avatar_url: profile.avatar_url || metadata.avatar_url || null,
       email: authUser.email || '',
       role: profile.role,
+      verified: profile.role === 'host' && profile.verified === true,
     };
   }
   if (!hasMounted) return initial;

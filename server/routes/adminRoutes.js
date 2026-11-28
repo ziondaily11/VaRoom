@@ -607,9 +607,13 @@ function createAdminRoutes(supabaseAdmin) {
     const verified = req.body && req.body.verified === true;
     const reason = requiredReason(req, res);
     if (reason === null) return;
-    const { data, error } = await supabaseAdmin.from('profiles').update({ verified }).eq('id', req.params.id).select('id').maybeSingle();
+    // Only hosts are verified: the seal shows on hosts' names and the roof mark on their listings.
+    const { data: profile, error: readError } = await supabaseAdmin.from('profiles').select('id,role').eq('id', req.params.id).maybeSingle();
+    if (readError) return res.status(400).json({ error: readError.message });
+    if (!profile) return res.status(404).json({ error: 'Profile not found' });
+    if (verified && profile.role !== 'host') return res.status(400).json({ error: 'Only hosts can be verified.' });
+    const { error } = await supabaseAdmin.from('profiles').update({ verified }).eq('id', req.params.id);
     if (error) return res.status(400).json({ error: error.message });
-    if (!data) return res.status(404).json({ error: 'Profile not found' });
     await logActivity(req.admin, verified ? 'host_verified' : 'host_verification_removed', 'user', req.params.id, reason);
     if (verified) {
       await createNotification({

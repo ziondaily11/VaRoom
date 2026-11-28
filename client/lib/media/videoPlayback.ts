@@ -30,6 +30,8 @@ export function formatTime(seconds: number): string {
 export interface VideoDetails {
   avatarUrl?: string | null;
   hostName?: string | null;
+  /** The host is verified by VaRoom: the seal follows the name. */
+  hostVerified?: boolean;
   username?: string | null;
   caption?: string | null;
   /** The card's action buttons, repeated under the caption in the phone viewer. */

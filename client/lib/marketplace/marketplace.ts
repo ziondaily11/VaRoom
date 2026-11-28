@@ -46,6 +46,8 @@ export interface MarketplaceListing {
   verified: boolean | null;
   created_at: string;
   host_id: string;
+  /** Its host; `verified` puts the roof mark on the card. */
+  host?: { verified?: boolean | null } | null;
   listing_photos: Array<{ storage_path: string | null }> | null;
   listing_booking_details: BookingDetails | BookingDetails[] | null;
   /** Read for an owner's own cards (/profile, the owner's public profile). */

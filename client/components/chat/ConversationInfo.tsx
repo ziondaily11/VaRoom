@@ -2,6 +2,7 @@ import React from 'react';
 import type { ChatConversation, ChatMessage } from '../../lib/chatCache';
 import type { ChatApi } from '../../lib/chat/chatMedia';
 import { AttachmentThumb } from './MessageMedia';
+import { VerifiedBadge } from '../ui/VerifiedMarks';
 
 // The information column for a person-to-person conversation (ported from
 // public/js/chat-data.js renderProfile and renderInfoAttachments): profile,
@@ -53,7 +54,7 @@ export default function ConversationInfo({ conversation, avatar, online, message
         <div className="avatar-fallback" style={{ background: '#14161c', overflow: 'hidden' }}>
           {avatar || initials(name)}
         </div>
-        <div className="p-name">{name}</div>
+        <div className="p-name">{name}<VerifiedBadge verified={person?.verified} size={17} /></div>
         {person?.username && <div className="p-line">@{person.username}</div>}
         {online !== null && (
           <div className={`profile-status${online ? ' online' : ''}`}>

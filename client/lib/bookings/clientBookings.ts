@@ -8,7 +8,7 @@ import { startListingChat } from '../chat/startChat';
 
 export const CLIENT_BOOKINGS_SELECT = 'id,status,start_date,end_date,hours,start_time,end_time,lease_start_date,lease_months,guest_count,event_type,event_notes,total_price,price_unit,created_at,'
   + 'listing:listings(id,title,location_text,listing_photos(storage_path)),'
-  + 'host:profiles!bookings_host_id_fkey(id,full_name,avatar_url,username)';
+  + 'host:profiles!bookings_host_id_fkey(id,full_name,avatar_url,username,verified)';
 
 export const BOOKINGS_PAGE_SIZE = 8;
 export const PENDING_EXPIRY_MS = 48 * 3600 * 1000;

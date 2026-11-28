@@ -91,6 +91,7 @@ export interface SavedListing {
   under_offer?: boolean | null;
   listing_photos: Array<{ storage_path: string | null }> | null;
   listing_booking_details: SavedListingPrice | SavedListingPrice[] | null;
+  host?: { verified?: boolean | null } | null;
 }
 export interface SavedListingPrice {
   price_amount: number | string | null;
@@ -100,7 +101,8 @@ export interface SavedListingPrice {
 }
 
 const SAVED_SELECT = 'created_at,listing:listings(id,title,location_text,category,availability_status,under_offer,'
-  + 'listing_photos(storage_path),listing_booking_details(price_amount,price_unit,listing_purpose,sale_price_amount))';
+  + 'listing_photos(storage_path),listing_booking_details(price_amount,price_unit,listing_purpose,sale_price_amount),'
+  + 'host:profiles!listings_host_id_fkey(verified))';
 const SAVED_TTL_MS = 2 * 60 * 1000;
 
 let savedListings: { owner: string; version: number; at: number; rows: SavedListing[] } | null = null;

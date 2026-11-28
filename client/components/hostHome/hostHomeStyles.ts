@@ -565,7 +565,6 @@ export const HOST_HOME_STYLES = `
   .host-home-page .card-avatar{ width:38px; height:38px; border-radius:50%; background:var(--red-deep); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:.9rem; flex-shrink:0; overflow:hidden; }
   .host-home-page .card-avatar img{ width:100%; height:100%; object-fit:cover; }
   .host-home-page .card-host-name{ font-weight:700; font-size:.95rem; display:flex; align-items:center; gap:.35rem; color:var(--ink); text-decoration:none; }
-  .host-home-page .verified-tick{ color:var(--red); font-size:.85rem; }
   .host-home-page .card-location{ font-size:.82rem; color:var(--muted); }
   .host-home-page .card-map-link{ color:var(--red); font-weight:600; }
   .host-home-page .card-map-link:hover{ text-decoration:underline; }
@@ -889,7 +888,6 @@ export const HOST_HOME_STYLES = `
   .host-home-page .property-news-kicker,
   .host-home-page .listing-status-banner,
   .host-home-page .property-news-error,
-  .host-home-page .verified-tick{ color:var(--ink); }
   .host-home-page .property-news-status,
   .host-home-page .host-video-upload-btn{
     background:var(--control-active);

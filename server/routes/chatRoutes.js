@@ -50,14 +50,14 @@ async function profilesById(ids) {
   if (!ids.length) return {};
   const { data, error } = await supabaseAdmin
     .from('profiles')
-    .select('id,full_name,username,avatar_url,phone,deactivated_at')
+    .select('id,full_name,username,avatar_url,phone,deactivated_at,verified')
     .in('id', ids);
   if (error) throw error;
   // Return contact fields used elsewhere in the product — never expose auth emails to other conversation participants.
   // A deactivated account shows as "Deactivated account" until it signs in again.
   return Object.fromEntries((data || []).map(({ deactivated_at: deactivatedAt, ...profile }) => [profile.id, deactivatedAt
-    ? { id: profile.id, full_name: 'Deactivated account', username: null, avatar_url: null, phone: null, deactivated: true }
-    : profile]));
+    ? { id: profile.id, full_name: 'Deactivated account', username: null, avatar_url: null, phone: null, deactivated: true, verified: false }
+    : { ...profile, verified: profile.verified === true }]));
 }
 
 // A listing in a chat (shared, or the one a message asks about): what its

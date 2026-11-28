@@ -551,11 +551,6 @@
   text-decoration: underline;
 }
 
-.verified {
-  color: var(--ink, #0f1419);
-  font-size: 0.78rem;
-}
-
 .location {
   color: var(--muted, #536471);
   font-size: 0.74rem;

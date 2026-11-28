@@ -57,6 +57,7 @@ import { pageAfter, type FeedCursorRow } from '../lib/discover/feedCursor';
 import { feedImageHints, feedPhotoSrcSet, isSlideNear, previewPhotoUrl } from '../lib/discover/feedMedia';
 import { afterFeedSettles } from '../lib/discover/deferredWork';
 import { MapLink } from '../components/maps/LocationCard';
+import { VerifiedBadge, VerifiedListingMark } from '../components/ui/VerifiedMarks';
 import { listingAction, statusLabel } from '../lib/listings/listingAction';
 const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
@@ -581,10 +582,10 @@ function ListingCard({
         <div className={styles.cardHead}>
           <div className={styles.hostDetails}>
             <Link className={styles.hostName} href={hostProfilePath(listing.host_id, host.username)}>
-              {hostName}{host.verified && <span className={styles.verified} aria-label="Verified host">✔</span>}
+              {hostName}<VerifiedBadge verified={host.verified} />
             </Link>
             <div className={styles.location}>
-              {host.username ? `@${host.username} · ` : ''}{listing.location_text || ''}
+              {host.username ? `@${host.username} · ` : ''}{listing.location_text || ''}<VerifiedListingMark verified={host.verified} size={14} />
               {' · '}
               <MapLink target={{ kind: 'listing', id: listing.id }} className={styles.mapLink}>View on Map</MapLink>
             </div>

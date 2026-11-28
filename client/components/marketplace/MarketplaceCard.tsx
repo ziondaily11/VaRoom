@@ -9,6 +9,7 @@ import {
   ICON_BATH, ICON_BED, ICON_BOOKMARK_FILLED, ICON_BOOKMARK_OUTLINE, ICON_CHEVRON_LEFT, ICON_CHEVRON_RIGHT, ICON_PIN,
 } from './marketplaceIcons';
 import { isMarkedStatus, statusLabel } from '../../lib/listings/listingAction';
+import { VerifiedListingMark } from '../ui/VerifiedMarks';
 
 // One Marketplace listing card: a full-bleed photo (or the listing's muted
 // looping video once the card is near the viewport), a category tag, and a
@@ -198,7 +199,7 @@ export default function MarketplaceCard({ listing, saved, token, onOpen, onSave,
       {owner && <div className="card-owner">{owner.menu}</div>}
       <div className="card-body">
         <div className="card-text">
-          <div className="card-title">{title}</div>
+          <div className="card-title">{title}<VerifiedListingMark verified={listing.host?.verified} size={14} /></div>
           {location && (
             <div className="card-loc">
               <span className="card-loc-pin" aria-hidden="true" dangerouslySetInnerHTML={svg(ICON_PIN)} />
