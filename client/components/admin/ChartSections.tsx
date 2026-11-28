@@ -2,6 +2,8 @@ import React from "react";
 import { AlertTriangle, ArrowRight, Building2, Clock, Flag, Gavel, LifeBuoy, LogIn, Mail, RefreshCw, Shield, Wallet, type LucideIcon } from "lucide-react";
 import type { ActivityEntry, GrowthPoint, Overview as OverviewData, RevenueReport, SectionKey, SigninPoint, SigninRow, Transaction } from "../../lib/admin/adminApi";
 import { actionLabel, formatWhen, kes, timeAgo } from "../../lib/admin/format";
+import { DURATION, exitMs } from "../../lib/motion/tokens";
+import { usePresence } from "../../lib/motion/usePresence";
 import { Avatar, Bars, Card, Person, Pill, SectionHeader, StatCard, StatusPill, Table } from "./AdminUi";
 
 // Overview, Sign-ins, Revenue and Growth. Charts are the theme's own bars
@@ -53,7 +55,9 @@ export function Overview({ overview, me, revenue, activity, goTo, hideTwoStep, o
   overview: OverviewData; me: string | null; revenue: RevenueReport; activity: ActivityEntry[]; goTo: (section: SectionKey) => void;
   hideTwoStep: boolean; onTwoStepLater: () => void;
 }) {
-  const items = attentionItems(overview, hideTwoStep);
+  // "Not now" folds the two-step item away (200 ms) before it leaves the list.
+  const twoStep = usePresence(!hideTwoStep, exitMs(DURATION.standard));
+  const items = attentionItems(overview, !twoStep.mounted);
   const accounts = overview.accounts;
   const active = accounts ? accounts.total - accounts.suspended - accounts.disabled : 0;
   const share = (n: number) => (accounts && accounts.total ? `${(n / accounts.total) * 100}%` : "0%");
@@ -78,7 +82,7 @@ export function Overview({ overview, me, revenue, activity, goTo, hideTwoStep, o
           {items.length ? (
             <div className="adm-list">
               {items.map((item) => (
-                <div key={item.title} className="adm-list__row">
+                <div key={item.title} className="adm-collapse" data-state={item.later && twoStep.closing ? "closing" : undefined}><div className="adm-list__row">
                   <button type="button" className="adm-list__item" onClick={() => goTo(item.section)}>
                     <span className="adm-list__icon" data-tone={item.tone}><item.icon size={18} aria-hidden="true" /></span>
                     <span style={{ flex: 1, minWidth: 0 }}>
@@ -88,7 +92,7 @@ export function Overview({ overview, me, revenue, activity, goTo, hideTwoStep, o
                     <span className="adm-list__go">{item.where} →</span>
                   </button>
                   {item.later && <button type="button" className="adm-btn adm-btn--sm adm-btn--ghost adm-list__later" onClick={onTwoStepLater}>Not now</button>}
-                </div>
+                </div></div>
               ))}
             </div>
           ) : <div className="adm-muted">Nothing needs you right now.</div>}

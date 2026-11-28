@@ -238,3 +238,34 @@ test('photos, statuses, scrolling and the two-step reminder', () => {
   assert.match(dashboard, /TWO_STEP_LATER_MS = 7 \* 24 \* 60 \* 60 \* 1000/);
   assert.match(read('components', 'admin', 'ChartSections.tsx'), /Boolean\(a\.adminsWithoutTwoStep\) && !hideTwoStep/);
 });
+
+test('motion follows animation.md: tokens, enter and exit, press, hover-capable devices, reduced motion', () => {
+  const css = read('styles', 'admin.css');
+  const ui = read('components', 'admin', 'AdminUi.tsx');
+  const dashboard = read('components', 'admin', 'AdminDashboard.tsx');
+  assert.doesNotMatch(css, /transition: all|\d+ms ease[;,]/, 'no transition: all and no plain ease: the VaRoom curves only');
+  assert.match(css, /\.adm-btn:active:not\(:disabled\)[^{]*\{ transform: scale\(var\(--press-scale\)\); \}/, 'buttons press to .97');
+  assert.match(css, /@media \(hover: hover\) \{[^}]*\.adm-nav__item:hover/, 'hover only where a pointer hovers');
+  // Menus and search results: in from .95 at the trigger (200 ms ease-out), out 150 ms ease-in, kept mounted through the exit.
+  assert.match(css, /@keyframes adm-pop-in \{ from \{ opacity: 0; transform: translateY\(-6px\) scale\(0\.95\); \} \}/);
+  assert.match(css, /\.adm-menu__list \{ transform-origin: top right; animation: adm-pop-in var\(--motion-quick\) var\(--ease-out\) both; \}/);
+  assert.match(css, /\[data-state="closing"\] \{ animation: adm-pop-out var\(--motion-micro\) var\(--ease-in\) both; pointer-events: none; \}/);
+  assert.match(ui, /usePresence\(open, exitMs\(DURATION\.quick\)\)/);
+  assert.match(ui, /"--adm-delay": `\$\{staggerDelay\(index\)\}ms`/, 'menu rows 30 ms apart, capped');
+  assert.match(read('components', 'admin', 'SearchBox.tsx'), /usePresentValue\(open \? results : null/);
+  // The dialog: scale from .95 in 250 ms, out 200 ms, focus in and back.
+  const moderation = read('components', 'admin', 'ModerationSections.tsx');
+  assert.match(css, /\.adm-modal__panel \{ animation: adm-panel-in var\(--motion-standard\) var\(--ease-out\) both; \}/);
+  assert.match(moderation, /usePresentValue\(conversation, exitMs\(DURATION\.standard\)\)/);
+  assert.match(moderation, /panel\.current\?\.focus\(\);\s*return \(\) => opener\?\.focus\(\);/);
+  // Drawer 250 in / 200 out; reminders fold away; badges pulse; a refused sign-in shakes.
+  assert.match(css, /\.adm-shell\[data-menu="open"\] \.adm-sidebar \{ transform: none; visibility: visible; transition: transform var\(--motion-standard\) var\(--ease-out\); \}/);
+  assert.match(dashboard, /twoStepBanner = usePresence\(/);
+  assert.match(css, /@keyframes adm-collapse \{ to \{ grid-template-rows: 0fr; opacity: 0;/);
+  assert.match(dashboard, /data-anim=\{changed\.current \? "pulse" : "in"\}/);
+  assert.match(read('components', 'admin', 'LoginScreen.tsx'), /el\.classList\.add\("adm-shake"\)/);
+  // The theme switch stays instant; reduced motion makes everything near-instant with no press scale.
+  assert.match(dashboard, /root\.setAttribute\("data-theme-switching", ""\)/);
+  assert.match(css, /\[data-theme-switching\] \.admin-dashboard \*[^{]*\{ transition: none !important; \}/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.admin-dashboard \*, \.admin-login \* \{ animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important;/);
+});

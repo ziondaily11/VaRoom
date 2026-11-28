@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { searchAdmin, type SearchResults } from "../../lib/admin/adminApi";
+import { DURATION, exitMs } from "../../lib/motion/tokens";
+import { usePresentValue } from "../../lib/motion/usePresence";
 import { Avatar, StatusPill } from "./AdminUi";
 
 // The top-bar search: accounts (email, name, username, id), listings (title,
@@ -37,7 +39,9 @@ export function SearchBox({ openAccount, openTicket }: { openAccount: (id: strin
   }, []);
 
   const pick = (action: () => void) => () => { action(); setOpen(false); setQuery(""); };
-  const empty = results && !results.users.length && !results.listings.length && !results.tickets.length && !results.payments.length;
+  // The last results stay on screen through the 150 ms exit.
+  const { shown, closing } = usePresentValue(open ? results : null, exitMs(DURATION.quick));
+  const empty = shown && !shown.users.length && !shown.listings.length && !shown.tickets.length && !shown.payments.length;
   const keep = (event: React.MouseEvent) => event.preventDefault();
 
   return (
@@ -57,30 +61,30 @@ export function SearchBox({ openAccount, openTicket }: { openAccount: (id: strin
         />
         <span className="adm-kbd" aria-hidden="true">/</span>
       </label>
-      {open && results && (
-        <div className="adm-popover" role="listbox" aria-label="Search results">
+      {shown && (
+        <div className="adm-popover" role="listbox" aria-label="Search results" data-state={closing ? "closing" : "open"}>
           {empty && <div className="adm-empty">Nothing found for “{query.trim()}”.</div>}
-          {results.users.length > 0 && <div className="adm-popover__head">Accounts</div>}
-          {results.users.map((u) => (
+          {shown.users.length > 0 && <div className="adm-popover__head">Accounts</div>}
+          {shown.users.map((u) => (
             <button key={u.id} type="button" onMouseDown={keep} onClick={pick(() => openAccount(u.id))} className="adm-popover__item">
               <Avatar name={u.full_name || u.username || u.email} id={u.id} size="sm" />
               <span style={{ minWidth: 0, display: "flex", flexDirection: "column" }}><strong className="adm-ellipsis">{u.full_name || u.username || u.email || "Unnamed"}</strong>{u.email && <span className="adm-small adm-muted adm-ellipsis">{u.email}</span>}</span>
             </button>
           ))}
-          {results.listings.length > 0 && <div className="adm-popover__head">Listings · opens the owner</div>}
-          {results.listings.map((l) => (
+          {shown.listings.length > 0 && <div className="adm-popover__head">Listings · opens the owner</div>}
+          {shown.listings.map((l) => (
             <button key={l.id} type="button" onMouseDown={keep} onClick={pick(() => openAccount(l.host_id))} className="adm-popover__item">
               <span className="adm-strong adm-ellipsis" style={{ flex: 1 }}>{l.title}</span>{l.moderation_status !== "active" && <StatusPill status={l.moderation_status} />}
             </button>
           ))}
-          {results.tickets.length > 0 && <div className="adm-popover__head">Tickets</div>}
-          {results.tickets.map((t) => (
+          {shown.tickets.length > 0 && <div className="adm-popover__head">Tickets</div>}
+          {shown.tickets.map((t) => (
             <button key={t.id} type="button" onMouseDown={keep} onClick={pick(() => openTicket(t.id))} className="adm-popover__item">
               <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}><strong className="adm-ellipsis">{t.subject}</strong><span className="adm-small adm-muted adm-ellipsis">{t.email}</span></span><StatusPill status={t.status} />
             </button>
           ))}
-          {results.payments.length > 0 && <div className="adm-popover__head">Payments · opens the payer</div>}
-          {results.payments.map((p) => (
+          {shown.payments.length > 0 && <div className="adm-popover__head">Payments · opens the payer</div>}
+          {shown.payments.map((p) => (
             <button key={p.id} type="button" onMouseDown={keep} onClick={pick(() => openAccount(p.host_id))} className="adm-popover__item">
               <span className="adm-mono" style={{ flex: 1 }}>{p.provider_reference}</span><span className="adm-small adm-muted">{p.currency} {(p.amount_minor / 100).toLocaleString()}</span><StatusPill status={p.status} />
             </button>

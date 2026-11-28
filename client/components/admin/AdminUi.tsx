@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { CircleCheck, MoreHorizontal, type LucideIcon } from "lucide-react";
 import { useAvatarPhoto } from "../../lib/admin/avatars";
+import { DURATION, exitMs, staggerDelay } from "../../lib/motion/tokens";
+import { usePresence } from "../../lib/motion/usePresence";
 import { humanize, initials, toneFor } from "../../lib/admin/format";
 
 // The admin page's shared pieces. Their look is the adm- classes in
@@ -175,10 +177,15 @@ export interface MenuAction { label: string; danger?: boolean; onConfirm: (reaso
 export function ActionMenu({ label, actions }: { label: string; actions: MenuAction[] }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  // Stays on screen through its 150 ms exit (animation.md §8.2).
+  const { mounted, closing } = usePresence(open, exitMs(DURATION.quick));
   useEffect(() => {
     if (!open) return undefined;
     const close = (event: MouseEvent | KeyboardEvent) => {
-      if (event instanceof KeyboardEvent ? event.key === "Escape" : !ref.current?.contains(event.target as Node)) setOpen(false);
+      if (event instanceof KeyboardEvent) {
+        if (event.key === "Escape") { setOpen(false); trigger.current?.focus(); }
+      } else if (!ref.current?.contains(event.target as Node)) setOpen(false);
     };
     document.addEventListener("mousedown", close);
     document.addEventListener("keydown", close);
@@ -187,15 +194,16 @@ export function ActionMenu({ label, actions }: { label: string; actions: MenuAct
   if (!actions.length) return null;
   return (
     <div className="adm-menu" ref={ref}>
-      <button type="button" className="adm-btn adm-btn--sm adm-btn--icon" aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+      <button ref={trigger} type="button" className="adm-btn adm-btn--sm adm-btn--icon" aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
         <MoreHorizontal size={16} aria-hidden="true" />
       </button>
-      {open && (
-        <div className="adm-menu__list" role="menu">
-          {actions.map((action) => (
+      {mounted && (
+        <div className="adm-menu__list" role="menu" data-state={closing ? "closing" : "open"}>
+          {actions.map((action, index) => (
             <React.Fragment key={action.label}>
               {action.separatorBefore && <div className="adm-menu__sep" role="separator" />}
               <button type="button" role="menuitem" className="adm-menu__item" data-tone={action.danger ? "danger" : undefined}
+                style={{ "--adm-delay": `${staggerDelay(index)}ms` } as React.CSSProperties}
                 onClick={() => {
                   setOpen(false);
                   const reason = askReason(action.label, Boolean(action.danger));
