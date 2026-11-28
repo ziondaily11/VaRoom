@@ -25,7 +25,7 @@ from app.media import extract_article_image_url
 from app.jobs import run_collection_job
 from app.normalizer import canonicalise_source_url, canonicalise_url, content_hash
 from app.processing import ProcessingService
-from app.quality import classify_quality, parse_source_date
+from app.quality import classify_quality, parse_source_date, start_of_current_month
 from app.relevance import classify_property_relevance, classify_property_sales_content
 from app.repository import MemoryNewsRepository
 from app.repository import SupabaseNewsRepository
@@ -43,6 +43,13 @@ from app.register_additional_sources import (
 def source(*, tier: int = 1, active: bool = True) -> Source:
     return Source(name=f"Test source {tier}", base_url=f"https://source{tier}.example.test", trust_tier=tier,
                   fetch_method="rss", schedule_minutes=30, active=active)
+
+
+def published_days_ago(days: int) -> datetime:
+    """A publication date `days` ago that is still this month's news, since only
+    news from the current month qualifies; dates over a month old stay as given."""
+    date = datetime.now(timezone.utc) - timedelta(days=days)
+    return date if days > 31 else max(date, start_of_current_month())
 
 
 class NormalisationTests(unittest.TestCase):
@@ -78,7 +85,7 @@ class NormalisationTests(unittest.TestCase):
                 self.assertTrue(classify_property_sales_content(title, text=text)[0])
 
     def test_quality_gate_rejects_institutional_and_old_content(self):
-        recent = datetime.now(timezone.utc) - timedelta(days=2)
+        recent = published_days_ago(2)
         self.assertEqual(
             classify_quality("Vision, Mission & Values", "Our department describes its mandate and values. " * 20,
                              "https://source.test/about", recent)[0],
@@ -112,7 +119,7 @@ class NormalisationTests(unittest.TestCase):
                 self.assertEqual(parse_source_date(value), expected)
 
     def test_quality_gate_accepts_present_tense_official_land_events(self):
-        recent = datetime.now(timezone.utc) - timedelta(days=2)
+        recent = published_days_ago(2)
         text = (
             "The State Department opens the Kithimani land registry and issues title deeds "
             "to 750 families, improving land ownership services in the county. "
@@ -987,7 +994,7 @@ class PipelineTests(unittest.IsolatedAsyncioTestCase):
             source_id=good_source.id,
             source_url="https://source2.example.test/nairobi-housing-plan",
             source_title="Nairobi housing plan announced by county",
-            source_published_at=datetime.now(timezone.utc) - timedelta(days=1),
+            source_published_at=published_days_ago(1),
             clean_text=(
                 "The county announced a new housing plan in Nairobi to support property "
                 "development, improve access to homes, and expand infrastructure. " * 8
@@ -1093,7 +1100,7 @@ class PipelineTests(unittest.IsolatedAsyncioTestCase):
         collector = SourceCollector(self.repository, Settings())
         candidate = CandidateArticle(source_id=self.source.id, source_url="https://source1.example.test/digitisation",
                                      source_title="Land registry digitisation announced",
-                                     source_published_at=datetime.now(timezone.utc) - timedelta(days=2),
+                                     source_published_at=published_days_ago(2),
                                      clean_text=("The ministry announced a land registry digitisation project in Nairobi, "
                                                  "with new online services for property owners and developers. " * 8))
 
@@ -1204,7 +1211,7 @@ class PipelineTests(unittest.IsolatedAsyncioTestCase):
     async def test_scheduled_job_processes_and_publishes_a_safe_new_item(self):
         candidate = CandidateArticle(source_id=self.source.id, source_url="https://source1.example.test/safe-update",
                                      source_title="Land registry digitisation update",
-                                     source_published_at=datetime.now(timezone.utc) - timedelta(days=2),
+                                     source_published_at=published_days_ago(2),
                                      clean_text=("The ministry announced land registry digitisation in Nairobi, "
                                                  "adding online services for property owners and developers. " * 8))
 
@@ -1226,7 +1233,7 @@ class PipelineTests(unittest.IsolatedAsyncioTestCase):
             source_id=self.source.id,
             source_url="https://source1.example.test/processing-failure",
             source_title="Land registry digitisation update",
-            source_published_at=datetime.now(timezone.utc) - timedelta(days=2),
+            source_published_at=published_days_ago(2),
             clean_text=(
                 "The ministry announced land registry digitisation in Nairobi, "
                 "adding online services for property owners and developers. " * 8
@@ -1259,7 +1266,7 @@ class PipelineTests(unittest.IsolatedAsyncioTestCase):
             CandidateArticle(source_id=self.source.id, source_url=f"https://source1.example.test/safe-{index}",
                              source_title=("Land registry digitisation update in Nairobi"
                                            if index == 0 else "County housing construction permits in Mombasa"),
-                             source_published_at=datetime.now(timezone.utc) - timedelta(days=2),
+                             source_published_at=published_days_ago(2),
                              clean_text=(("The ministry announced land registry digitisation in Nairobi, "
                                            "adding online services for property owners and developers. " * 8)
                                          if index == 0 else
@@ -1761,7 +1768,7 @@ class PreFetchPipelineStrictFilterTests(unittest.IsolatedAsyncioTestCase):
             materialise_calls.append(cand.source_url)
             return cand.model_copy(update={
                 "clean_text": "The county government announced a new land rates valuation roll for all property owners in Nairobi. " * 8,
-                "source_published_at": datetime.now(timezone.utc) - timedelta(days=1),
+                "source_published_at": published_days_ago(1),
             })
 
         collector._materialise_article = spy_materialise  # type: ignore[method-assign]
@@ -1869,7 +1876,7 @@ class Phase1QualityAndRiskTests(unittest.TestCase):
     """Regressions for real articles the production pipeline wrongly rejected (2026-11-02 logs)."""
 
     def setUp(self):
-        self.recent = datetime.now(timezone.utc) - timedelta(days=1)
+        self.recent = published_days_ago(1)
 
     def test_real_news_mentioning_commission_values_or_leadership_is_accepted(self):
         cases = (
@@ -1939,7 +1946,7 @@ class Phase1PipelineTests(unittest.IsolatedAsyncioTestCase):
             "canonical_url": "https://source1.example.test/story", "source_title": "Land registry update",
             "clean_text": "The ministry announced a land registry update for property owners in Nairobi. " * 6,
             "source_tier": 1, "content_hash": "a" * 64,
-            "source_published_at": datetime.now(timezone.utc) - timedelta(days=1),
+            "source_published_at": published_days_ago(1),
         }
         return NewsItem(**(values | overrides))
 
@@ -2095,25 +2102,44 @@ class Phase1PipelineTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.category, "property")
         self.assertIn(", ".join(sorted(PROPERTY_CATEGORIES)), prompts[0])
 
-    async def test_gemini_body_is_the_full_story_never_a_cut_down_summary(self):
-        from app.analysis import GeminiNewsAnalyzer
+    async def test_the_published_body_is_the_editors_never_the_scraped_page(self):
+        # NTV pages carry a long list of the station's shows after the story; the
+        # editor removes it, and its shorter body must not be swapped for the page.
+        from app.analysis import GeminiNewsAnalyzer, RulesBasedNewsAnalyzer
 
-        item = self.item().model_copy(update={"clean_text": "The council approved new land rates. " * 60})
-        prompts, bodies = [], iter(["Rates rose.", item.clean_text.strip()])
+        story = "Six people died when an eight-storey building collapsed along Mombasa Road in Nairobi. " * 8
+        item = self.item().model_copy(update={
+            "clean_text": story + "Shows See All AM Live " + "A collection of our premium content. " * 120})
+        prompts = []
 
         def handler(request: httpx.Request) -> httpx.Response:
             prompts.append(json.loads(request.content)["contents"][0]["parts"][0]["text"])
             return httpx.Response(200, request=request, json={"candidates": [{"content": {"parts": [{"text": json.dumps(
-                {"relevant": True, "category": "land", "varoom_body": next(bodies), "confidence_score": 0.9, "source_tier": 1})}]}}]})
+                {"relevant": True, "category": "construction", "varoom_body": story.strip(), "confidence_score": 0.9,
+                 "source_tier": 1})}]}}]})
 
         analyzer = GeminiNewsAnalyzer("key", "gemini-test")
         analyzer._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-        shortened = await analyzer.analyse(item, self.source)
-        complete = await analyzer.analyse(item, self.source)
+        edited = await analyzer.analyse(item, self.source)
         await analyzer.close()
         self.assertIn("varoom_body: the COMPLETE story", prompts[0])
-        self.assertEqual(shortened.varoom_body, item.clean_text.strip(), "a cut-down body falls back to the source text")
-        self.assertEqual(complete.varoom_body, item.clean_text.strip())
+        self.assertIn("STRIP EVERYTHING THAT IS NOT THE STORY", prompts[0])
+        self.assertEqual(edited.varoom_body, story.strip())
+        self.assertIsNone((await RulesBasedNewsAnalyzer().analyse(item, self.source)).varoom_body)
+
+    def test_only_news_from_the_current_month_in_kenya_qualifies(self):
+        from app.quality import classify_quality
+
+        text = "The county approved new land rates for property owners in Nairobi this week. " * 10
+        now = datetime(2026, 12, 1, 6, 0, tzinfo=timezone.utc)  # 09:00 on 1 December in Kenya
+        def reason(published):
+            result = classify_quality("Nairobi approves land rates", text, "https://news.test/rates", published, now=now)
+            return result[0] if result else None
+        self.assertIsNone(reason(datetime(2026, 11, 30, 21, 30, tzinfo=timezone.utc)))  # 00:30 on 1 Dec in Kenya
+        self.assertEqual(reason(datetime(2026, 11, 30, 20, 30, tzinfo=timezone.utc)), "TOO_OLD")  # 23:30 on 30 Nov
+        self.assertEqual(reason(datetime(2026, 11, 3, tzinfo=timezone.utc)), "TOO_OLD")
+        self.assertIsNone(classify_quality("Nairobi approves land rates", text, "https://news.test/rates",
+                                           datetime(2026, 11, 3, tzinfo=timezone.utc), now=now, allow_evergreen=True))
 
     def test_fallback_model_defaults_and_never_repeats_the_main_model(self):
         from app.config import DEFAULT_GEMINI_FALLBACK_MODEL, resolve_ai_fallback_model
@@ -2248,7 +2274,7 @@ class Phase3DurableStateTests(unittest.IsolatedAsyncioTestCase):
         return CandidateArticle(
             source_id=self.source.id, source_url=f"https://source1.example.test/{slug}",
             source_title=f"Ministry announces land registry update {slug}",
-            source_published_at=datetime.now(timezone.utc) - timedelta(days=days_old),
+            source_published_at=published_days_ago(days_old),
             clean_text=text if text is not None else (
                 "The ministry announced a land registry update for property owners and developers in Nairobi. " * 8),
         )
@@ -2450,7 +2476,7 @@ class Phase5SourceTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(SourceCollector._is_due(failed))
 
     def test_evergreen_guides_are_not_news(self):
-        recent = datetime.now(timezone.utc) - timedelta(days=1)
+        recent = published_days_ago(1)
         text = "The county announced new zoning approvals for developers and buyers in Nairobi this week. " * 6
         for title in (
             "Waiyaki Way Nairobi: Property Investment & Living Guide",
@@ -2508,7 +2534,7 @@ class PromotionalTextTests(unittest.IsolatedAsyncioTestCase):
         repository = MemoryNewsRepository()
         news_source = source(tier=2)
         await repository.upsert_source(news_source)
-        published = datetime.now(timezone.utc) - timedelta(days=1)
+        published = published_days_ago(1)
         url = "https://source2.example.test/court-upholds-housing-levy"
         excerpt = CandidateArticle(source_id=news_source.id, source_url=url,
                                    source_title="Court of Appeal upholds affordable housing levy",
