@@ -2035,6 +2035,48 @@ class Phase1PipelineTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(models_called, ["gemini-3.8-flash", "gemini-3.6-flash"])
         self.assertEqual((result.model_provider, result.model_version), ("gemini", "gemini-3.6-flash"))
 
+    async def test_openrouter_falls_back_on_overload_and_embedded_errors_and_reads_fenced_json(self):
+        from app.analysis import OpenAICompatibleNewsAnalyzer
+
+        models_called = []
+        analysis_json = json.dumps({"relevant": True, "category": "Real Estate", "confidence_score": 0.9,
+                                    "source_tier": 1, "varoom_title": "Title", "varoom_summary": "Summary."})
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            body = json.loads(request.content)
+            models_called.append(body["model"])
+            self.assertEqual(request.headers["authorization"], "Bearer key")
+            if body["model"] == "anthropic/claude-haiku-5.5":
+                # OpenRouter reports an upstream overload inside a 200.
+                return httpx.Response(200, request=request, json={"error": {"code": 503, "message": "overloaded"}})
+            return httpx.Response(200, request=request, json={
+                "choices": [{"message": {"content": f"```json\n{analysis_json}\n```"}}]})
+
+        analyzer = OpenAICompatibleNewsAnalyzer("https://openrouter.ai/api/v1", "key", "anthropic/claude-haiku-5.5",
+                                                ("openai/gpt-5.6-luna",), provider="openrouter")
+        analyzer._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        result = await analyzer.analyse(self.item(), self.source)
+        await analyzer.close()
+        self.assertEqual(models_called, ["anthropic/claude-haiku-5.5", "openai/gpt-5.6-luna"])
+        self.assertEqual((result.model_provider, result.model_version), ("openrouter", "openai/gpt-5.6-luna"))
+        self.assertEqual(result.category, "property")
+
+    def test_openrouter_is_chosen_by_its_key_with_elie_models_and_never_a_gemini_model(self):
+        from app import config
+
+        env = {"OPENROUTER_API_KEY": "or-key", "GEMINI_API_KEY": "g-key", "GEMINI_MODEL": "gemini-3.8-flash"}
+        provider = config.resolve_ai_provider(env)
+        self.assertEqual(provider, "openrouter")
+        self.assertEqual(config.resolve_ai_api_key(env, provider), "or-key")
+        self.assertEqual(config.resolve_ai_base_url(env, provider), "https://openrouter.ai/api/v1")
+        self.assertEqual(config.resolve_ai_model(env, provider), "anthropic/claude-haiku-5.5")
+        self.assertEqual(config.resolve_ai_fallback_model(env, provider, "anthropic/claude-haiku-5.5"), "openai/gpt-5.6-luna")
+        self.assertEqual(config.resolve_ai_model(env | {"OPENROUTER_MODEL": "x/y"}, provider), "x/y")
+        # Gemini stays selectable and keeps its own key.
+        self.assertEqual(config.resolve_ai_provider(env | {"NEWS_AI_PROVIDER": "gemini"}), "gemini")
+        self.assertEqual(config.resolve_ai_api_key(env, "gemini"), "g-key")
+        self.assertEqual(config.resolve_ai_provider({"OPENROUTER_API_KEY": " "}), "rules")
+
     async def test_gemini_categories_outside_the_database_list_become_property(self):
         from app.analysis import GeminiNewsAnalyzer
         from app.constants import PROPERTY_CATEGORIES

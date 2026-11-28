@@ -50,11 +50,36 @@ def configure_logging(level: str) -> None:
 
 
 def resolve_ai_provider(env: Mapping[str, str]) -> str:
-    """An explicit provider wins; otherwise use Gemini when its key is present."""
+    """An explicit provider wins; otherwise OpenRouter, then Gemini, by which key is present."""
     explicit = (env.get("NEWS_AI_PROVIDER") or "").strip()
     if explicit:
         return explicit
+    if (env.get("OPENROUTER_API_KEY") or "").strip():
+        return "openrouter"
     return "gemini" if env.get("GEMINI_API_KEY") else "rules"
+
+
+# Same models as Elie's chatbot (chatbot/main.py); OpenRouter IDs are vendor/model.
+OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+DEFAULT_OPENROUTER_MODEL = "anthropic/claude-haiku-5.5"
+DEFAULT_OPENROUTER_FALLBACK_MODEL = "openai/gpt-5.6-luna"
+# Model variables per provider, so a Gemini model name is never sent to OpenRouter.
+_MODEL_VARIABLES = {"gemini": ("NEWS_AI_MODEL", "GEMINI_MODEL"), "openrouter": ("OPENROUTER_MODEL",)}
+_FALLBACK_MODEL_VARIABLES = {"gemini": ("NEWS_AI_FALLBACK_MODEL", "GEMINI_FALLBACK_MODEL"),
+                             "openrouter": ("OPENROUTER_FALLBACK_MODEL",)}
+
+
+def _env_first(env: Mapping[str, str], names: tuple[str, ...]) -> str | None:
+    return next((value.strip() for name in names if (value := env.get(name)) and value.strip()), None)
+
+
+def resolve_ai_api_key(env: Mapping[str, str], provider: str) -> str | None:
+    names = ("OPENROUTER_API_KEY", "NEWS_AI_API_KEY") if provider == "openrouter" else ("NEWS_AI_API_KEY", "GEMINI_API_KEY")
+    return _env_first(env, names)
+
+
+def resolve_ai_base_url(env: Mapping[str, str], provider: str) -> str | None:
+    return _env_first(env, ("NEWS_AI_BASE_URL",)) or (OPENROUTER_BASE_URL if provider == "openrouter" else None)
 
 
 # gemini-2.5-flash is no longer available to new API keys (Google returns 404
@@ -65,11 +90,10 @@ RETIRED_GEMINI_MODELS = {"gemini-1.5-flash", "gemini-2.5-flash"}
 
 def resolve_ai_model(env: Mapping[str, str], provider: str) -> str | None:
     """An explicit model wins unless Google has retired it; Gemini gets a default."""
-    configured = next((value.strip() for name in ("NEWS_AI_MODEL", "GEMINI_MODEL")
-                       if (value := env.get(name)) and value.strip()), None)
+    configured = _env_first(env, _MODEL_VARIABLES.get(provider, ("NEWS_AI_MODEL",)))
     if configured and not (provider == "gemini" and configured in RETIRED_GEMINI_MODELS):
         return configured
-    return DEFAULT_GEMINI_MODEL if provider == "gemini" else None
+    return {"gemini": DEFAULT_GEMINI_MODEL, "openrouter": DEFAULT_OPENROUTER_MODEL}.get(provider)
 
 
 # Tried when the main model is overloaded or unavailable (Elie uses the same).
@@ -77,11 +101,11 @@ DEFAULT_GEMINI_FALLBACK_MODEL = "gemini-3.6-flash"
 
 
 def resolve_ai_fallback_model(env: Mapping[str, str], provider: str, model: str | None) -> str | None:
-    if provider != "gemini":
+    if provider not in _FALLBACK_MODEL_VARIABLES:
         return None
-    configured = next((value.strip() for name in ("NEWS_AI_FALLBACK_MODEL", "GEMINI_FALLBACK_MODEL")
-                       if (value := env.get(name)) and value.strip()), None)
-    fallback = configured if configured and configured not in RETIRED_GEMINI_MODELS else DEFAULT_GEMINI_FALLBACK_MODEL
+    configured = _env_first(env, _FALLBACK_MODEL_VARIABLES[provider])
+    default = DEFAULT_GEMINI_FALLBACK_MODEL if provider == "gemini" else DEFAULT_OPENROUTER_FALLBACK_MODEL
+    fallback = configured if configured and configured not in RETIRED_GEMINI_MODELS else default
     return fallback if fallback != model else None
 
 
@@ -97,10 +121,10 @@ class Settings:
     supabase_url: str | None = os.getenv("SUPABASE_URL") or None
     supabase_service_role_key: str | None = os.getenv("SUPABASE_SERVICE_ROLE_KEY") or None
     ai_provider: str = _default_ai_provider.lower()
-    ai_api_key: str | None = _first_set("NEWS_AI_API_KEY", "GEMINI_API_KEY")
+    ai_api_key: str | None = resolve_ai_api_key(os.environ, _default_ai_provider.lower())
     ai_model: str | None = _default_ai_model
     ai_fallback_model: str | None = _default_ai_fallback_model
-    ai_base_url: str | None = os.getenv("NEWS_AI_BASE_URL") or None
+    ai_base_url: str | None = resolve_ai_base_url(os.environ, _default_ai_provider.lower())
     fetch_timeout_seconds: int = _int("NEWS_FETCH_TIMEOUT_SECONDS", 20)
     fetch_max_bytes: int = _int("NEWS_FETCH_MAX_BYTES", 1_500_000)
     fetch_retry_attempts: int = _int("NEWS_FETCH_RETRY_ATTEMPTS", 3)

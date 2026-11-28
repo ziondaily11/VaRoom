@@ -8,7 +8,7 @@ The Property News pipeline (collection, analysis, review, Elie evidence search) 
 2. Deploy the `main` branch to the existing Render service. The existing `main:app` entry point continues serving the chatbot; the mounted Property News routes are available at `/api/news/*` and `/api/internal/*`.
 3. Set these server-side Render environment values (never in client files):
    - existing `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`
-   - existing `GEMINI_API_KEY` (Property News uses it automatically), or `NEWS_AI_PROVIDER`, `NEWS_AI_API_KEY`, and `NEWS_AI_MODEL`
+   - `OPENROUTER_API_KEY`: the story editor uses OpenRouter (`anthropic/claude-haiku-5.5`, falling back to `openai/gpt-5.6-luna`, the same models as Elie; override with `OPENROUTER_MODEL` / `OPENROUTER_FALLBACK_MODEL`). Without it, `GEMINI_API_KEY` is used. `NEWS_AI_PROVIDER=gemini` forces Gemini
    - `PROPERTY_NEWS_API_URL=https://property-news-pnsj.onrender.com` and `PROPERTY_NEWS_ADMIN_API_KEY`, where the latter exactly matches the Property News service's `NEWS_ADMIN_API_KEY`
    - a new high-entropy `NEWS_SCHEDULER_SECRET`
    - optional `NEWS_ENVIRONMENT=production`, `NEWS_LOG_LEVEL=INFO`, and fetch limits from `.env.example`
@@ -29,7 +29,7 @@ The Property News pipeline (collection, analysis, review, Elie evidence search) 
 Decided 2026-11-02 (plan decisions D1/D2, revised for free tier): no paid Render services.
 
 - **Collection** runs in `.github/workflows/property-news-collector.yml` on a GitHub-hosted runner (free and unlimited for this public repository). It runs `python -m app.jobs --collect-due --trigger schedule` directly against Supabase, so it does not depend on the Render web service being awake. Phase 3 state (`news_urls`, item claims, `collection_runs`) makes interrupted or overlapping runs safe.
-- **Secrets** are environment secrets of the GitHub `Production` environment: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `NEWS_FETCH_USER_AGENT` (optional). Restrict the environment to the `main` branch (Settings → Environments → Production → Deployment branches) so no other branch's workflow can read the service-role key.
+- **Secrets** are environment secrets of the GitHub `Production` environment: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `OPENROUTER_API_KEY`, `GEMINI_API_KEY` (used only when `OPENROUTER_API_KEY` is missing or the repository variable `NEWS_AI_PROVIDER=gemini`), `NEWS_FETCH_USER_AGENT` (optional). Restrict the environment to the `main` branch (Settings → Environments → Production → Deployment branches) so no other branch's workflow can read the service-role key.
 - **On-time trigger:** GitHub may delay or drop scheduled runs (observed: every 3–7 hours instead of 30 minutes), so cron-job.org starts the workflow. GitHub's own hourly schedule remains as a backup.
   - Create a GitHub fine-grained personal access token: Repository access *Only select repositories* → `ziondaily11/VaRoom`; Permissions → Repository → *Actions: Read and write*; nothing else. Note its expiry date and renew it before then.
   - cron-job.org job "Property News collector": every 30 minutes; `POST https://api.github.com/repos/ziondaily11/VaRoom/actions/workflows/property-news-collector.yml/dispatches`; headers `Authorization: Bearer <token>`, `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2022-11-28`, `Content-Type: application/json`; body `{"ref":"main","inputs":{"trigger":"schedule"}}`. A successful call returns `204`.
