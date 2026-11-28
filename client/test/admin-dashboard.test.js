@@ -209,3 +209,32 @@ test('calm palette: red only for links and the logo, black/white buttons, #FAFAF
   assert.match(css, /\.adm-brand \{[^}]*font-family: 'Fraunces', Georgia, serif; font-weight: 900;/, 'the app sidebar logo');
   for (const file of ['AdminDashboard.tsx', 'LoginScreen.tsx']) assert.doesNotMatch(read('components', 'admin', file), /adm-brand__tag/, `${file}: no Admin pill`);
 });
+
+test('photos, statuses, scrolling and the two-step reminder', () => {
+  const css = read('styles', 'admin.css');
+  const ui = read('components', 'admin', 'AdminUi.tsx');
+  const dashboard = read('components', 'admin', 'AdminDashboard.tsx');
+  const avatars = read('lib', 'admin', 'avatars.ts');
+  // Every avatar shows the person's photo when there is one, found by id in one batched, cached request.
+  assert.match(ui, /const photo = useAvatarPhoto\(id\);/);
+  assert.match(ui, /<img src=\{photo\} alt="" loading="lazy" onError=/, 'a broken photo falls back to initials');
+  assert.match(avatars, /\/admin\/avatars\?ids=\$\{ids\.join\(','\)\}/);
+  assert.match(avatars, /if \(photos\.has\(id\)\) return;/, 'each id is asked for once per visit');
+  assert.match(dashboard, /clearAvatarPhotos\(\);/, 'cleared on sign-out');
+  assert.match(dashboard, /uploadMyPhoto\(me\.id, file\)/, 'admins change their own photo from the menu');
+  for (const [file, id] of [['ChartSections.tsx', 'id={a.admin_id}'], ['ChartSections.tsx', 'id={r.id}'], ['ModerationSections.tsx', 'id={a.admin_id}'], ['SupportSection.tsx', 'id={t.user_id || t.email}']]) {
+    assert.ok(read('components', 'admin', file).includes(id), `${file}: ${id}`);
+  }
+  // Statuses are coloured words after a dot, a tick in a circle when good, no box; tags are 8px rectangles.
+  assert.match(ui, /tone === "good" \? <CircleCheck/);
+  assert.match(css, /\.adm-pill \{[^}]*border-radius: 8px;/);
+  assert.doesNotMatch(css.match(/\.adm-status \{[^}]*\}/)[0], /background/);
+  // The menu and the page scroll on their own.
+  assert.match(css, /\.adm-shell \{[^}]*height: 100dvh;[^}]*overflow: hidden;/);
+  assert.match(css, /\.adm-sidebar \{[^}]*overflow-y: auto;/);
+  assert.match(css, /\.adm-content \{[^}]*overflow-y: auto;/);
+  // "Not now" hides both two-step reminders for a week, per admin.
+  assert.match(dashboard, /me && !me\.totp_enabled && !twoStepLater/);
+  assert.match(dashboard, /TWO_STEP_LATER_MS = 7 \* 24 \* 60 \* 60 \* 1000/);
+  assert.match(read('components', 'admin', 'ChartSections.tsx'), /Boolean\(a\.adminsWithoutTwoStep\) && !hideTwoStep/);
+});

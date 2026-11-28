@@ -93,9 +93,10 @@
 .admin-dashboard :focus-visible, .admin-login :focus-visible { outline: 2px solid var(--adm-ink); outline-offset: 2px; border-radius: 6px; }
 
 /* ---------- Shell ---------- */
-.adm-shell { min-height: 100vh; display: flex; background: var(--adm-bg); }
+/* The menu and the page scroll on their own: the shell is the window's height. */
+.adm-shell { height: 100vh; height: 100dvh; display: flex; overflow: hidden; background: var(--adm-bg); }
 .adm-sidebar {
-  width: 248px; flex: none; position: sticky; top: 0; height: 100vh; overflow-y: auto;
+  width: 248px; flex: none; height: 100%; overflow-y: auto; overscroll-behavior: contain;
   display: flex; flex-direction: column; gap: 18px; padding: 20px 14px;
   background: var(--adm-surface); border-right: 1px solid var(--adm-line);
 }
@@ -122,7 +123,7 @@
 .adm-me__name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .adm-me__role { font-size: 0.75rem; color: var(--adm-muted); }
 
-.adm-content { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.adm-content { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-y: auto; }
 .adm-topbar {
   position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 10px; padding: 12px 28px;
   background: color-mix(in srgb, var(--adm-surface) 88%, transparent); backdrop-filter: blur(10px);
@@ -192,6 +193,7 @@
 .adm-banner--info { background: var(--adm-info-soft); color: var(--adm-info); }
 .adm-banner__text { flex: 1 1 280px; }
 .adm-banner__link { font-weight: 700; color: inherit; text-decoration: underline; }
+.adm-banner__link--quiet { font-weight: 600; text-decoration: none; opacity: 0.8; }
 
 /* ---------- Buttons ---------- */
 .admin-dashboard .adm-btn, .admin-login .adm-btn {
@@ -214,22 +216,39 @@
 
 /* ---------- Pills ---------- */
 .adm-pill {
-  display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px;
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 8px;
   font-size: 0.75rem; font-weight: 700; white-space: nowrap; background: var(--adm-sunken); color: var(--adm-ink-2);
 }
-.adm-pill__dot { width: 6px; height: 6px; border-radius: 999px; background: currentColor; }
 .adm-pill[data-tone="good"] { background: var(--adm-good-soft); color: var(--adm-good); }
 .adm-pill[data-tone="warn"] { background: var(--adm-warn-soft); color: var(--adm-warn); }
 .adm-pill[data-tone="bad"] { background: var(--adm-bad-soft); color: var(--adm-bad); }
 .adm-pill[data-tone="info"] { background: var(--adm-info-soft); color: var(--adm-info); }
 .adm-pill[data-tone="accent"] { background: var(--adm-active); color: var(--adm-ink); }
 .adm-pill[data-tone="violet"] { background: var(--adm-violet-soft); color: var(--adm-violet); }
+/* Statuses: coloured words after a dot, or a tick in a circle when good; no box. */
+.adm-status { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8125rem; font-weight: 700; white-space: nowrap; color: var(--adm-ink-2); }
+.adm-status__dot { width: 7px; height: 7px; margin: 0 4px; border-radius: 999px; background: currentColor; }
+.adm-status[data-tone="good"] { color: var(--adm-good); }
+.adm-status[data-tone="warn"] { color: var(--adm-warn); }
+.adm-status[data-tone="bad"] { color: var(--adm-bad); }
+.adm-status[data-tone="info"] { color: var(--adm-info); }
+.adm-status[data-tone="violet"] { color: var(--adm-violet); }
+.adm-status[data-tone="neutral"] { color: var(--adm-muted); }
 
 /* ---------- Avatars ---------- */
 .adm-avatar {
   width: 36px; height: 36px; flex: none; border-radius: 999px; display: inline-grid; place-items: center;
-  font-size: 0.8125rem; font-weight: 700; background: var(--adm-sunken); color: var(--adm-ink-2);
+  font-size: 0.8125rem; font-weight: 700; background: var(--adm-sunken); color: var(--adm-ink-2); overflow: hidden;
 }
+.adm-avatar img { width: 100%; height: 100%; object-fit: cover; }
+/* The signed-in admin's avatar changes their photo. */
+.adm-me__photo { position: relative; flex: none; border-radius: 999px; cursor: pointer; }
+.adm-me__photo input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.adm-me__photo-edit {
+  position: absolute; inset: 0; border-radius: 999px; display: grid; place-items: center; opacity: 0;
+  background: rgba(15, 20, 25, 0.55); color: #FAFAFA; transition: opacity 120ms ease;
+}
+.adm-me__photo:hover .adm-me__photo-edit, .adm-me__photo:focus-within .adm-me__photo-edit, .adm-me__photo[data-busy="true"] .adm-me__photo-edit { opacity: 1; }
 .adm-avatar--sm { width: 28px; height: 28px; font-size: 0.6875rem; }
 .adm-avatar--lg { width: 56px; height: 56px; font-size: 1.25rem; }
 .adm-avatar[data-tone="0"] { background: var(--adm-active); color: var(--adm-ink-2); }
@@ -312,6 +331,9 @@
 
 /* ---------- Lists, timelines and conversations ---------- */
 .adm-list { display: flex; flex-direction: column; gap: 8px; }
+.adm-list__row { position: relative; }
+.admin-dashboard .adm-list__row:has(.adm-list__later) .adm-list__item { padding-right: 96px; }
+.admin-dashboard .adm-list__later { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); color: var(--adm-muted); }
 .admin-dashboard .adm-list__item {
   width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 14px;
   background: var(--adm-raised); border: 1px solid var(--adm-line); color: var(--adm-ink); text-align: left;

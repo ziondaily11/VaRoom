@@ -17,7 +17,7 @@ export interface Overview {
   attention?: Attention | null;
   accounts?: { total: number; suspended: number; disabled: number } | null;
 }
-export interface SigninRow { user: string; method: string; time: string }
+export interface SigninRow { id?: string | null; user: string; method: string; time: string }
 export interface SigninPoint { day: string; signins: number }
 export interface RevenuePoint { day: string; revenue: number }
 export interface GrowthPoint { day: string; signups: number; listings: number }
@@ -264,6 +264,7 @@ export interface VaroomUpdate { id: string; title: string | null; body: string |
 
 export interface ActivityEntry {
   id: string;
+  admin_id?: string | null;
   admin: { name?: string | null } | null;
   action: string;
   target_type: string;

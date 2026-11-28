@@ -171,7 +171,7 @@ export function Support({ tickets, selected, setSelected, onReply, onStatusChang
               return (
                 <li key={t.id}>
                   <button type="button" className="adm-inbox-item" aria-current={selected?.id === t.id} onClick={() => setSelected(t)}>
-                    <Avatar name={t.name} id={t.email} />
+                    <Avatar name={t.name} id={t.user_id || t.email} />
                     <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 3 }}>
                       <span className="adm-inline" style={{ flexWrap: "nowrap" }}><strong className="adm-ellipsis" style={{ flex: 1 }}>{t.name}</strong><span className="adm-small adm-muted" style={{ whiteSpace: "nowrap" }}>{timeAgo(t.createdAt)}</span></span>
                       <span className="adm-ellipsis" style={{ fontWeight: 600 }}>{t.subject}</span>
