@@ -9,10 +9,11 @@ import { commercialDetails, commercialLabel, SUBTYPE_LABELS } from '../../lib/bo
 import { descriptionPreviewChars, getCleanTruncatedDescription, visibleParagraphs } from '../../lib/booking/description';
 import {
   AMENITY_ICON, AMENITY_LABEL, HOTEL_AMENITY_ICON, HOTEL_AMENITY_LABEL, ICON_GENERIC_AMENITY, ICON_LOCATION, ICON_MESSAGE,
-  ICON_PHONE, ICON_SHARE, ICON_STAR, ICON_VERIFIED,
+  ICON_PHONE, ICON_SHARE, ICON_STAR,
 } from '../../lib/booking/bookingIcons';
 import CommercialSections from './CommercialSections';
 import Svg from './Svg';
+import { VerifiedBadge, VerifiedListingMark } from '../ui/VerifiedMarks';
 
 // The booking page's main column under the gallery: title and Share, rating
 // (only once there are reviews), location, badges and chips, the host card
@@ -136,9 +137,10 @@ export default function ListingDetails({ listing, kind, reviews, hostAvatarUrl, 
   // Properties, offices and shops: the reviews section only once a review exists.
   const showReviews = !reviewsOptional(kind) || count > 0;
 
-  const badges: string[] = [];
-  if (listing.verified) badges.push('GPS verified');
-  if (listing.host.verified) badges.push('Verified host');
+  // The seal is VaRoom's mark for a verified host only; GPS verified keeps the pin.
+  const badges: Array<{ label: string; icon: React.ReactNode }> = [];
+  if (listing.verified) badges.push({ label: 'GPS verified', icon: <Svg markup={ICON_LOCATION} /> });
+  if (listing.host.verified) badges.push({ label: 'Verified host', icon: <VerifiedBadge verified size={14} /> });
 
   const chips: string[] = [];
   if (listing.category) chips.push(listing.category.charAt(0).toUpperCase() + listing.category.slice(1));
@@ -186,7 +188,7 @@ export default function ListingDetails({ listing, kind, reviews, hostAvatarUrl, 
   return (
     <>
       <div className="title-row">
-        <h1 className="listing-title">{listing.title}</h1>
+        <h1 className="listing-title">{listing.title}<VerifiedListingMark verified={listing.host.verified} size={22} /></h1>
         <div className="title-actions">
           <button type="button" className="action-btn" id="share-btn" aria-label="Share listing" onClick={() => { void share(); }}>
             <Svg markup={ICON_SHARE} />
@@ -197,7 +199,7 @@ export default function ListingDetails({ listing, kind, reviews, hostAvatarUrl, 
       {/* The rating shows once there are reviews; nothing while there are none. */}
       {rating && count > 0 && <div className="rating-row"><Svg markup={ICON_STAR} /><span>{rating.text}</span><span>{rating.countText}</span></div>}
       <p className="listing-loc"><Svg markup={ICON_LOCATION} /><span>{locationText}</span><a className="map-link-inline" href={mapUrl} target="_blank" rel="noopener">View on map</a></p>
-      {badges.length > 0 && <div className="badge-row">{badges.map((badge) => <span className="mini-badge" key={badge}><Svg markup={ICON_VERIFIED} />{badge}</span>)}</div>}
+      {badges.length > 0 && <div className="badge-row">{badges.map((badge) => <span className="mini-badge" key={badge.label}>{badge.icon}{badge.label}</span>)}</div>}
       {chips.length > 0 && <div className="info-chip-row">{chips.map((chip, index) => <span className="info-chip" key={index}>{chip}</span>)}</div>}
       <hr className="divider" />
       <div className="host-about-row">
@@ -206,7 +208,7 @@ export default function ListingDetails({ listing, kind, reviews, hostAvatarUrl, 
             {/* The photo opens the profile too; one tab stop (the name) is enough for keyboards and screen readers. */}
             <Link className="host-avatar host-avatar-link" href={hostProfile} tabIndex={-1} aria-hidden="true">{hostAvatarUrl ? <img src={hostAvatarUrl} alt="" /> : initialsOf(hostName)}</Link>
             <Link className="host-name" href={hostProfile}>
-              {isHotel ? 'Managed by ' : 'Hosted by '}{hostName}{listing.host.verified && <Svg markup={ICON_VERIFIED} />}
+              {isHotel ? 'Managed by ' : 'Hosted by '}{hostName}<VerifiedBadge verified={listing.host.verified} size={17} />
             </Link>
           </div>
           {isOwner ? (

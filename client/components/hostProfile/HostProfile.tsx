@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { BadgeCheck, CalendarDays, ChevronDown, Mail, MapPin, MessageCircle, MessagesSquare, Pencil, ShieldCheck, Star } from 'lucide-react';
+import { CalendarDays, ChevronDown, Mail, MapPin, MessageCircle, MessagesSquare, Pencil, ShieldCheck, Star } from 'lucide-react';
 import { useAuth } from '../../lib/auth/AuthProvider';
 import { getSupabaseClient } from '../../lib/supabase/client';
 import { loginUrl } from '../../lib/safeRedirect';
@@ -23,6 +23,7 @@ import { useCardGrid } from '../marketplace/useCardGrid';
 import { listingCardStyles } from '../listings/listingCardStyles';
 import PrivateProfileNotice from './PrivateProfileNotice';
 import ProfileBanner from './ProfileBanner';
+import { VerifiedBadge } from '../ui/VerifiedMarks';
 import ProfileCategoryNav, { type ProfileTab } from './ProfileCategoryNav';
 
 // A host's public profile: varoom.co.ke/<username> (or /host/<id> for a host
@@ -421,7 +422,7 @@ export default function HostProfile({ hostKey }: {
             <div style={{ minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 9, flexWrap: 'wrap' }}>
                 {host.full_name && <h1>{host.full_name}</h1>}
-                {host.verified && <BadgeCheck size={19} color="#E5384F" aria-label="Verified host" />}
+                <VerifiedBadge verified={host.verified} size={20} />
               </div>
               {host.username && <p className="host-profile-username">@{host.username}</p>}
               <div className="host-profile-meta">

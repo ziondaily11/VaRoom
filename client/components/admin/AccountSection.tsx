@@ -201,7 +201,9 @@ export function Account({ account, loading, onBack, openAccount, openTicket, upd
           <p className="adm-small adm-muted" style={{ margin: "14px 0 10px" }}>Opening a document is recorded. The Verified host badge shows on their listings and profile.</p>
           {user.profile?.verified
             ? <ConsequentialButton label="Remove Verified host" tone="danger" onConfirm={(reason) => setVerified(user.id, false, reason)} />
-            : <ConsequentialButton label="Mark as Verified host" primary onConfirm={(reason) => setVerified(user.id, true, reason)} />}
+            : user.profile?.role === "host"
+              ? <ConsequentialButton label="Mark as Verified host" primary onConfirm={(reason) => setVerified(user.id, true, reason)} />
+              : <span className="adm-small adm-muted">Only hosts can be verified.</span>}
         </Card>
       </div>
 

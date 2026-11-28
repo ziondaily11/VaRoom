@@ -5,6 +5,7 @@ import {
   type PlayerEntry, type VideoDetails,
 } from '../../lib/media/videoPlayback';
 import { VIDEO_PLAYER_STYLES } from './videoPlayerStyles';
+import { VerifiedBadge } from '../ui/VerifiedMarks';
 
 // The listing video player, replacing public/js/varoom-video-player.js:
 // muted by default (the session remembers sound), plays while on screen,
@@ -338,7 +339,7 @@ function ViewerDetails({ details }: { details: VideoDetails | null }) {
       <div className="varoom-video-viewer-identity">
         {details.avatarUrl && <div className="card-avatar"><img src={details.avatarUrl} alt="" /></div>}
         <div className="varoom-video-viewer-identity-text">
-          {details.hostName && <span className="varoom-video-viewer-host-name">{details.hostName}</span>}
+          {details.hostName && <span className="varoom-video-viewer-host-name">{details.hostName}<VerifiedBadge verified={details.hostVerified} size={15} /></span>}
           {details.username && <span className="varoom-video-viewer-host-username">{details.username}</span>}
         </div>
       </div>

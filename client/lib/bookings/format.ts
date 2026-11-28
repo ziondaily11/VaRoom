@@ -25,6 +25,8 @@ export interface BookingPerson {
   full_name?: string | null;
   avatar_url?: string | null;
   username?: string | null;
+  /** Verified by VaRoom (hosts only). */
+  verified?: boolean | null;
 }
 
 export interface Booking {

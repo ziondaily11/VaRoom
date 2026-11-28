@@ -10,6 +10,7 @@ import type { FeedLikeState } from '../../lib/listings/listingLikes';
 import { hostProfilePath } from '../../lib/profile/usernames';
 import { ICONS, Svg } from './hostHomeIcons';
 import { MapLink } from '../maps/LocationCard';
+import { VerifiedBadge, VerifiedListingMark } from '../ui/VerifiedMarks';
 import { listingAction, statusLabel } from '../../lib/listings/listingAction';
 
 // One Discover card on Host home, unchanged from legacy-pages/host-home.html:
@@ -171,8 +172,8 @@ function PhotoCarousel({ listing, photos, layoutVersion, priority }: { listing: 
   );
 }
 
-function CardVideoStage({ listing, index, video, hostName, username, avatarUrl, actions, layoutVersion, refreshVideo }: {
-  listing: FeedListing; index?: number; video: CardVideo; hostName: string; username: string; avatarUrl: string | null; actions: React.ReactNode; layoutVersion: number; refreshVideo: () => Promise<string | null>;
+function CardVideoStage({ listing, index, video, hostName, hostVerified, username, avatarUrl, actions, layoutVersion, refreshVideo }: {
+  listing: FeedListing; index?: number; video: CardVideo; hostName: string; hostVerified: boolean; username: string; avatarUrl: string | null; actions: React.ReactNode; layoutVersion: number; refreshVideo: () => Promise<string | null>;
 }) {
   const { stage, size } = useStageSizing(layoutVersion);
   const [state, setState] = useState<'loading' | 'loaded' | 'failed' | 'blocked'>('loading');
@@ -215,7 +216,7 @@ function CardVideoStage({ listing, index, video, hostName, username, avatarUrl, 
         src={video.url}
         poster={video.thumbnailUrl}
         listingId={listing.id}
-        details={{ hostName, username, avatarUrl, caption: listing.description || listing.title, actions }}
+        details={{ hostName, hostVerified, username, avatarUrl, caption: listing.description || listing.title, actions }}
         refreshSrc={refreshVideo}
         retainKey={listing.id}
         order={index}
@@ -237,7 +238,7 @@ export default function FeedCard(props: Props) {
   const actionProps = { listing, own, like, saved, onLike, onSave, onChat };
   let media: React.ReactNode;
   if (video) {
-    media = <CardVideoStage listing={listing} index={index} video={video} hostName={hostName} username={host.username ? `@${host.username}` : ''} avatarUrl={hostAvatar} actions={<ActionRow {...actionProps} extraClass=" varoom-video-viewer-action" />} layoutVersion={layoutVersion} refreshVideo={refreshVideo} />;
+    media = <CardVideoStage listing={listing} index={index} video={video} hostName={hostName} hostVerified={Boolean(host.verified)} username={host.username ? `@${host.username}` : ''} avatarUrl={hostAvatar} actions={<ActionRow {...actionProps} extraClass=" varoom-video-viewer-action" />} layoutVersion={layoutVersion} refreshVideo={refreshVideo} />;
   } else if (photos.length === 0 && (mediaState === 'unknown' || mediaState === 'loading')) {
     media = <div className="card-media-loading" role="status" aria-label="Preparing listing media" />;
   } else if (photos.length === 0 && mediaState === 'unavailable') {
@@ -256,10 +257,10 @@ export default function FeedCard(props: Props) {
         </Link>
         <div>
           <Link className="card-host-name" href={profileHref} aria-label={own ? 'Edit your profile' : undefined}>
-            {hostName}{host.verified && <span className="verified-tick">✔</span>}
+            {hostName}<VerifiedBadge verified={host.verified} />
           </Link>
           <div className="card-location">
-            {host.username ? `@${host.username} · ` : ''}{listing.location_text || ''}
+            {host.username ? `@${host.username} · ` : ''}{listing.location_text || ''}<VerifiedListingMark verified={host.verified} size={14} />
             {' · '}<MapLink target={{ kind: 'listing', id: listing.id }} className="card-map-link">View on Map</MapLink>
           </div>
         </div>

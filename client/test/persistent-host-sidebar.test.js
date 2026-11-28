@@ -158,7 +158,10 @@ test('sidebar identity: a fixed placeholder until mounted, then the stored accou
   assert.equal(identity.resolveShellIdentity({ ...base, stored: null, hasMounted: true }), fallback);
   const authUser = { id: 'u1', email: 'zion@example.com', user_metadata: { full_name: 'Meta Name', avatar_url: 'meta.jpg' } };
   const verified = identity.resolveShellIdentity({ ...base, hasMounted: false, authUser, profile: { id: 'u1', full_name: null, username: null, avatar_url: null, role: 'client' } });
-  assert.deepEqual({ ...verified }, { id: 'u1', full_name: 'Meta Name', username: 'zion', avatar_url: 'meta.jpg', email: 'zion@example.com', role: 'client' });
+  assert.deepEqual({ ...verified }, { id: 'u1', full_name: 'Meta Name', username: 'zion', avatar_url: 'meta.jpg', email: 'zion@example.com', role: 'client', verified: false });
+  const verifiedHost = identity.resolveShellIdentity({ ...base, hasMounted: true, authUser, profile: { id: 'u1', role: 'host', verified: true } });
+  assert.equal(verifiedHost.verified, true, 'a verified host carries the seal');
+  assert.equal(identity.resolveShellIdentity({ ...base, hasMounted: true, authUser, profile: { id: 'u1', role: 'client', verified: true } }).verified, false, 'only hosts are verified');
   assert.equal(identity.resolveShellIdentity({ ...base, hasMounted: true, authUser, profile: { id: 'other', role: 'host' } }), stored, "another account's profile is ignored");
 });
 

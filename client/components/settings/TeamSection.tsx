@@ -9,6 +9,7 @@ import {
 import { DetailHead, INFO_ICONS } from './SettingsIcons';
 import SettingsBox from './SettingsBox';
 import { statusLabel } from '../../lib/listings/listingAction';
+import { VerifiedBadge } from '../ui/VerifiedMarks';
 
 // Settings → Team: a host's team (invite by username, roles, remove), and the
 // teams this account belongs to (accept, work as the company, leave).
@@ -127,7 +128,7 @@ export default function TeamSection({ userId, isHost, onBack }: { userId: string
               team.map((row) => (
                 <div className="team-row" key={row.member.id}>
                   <div className="team-person">
-                    <strong>{personName(row.member)}</strong>
+                    <strong>{personName(row.member)}<VerifiedBadge verified={row.member.verified} size={14} /></strong>
                     {row.member.username && <span>@{row.member.username}</span>}
                     {row.status === 'invited' && <span className="team-chip">Invited</span>}
                   </div>
@@ -157,7 +158,7 @@ export default function TeamSection({ userId, isHost, onBack }: { userId: string
               return (
                 <div className="team-row" key={row.host.id}>
                   <div className="team-person">
-                    <strong>{personName(row.host)}</strong>
+                    <strong>{personName(row.host)}<VerifiedBadge verified={row.host.verified} size={14} /></strong>
                     <span>{row.status === 'invited' ? `Invited you as ${roleNames}` : roleNames}</span>
                     {current && <span className="team-chip on">Working as</span>}
                   </div>

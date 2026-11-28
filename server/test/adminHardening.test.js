@@ -133,7 +133,7 @@ test('accounts past 1,000: the Users list pages through the database; reviews, v
   const pages = [];
   const db = fakeSupabase({
     admins: [{ id: 'A1', name: 'Ada', email: 'ada@varoom.co.ke', role: 'super_admin' }],
-    profiles: [{ id: 'H1', verified: false }],
+    profiles: [{ id: 'H1', role: 'host', verified: false }, { id: 'C1', role: 'client', verified: false }],
     reviews: [{ id: 'R1', listing_id: 'L1', host_id: 'H1', client_id: 'G1', rating: 1, comment: 'Spam', status: 'published', created_at: '2026-11-01', listing: { title: 'Flat' } }],
     listing_documents: [{ id: 'D1', host_id: 'H1', status: 'ready', deleted_at: null, storage_provider: 'supabase', storage_bucket: 'docs', storage_key: 'k', original_filename: 'deed.pdf', mime_type: 'application/pdf' }],
   }, { rpc: { admin_list_accounts: (args) => { pages.push(args); return [{ id: 'U51', email: 'u51@x.io', full_name: 'Fifty One', username: null, banned_until: null, total: 1234 }]; } } });
@@ -152,6 +152,12 @@ test('accounts past 1,000: the Users list pages through the database; reviews, v
     assert.equal((await call('POST', '/users/H1/verified', { verified: true, reason: 'Title deed checked' }, 'A1')).status, 200);
     assert.equal(db.tables.profiles[0].verified, true);
     assert.equal(db.tables.notifications[0].type, 'host_verified');
+    const guest = await call('POST', '/users/C1/verified', { verified: true, reason: 'ID checked' }, 'A1');
+    assert.equal(guest.status, 400, 'only hosts are verified');
+    assert.equal((await guest.json()).error, 'Only hosts can be verified.');
+    assert.equal(db.tables.profiles[1].verified, false);
+    assert.equal((await call('POST', '/users/C1/verified', { verified: false, reason: 'Not a host' }, 'A1')).status, 200, 'removing is always allowed');
+    assert.equal((await call('POST', '/users/NOPE/verified', { verified: true, reason: 'x' }, 'A1')).status, 404);
   } finally { close(); }
 });
 

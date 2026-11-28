@@ -7,6 +7,7 @@ import {
 import { shrinkPhoto } from '../../lib/listWizard/photoQuality';
 import { AvatarCameraIcon, CalendarIcon, CameraIcon, PinIcon } from './ProfileIcons';
 import { BannerFadeStyles } from './BannerFade';
+import { VerifiedBadge } from '../ui/VerifiedMarks';
 
 // The profile banner and identity: banner (hosts can add, change or remove
 // it), avatar (with upload), name, handle, city, "Member since",
@@ -155,7 +156,7 @@ export default function ProfileHeader({ profile, avatarUrl, token, sessionUserId
               </label>
             </div>
             <div className="profile-details">
-              <h1 id="profile-header-name">{name}</h1>
+              <h1 id="profile-header-name">{name}<VerifiedBadge verified={profile.verified} size={22} /></h1>
               <div className="profile-handle" id="profile-username">{handleOf(profile.username)}</div>
               <div className="profile-meta-row">
                 <span className="meta-item" id="profile-location"><PinIcon /><span id="profile-location-text">{profile.city || 'Unknown location'}</span></span>

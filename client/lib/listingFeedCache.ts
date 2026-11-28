@@ -48,8 +48,9 @@ export type ListingFeedCache = {
 
 // Older entries lack fields the cards need (version 3: listing_purpose and
 // supports_stay for the action wording; version 4: under_offer and the unit
-// count for the owner's controls), so they are dropped, not reused.
-const ENTRY_VERSION = 4;
+// count for the owner's controls; version 5: the host's verified flag, saved
+// before it showed as the seal), so they are dropped, not reused.
+const ENTRY_VERSION = 5;
 
 interface FeedEntry {
   version: number;

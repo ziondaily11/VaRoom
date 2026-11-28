@@ -18,6 +18,7 @@ import { DURATION, exitMs } from '../../lib/motion/tokens';
 import { useClientBookings } from './useClientBookings';
 import { useBookingActions } from './useBookingActions';
 import { markOpenedFromList, usePhoneLayout } from './usePhoneLayout';
+import { VerifiedBadge, VerifiedListingMark } from '../ui/VerifiedMarks';
 
 // The client's Bookings (migrated from legacy-pages/bookings.html): Upcoming
 // (approved stays still to come and requests awaiting approval), Past and
@@ -75,7 +76,7 @@ function BookingCard({ booking, tab, reviewed, now, onCancel, onReview, onMessag
       <div className="bk-main">
         <div className="bk-top-row">
           <div>
-            <div className="bk-title">{listing.title || 'Listing'}</div>
+            <div className="bk-title">{listing.title || 'Listing'}<VerifiedListingMark verified={host.verified} size={14} /></div>
             <div className="bk-loc"><CardIcon name="location" />{listing.location_text || ''}</div>
           </div>
           <span className={`bk-status ${booking.status}`}>{statusLabel(booking.status)}</span>
@@ -85,7 +86,7 @@ function BookingCard({ booking, tab, reviewed, now, onCancel, onReview, onMessag
         <div className="bk-bottom-row">
           <div className="bk-host">
             <div className="bk-host-avatar">{avatarUrl ? <img src={avatarUrl} alt="" /> : initial(host.full_name)}</div>
-            <div className="bk-host-name">{host.full_name || 'Host'}</div>
+            <div className="bk-host-name">{host.full_name || 'Host'}<VerifiedBadge verified={host.verified} size={14} /></div>
           </div>
           <button type="button" className="bk-msg-link" aria-label="Message host" title="Message host" onClick={() => onMessage(booking)}><MessageIcon /></button>
           <div className="bk-actions">

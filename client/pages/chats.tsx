@@ -79,6 +79,7 @@ import { isModifiedClick } from '../lib/navigation/clicks';
 import { useChatViewport } from '../components/chat/useChatViewport';
 import { keepsKeyboardOpen } from '../lib/chat/chatViewport';
 import { ApiError } from '../lib/api';
+import { VerifiedBadge } from '../components/ui/VerifiedMarks';
 import { discardElieSavedDraft, elieHostDenial, loadElieSavedDraft, requestElieDraft } from '../lib/elieHost';
 
 const { chatsCssHref } = require('../lib/chatsCssAssets');
@@ -1652,7 +1653,7 @@ function ChatsView({ initialConversationId }: { initialConversationId?: string }
                     </div>
                     <div className="contact-body">
                       <div className="contact-top">
-                        <div className="contact-name">{name}{tag && <span style={DIRECTION_TAG_STYLE}>{tag}</span>}</div>
+                        <div className="contact-name">{name}<VerifiedBadge verified={participant?.verified} size={14} />{tag && <span style={DIRECTION_TAG_STYLE}>{tag}</span>}</div>
                         <div className="contact-time">{timeStr}</div>
                       </div>
                       <div className="contact-bottom">
@@ -1726,6 +1727,7 @@ function ChatsView({ initialConversationId }: { initialConversationId?: string }
               <div>
                 <div className="chat-header-name" id="chatName">
                   {isElie ? 'Elie' : activeConversation?.participant?.full_name || activeConversation?.participant?.username || 'Select a conversation'}
+                  {!isElie && <VerifiedBadge verified={activeConversation?.participant?.verified} size={15} />}
                   {!isElie && activeTag && <span style={DIRECTION_TAG_STYLE}>{activeTag}</span>}
                 </div>
                 <div className="chat-header-status">
