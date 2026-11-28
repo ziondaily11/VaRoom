@@ -1,8 +1,10 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
 import { loadReportedConversation, loadRestrictedUsers, loadUsersPage, errorMessage } from "../../lib/admin/adminApi";
 import type { AccountDeletion, ActivityEntry, AdminListing, AdminUser, ListingReport, ListingReportAction, ListingReview, NewsEntry, ReportedConversation, UserPage, UserReport, UserReportAction, VaroomUpdate } from "../../lib/admin/adminApi";
 import { actionLabel, formatDate, formatWhen, humanize, timeAgo } from "../../lib/admin/format";
+import { DURATION, exitMs } from "../../lib/motion/tokens";
+import { usePresentValue } from "../../lib/motion/usePresence";
 import { ActionMenu, Avatar, Card, ConsequentialButton, Person, Pill, SectionHeader, StatusPill, Table, Tabs, type MenuAction } from "./AdminUi";
 
 const personName = (p: { full_name?: string | null; username?: string | null } | null | undefined, fallback: string) => (p && (p.full_name || p.username)) || fallback;
@@ -20,17 +22,24 @@ export function accountActions(status: string | undefined, act: (status: string,
 }
 
 /** A reported conversation, read only after it was reported (each reading is logged). */
-function ConversationViewer({ conversation, onClose }: { conversation: ReportedConversation; onClose: () => void }) {
+function ConversationViewer({ conversation, closing, onClose }: { conversation: ReportedConversation; closing: boolean; onClose: () => void }) {
   const { report } = conversation;
   const reported = (id: string) => id === report.reported_user_id;
+  const panel = useRef<HTMLDivElement>(null);
+  // Focus moves into the dialog and back to what opened it.
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    panel.current?.focus();
+    return () => opener?.focus();
+  }, []);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
   return (
-    <div className="adm-modal" role="dialog" aria-modal="true" aria-label="Reported conversation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <div className="adm-modal__panel">
+    <div className="adm-modal" role="dialog" aria-modal="true" aria-label="Reported conversation" data-state={closing ? "closing" : "open"} onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <div className="adm-modal__panel" ref={panel} tabIndex={-1}>
         <div className="adm-modal__head">
           <div style={{ flex: 1, minWidth: 0 }}>
             <h2 className="adm-h2">Reported conversation</h2>
@@ -66,6 +75,8 @@ export function ListingReports({ reports, userReports, accountDeletions, listing
   const [tab, setTab] = useState<ReportTab>("listings");
   const [conversation, setConversation] = useState<ReportedConversation | null>(null);
   const [conversationError, setConversationError] = useState("");
+  // The dialog stays on screen through its 200 ms exit.
+  const { shown: shownConversation, closing: conversationClosing } = usePresentValue(conversation, exitMs(DURATION.standard));
   async function viewConversation(id: string) {
     setConversationError("");
     try { setConversation(await loadReportedConversation(id)); } catch (error) { setConversationError(errorMessage(error, "The conversation could not be loaded.")); }
@@ -187,7 +198,7 @@ export function ListingReports({ reports, userReports, accountDeletions, listing
         />
       )}
 
-      {conversation && <ConversationViewer conversation={conversation} onClose={() => setConversation(null)} />}
+      {shownConversation && <ConversationViewer conversation={shownConversation} closing={conversationClosing} onClose={() => setConversation(null)} />}
     </>
   );
 }

@@ -1,16 +1,25 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 /** Email and password; then, for an admin with two-step sign-in, the authenticator code. */
-export function LoginScreen({ onLogin, error, codeRequired }: {
-  onLogin: (email: string, password: string, code?: string) => void; error: string; codeRequired: boolean;
+export function LoginScreen({ onLogin, error, failures, codeRequired }: {
+  onLogin: (email: string, password: string, code?: string) => void; error: string; failures: number; codeRequired: boolean;
 }) {
+  // Each refused sign-in shakes the form once (the message says why).
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    const el = form.current;
+    if (!failures || !el) return;
+    el.classList.remove("adm-shake");
+    void el.offsetWidth; // restart the animation
+    el.classList.add("adm-shake");
+  }, [failures]);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
 
   return (
     <div className="admin-login">
-      <form className="adm-login-card" onSubmit={(event) => { event.preventDefault(); onLogin(email, password, codeRequired ? code : undefined); }}>
+      <form ref={form} className="adm-login-card" onAnimationEnd={(event) => event.currentTarget.classList.remove("adm-shake")} onSubmit={(event) => { event.preventDefault(); onLogin(email, password, codeRequired ? code : undefined); }}>
         <div className="adm-brand" style={{ padding: 0 }} aria-label="VaRoom Admin">
           <span className="adm-brand__va">Va</span><span className="adm-brand__room">Room</span>
         </div>

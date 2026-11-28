@@ -26,6 +26,8 @@ import {
 import * as api from "../../lib/admin/adminApi";
 import type { NewsEntry, SectionKey, Ticket } from "../../lib/admin/adminApi";
 import { clearAvatarPhotos, uploadMyPhoto } from "../../lib/admin/avatars";
+import { DURATION, exitMs } from "../../lib/motion/tokens";
+import { usePresence } from "../../lib/motion/usePresence";
 import { applyTheme } from "../../lib/theme";
 import { Growth, Overview, Revenue, Signins } from "./ChartSections";
 import { Support } from "./SupportSection";
@@ -110,6 +112,14 @@ const EMPTY_OVERVIEW: api.Overview = { signins: 0, revenue: 0, openTickets: 0, n
 /** The site's theme now (set on <html> by lib/theme). */
 const currentTheme = (): "light" | "dark" => (typeof document !== "undefined" && document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light");
 
+/** A menu count: appears from .6, then pulses once each time the number changes (animation.md §8.5). */
+function NavBadge({ count }: { count: number }) {
+  const first = useRef(count);
+  const changed = useRef(false);
+  if (count !== first.current) changed.current = true;
+  return <span key={count} className="adm-nav__badge" data-anim={changed.current ? "pulse" : "in"} aria-label={`${count} waiting`}>{count}</span>;
+}
+
 const TWO_STEP_LATER_MS = 7 * 24 * 60 * 60 * 1000;
 const twoStepKey = (adminId: string) => `varoom_admin_two_step_later:${adminId}`;
 function twoStepSnoozed(adminId: string): boolean {
@@ -144,6 +154,8 @@ export default function AdminDashboard() {
   const [twoStepLater, setTwoStepLater] = useState(false);
   useEffect(() => { setTwoStepLater(Boolean(me && twoStepSnoozed(me.id))); }, [me]);
   const remindTwoStepLater = () => { if (me) snoozeTwoStep(me.id); setTwoStepLater(true); };
+  const twoStepBanner = usePresence(Boolean(me && !me.totp_enabled && !twoStepLater), exitMs(DURATION.standard));
+  const [loginFailures, setLoginFailures] = useState(0);
 
   const setResource = useCallback(<K extends ResourceKey>(key: K, update: (current: Resources[K] | undefined) => Resources[K] | undefined) => {
     setData((current) => ({ ...current, [key]: update(current[key] as Resources[K] | undefined) }));
@@ -189,9 +201,13 @@ export default function AdminDashboard() {
   function toggleTheme() {
     const next = theme === "dark" ? "light" : "dark";
     try { window.localStorage.setItem("varoom_theme", next); } catch { /* storage unavailable: this page only */ }
+    // Instant (animation.md §11): hover transitions are off for the frame the colours change.
+    const root = document.documentElement;
+    root.setAttribute("data-theme-switching", "");
     applyTheme(window.location.pathname);
-    if (currentTheme() !== next) document.documentElement.setAttribute("data-theme", next);
+    if (currentTheme() !== next) root.setAttribute("data-theme", next);
     setTheme(next);
+    requestAnimationFrame(() => requestAnimationFrame(() => root.removeAttribute("data-theme-switching")));
   }
 
   const resetData = () => {
@@ -217,7 +233,9 @@ export default function AdminDashboard() {
       // Right password, two-step sign-in on: the code field appears (no error until a code is tried).
       const needsCode = Boolean((error as api.AdminRequestError).codeRequired);
       setCodeRequired(needsCode);
-      setLoginError(needsCode && !code ? "" : api.errorMessage(error, "Request failed"));
+      const message = needsCode && !code ? "" : api.errorMessage(error, "Request failed");
+      setLoginError(message);
+      if (message) setLoginFailures((n) => n + 1);
     }
   }
 
@@ -447,7 +465,7 @@ export default function AdminDashboard() {
   }
 
   if (!loggedIn) {
-    return <LoginScreen onLogin={(email, password, code) => { void login(email, password, code); }} error={loginError} codeRequired={codeRequired} />;
+    return <LoginScreen onLogin={(email, password, code) => { void login(email, password, code); }} error={loginError} failures={loginFailures} codeRequired={codeRequired} />;
   }
 
   const overview = data.overview || EMPTY_OVERVIEW;
@@ -544,7 +562,7 @@ export default function AdminDashboard() {
                   <button key={key} type="button" className="adm-nav__item" aria-current={current === key ? "page" : undefined} onClick={() => setActive(key)}>
                     <Icon size={18} aria-hidden="true" />
                     <span>{label}</span>
-                    {Boolean(badges[key]) && <span className="adm-nav__badge" aria-label={`${badges[key]} waiting`}>{badges[key]}</span>}
+                    {Boolean(badges[key]) && <NavBadge count={badges[key] as number} />}
                   </button>
                 ))}
               </div>
@@ -584,13 +602,13 @@ export default function AdminDashboard() {
             </button>
           </header>
           <main className="adm-main">
-            {me && !me.totp_enabled && !twoStepLater ? (
-              <div className="adm-banner adm-banner--warn">
+            {twoStepBanner.mounted ? (
+              <div className="adm-collapse" data-state={twoStepBanner.closing ? "closing" : undefined}><div className="adm-banner adm-banner--warn">
                 <Lock size={18} aria-hidden="true" />
                 <span className="adm-banner__text">Two-step sign-in is off for your account. A stolen password alone could open this page.</span>
                 <button type="button" className="adm-banner__link" onClick={() => setActive("admins")}>Turn it on</button>
                 <button type="button" className="adm-banner__link adm-banner__link--quiet" onClick={remindTwoStepLater}>Not now</button>
-              </div>
+              </div></div>
             ) : null}
             {failed.length ? (
               <div className="adm-banner adm-banner--bad">Some of this page could not be loaded. Open the section again to retry; the rest is shown below.</div>
