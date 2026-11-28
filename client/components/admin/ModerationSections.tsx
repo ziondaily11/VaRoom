@@ -392,7 +392,7 @@ export function Activity({ activity, openAccount }: { activity: ActivityEntry[];
           const who = a.admin?.name || "System";
           return (
             <tr key={a.id}>
-              <td><span className="adm-person"><Avatar name={who} size="sm" /><strong>{who}</strong></span></td>
+              <td><span className="adm-person"><Avatar name={who} id={a.admin_id} size="sm" /><strong>{who}</strong></span></td>
               <td>{actionLabel(a.action)}</td>
               <td>
                 <span className="adm-small adm-muted" style={{ display: "block" }}>{TARGET_LABELS[a.target_type] || humanize(a.target_type)}</span>

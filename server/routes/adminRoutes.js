@@ -10,6 +10,8 @@ const money = require('../lib/adminMoney');
 const security = require('../lib/adminSecurity');
 const { healthReport, attentionCounts, accountCounts } = require('../lib/adminHealth');
 const { signedDocumentUrl } = require('../lib/listingDocumentAccess');
+const mediaStorageService = require('../lib/mediaStorageService');
+const { scheduleVariants } = require('../lib/photoVariants');
 
 const SESSION_COOKIE = 'varoom_admin_session';
 const SESSION_TTL_SECONDS = 60 * 60 * 8;
@@ -76,7 +78,7 @@ function requireAdmin(supabaseAdmin) {
     const adminId = decodeSession(cookies[SESSION_COOKIE] || req.headers['x-admin-session']);
     if (!adminId) return res.status(401).json({ error: 'Admin authentication required' });
     const { data: admin, error } = await supabaseAdmin.from('admins')
-      .select('id,name,email,role,last_login_at,totp_enabled_at').eq('id', adminId).maybeSingle();
+      .select('id,name,email,role,last_login_at,totp_enabled_at,photo_key').eq('id', adminId).maybeSingle();
     if (error || !admin) return res.status(401).json({ error: 'Invalid admin session' });
     req.admin = admin;
     return next();
@@ -365,7 +367,7 @@ function createAdminRoutes(supabaseAdmin) {
     const range = Math.min(Math.max(Number(req.query.range) || 14, 1), 365);
     const { data, error } = await supabaseAdmin.rpc('admin_recent_signins', { p_since: daysAgo(range) });
     if (error) return res.status(502).json({ error: error.message });
-    const rows = (data || []).map((row) => ({ user: row.email, method: row.provider || 'email', time: row.last_sign_in_at }));
+    const rows = (data || []).map((row) => ({ id: row.id || null, user: row.email, method: row.provider || 'email', time: row.last_sign_in_at }));
     return res.json({ data: rows, series: signinSeries(rows, range) });
   });
 
@@ -876,6 +878,37 @@ function createAdminRoutes(supabaseAdmin) {
   });
 
   // The audit trail, with each target's name (a person, listing, ticket…) where it still exists.
+  // The signed-in admin's own photo: a square JPEG the page has already
+  // cropped and shrunk, stored in R2 beside members' avatars.
+  router.post('/me/photo', adminAuth, express.raw({ type: 'image/jpeg', limit: '2mb' }), caught(async (req, res) => {
+    const bytes = Buffer.isBuffer(req.body) ? req.body : null;
+    if (!bytes || bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) return res.status(400).json({ error: 'The photo must be a JPEG.' });
+    const oldKey = req.admin.photo_key;
+    const key = mediaStorageService.generatePhotoObjectKey(`admin-${req.admin.id}`, 'avatars', crypto.randomUUID(), 'jpg');
+    await mediaStorageService.uploadR2Object(key, bytes, 'image/jpeg');
+    const { error } = await supabaseAdmin.from('admins').update({ photo_key: key }).eq('id', req.admin.id);
+    if (error) return res.status(502).json({ error: error.message });
+    if (oldKey) mediaStorageService.deleteR2Object(oldKey).catch((e) => console.warn('Old admin photo not removed:', e.message || e));
+    void scheduleVariants(mediaStorageService, 'avatars', key);
+    return res.json({ photo_key: key });
+  }));
+
+  // Photos for the avatars on screen: members' profile photos and admins'
+  // own, by id (one request for a whole page of avatars).
+  router.get('/avatars', adminAuth, caught(async (req, res) => {
+    const ids = [...new Set(String(req.query.ids || '').split(','))].filter((id) => /^[0-9a-f-]{36}$/i.test(id)).slice(0, 200);
+    if (!ids.length) return res.json({ data: {} });
+    const [profiles, admins] = await Promise.all([
+      supabaseAdmin.from('profiles').select('id,avatar_url').in('id', ids),
+      supabaseAdmin.from('admins').select('id,photo_key').in('id', ids),
+    ]);
+    if (profiles.error || admins.error) return res.status(502).json({ error: (profiles.error || admins.error).message });
+    const data = Object.fromEntries(ids.map((id) => [id, null]));
+    for (const p of profiles.data || []) data[p.id] = p.avatar_url || null;
+    for (const a of admins.data || []) data[a.id] = a.photo_key || null;
+    return res.json({ data });
+  }));
+
   router.get('/activity', adminAuth, caught(async (req, res) => {
     const limit = Math.min(Math.max(Number(req.query.limit) || 100, 1), 250);
     const { data, error } = await supabaseAdmin.from('admin_activity').select('*, admin:admins(name,email)').order('created_at', { ascending: false }).limit(limit);

@@ -16,6 +16,7 @@ import {
   Star,
   Gavel,
   HeartPulse,
+  Camera,
   Lock,
   Menu,
   Moon,
@@ -24,6 +25,7 @@ import {
 } from "lucide-react";
 import * as api from "../../lib/admin/adminApi";
 import type { NewsEntry, SectionKey, Ticket } from "../../lib/admin/adminApi";
+import { clearAvatarPhotos, uploadMyPhoto } from "../../lib/admin/avatars";
 import { applyTheme } from "../../lib/theme";
 import { Growth, Overview, Revenue, Signins } from "./ChartSections";
 import { Support } from "./SupportSection";
@@ -108,6 +110,15 @@ const EMPTY_OVERVIEW: api.Overview = { signins: 0, revenue: 0, openTickets: 0, n
 /** The site's theme now (set on <html> by lib/theme). */
 const currentTheme = (): "light" | "dark" => (typeof document !== "undefined" && document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light");
 
+const TWO_STEP_LATER_MS = 7 * 24 * 60 * 60 * 1000;
+const twoStepKey = (adminId: string) => `varoom_admin_two_step_later:${adminId}`;
+function twoStepSnoozed(adminId: string): boolean {
+  try { return Number(localStorage.getItem(twoStepKey(adminId))) > Date.now(); } catch { return false; }
+}
+function snoozeTwoStep(adminId: string) {
+  try { localStorage.setItem(twoStepKey(adminId), String(Date.now() + TWO_STEP_LATER_MS)); } catch { /* Hidden for this visit only. */ }
+}
+
 export default function AdminDashboard() {
   const [loggedIn, setLoggedIn] = useState(false);
   const [loginError, setLoginError] = useState("");
@@ -128,6 +139,11 @@ export default function AdminDashboard() {
   const [accounts, setAccounts] = useState<Record<string, api.AccountOverview>>({});
   const [accountLoading, setAccountLoading] = useState(false);
   const [returnTo, setReturnTo] = useState<SectionKey>("users");
+  const [photoBusy, setPhotoBusy] = useState(false);
+  // "Not now" on the two-step sign-in reminders hides them for a week, per admin, in this browser.
+  const [twoStepLater, setTwoStepLater] = useState(false);
+  useEffect(() => { setTwoStepLater(Boolean(me && twoStepSnoozed(me.id))); }, [me]);
+  const remindTwoStepLater = () => { if (me) snoozeTwoStep(me.id); setTwoStepLater(true); };
 
   const setResource = useCallback(<K extends ResourceKey>(key: K, update: (current: Resources[K] | undefined) => Resources[K] | undefined) => {
     setData((current) => ({ ...current, [key]: update(current[key] as Resources[K] | undefined) }));
@@ -426,6 +442,7 @@ export default function AdminDashboard() {
     if (await run(() => api.logout())) {
       setLoggedIn(false);
       resetData();
+      clearAvatarPhotos();
     }
   }
 
@@ -447,7 +464,7 @@ export default function AdminDashboard() {
   const renderSection = () => {
     switch (active) {
       case "overview":
-        return <Overview overview={overview} me={me?.name || null} revenue={revenue} activity={data.activity || []} goTo={setActive} />;
+        return <Overview overview={overview} me={me?.name || null} revenue={revenue} activity={data.activity || []} goTo={setActive} hideTwoStep={twoStepLater} onTwoStepLater={remindTwoStepLater} />;
       case "signins":
         return <Signins signins={signins.rows} series={signins.series} />;
       case "revenue":
@@ -534,7 +551,18 @@ export default function AdminDashboard() {
             ))}
           </nav>
           <div className="adm-me">
-            <Avatar name={me?.name || "Admin"} id={me?.id} />
+            <label className="adm-me__photo" title="Change your photo" data-busy={photoBusy}>
+              <Avatar name={me?.name || "Admin"} id={me?.id} />
+              <span className="adm-me__photo-edit" aria-hidden="true"><Camera size={16} /></span>
+              <input type="file" accept="image/jpeg,image/png,image/webp" aria-label="Change your photo" disabled={!me || photoBusy}
+                onChange={(event) => {
+                  const input = event.currentTarget;
+                  const file = input.files?.[0];
+                  if (!me || !file) return;
+                  setPhotoBusy(true);
+                  void run(() => uploadMyPhoto(me.id, file)).finally(() => { setPhotoBusy(false); input.value = ""; });
+                }} />
+            </label>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div className="adm-me__name">{me?.name || "Admin"}</div>
               <div className="adm-me__role">{me ? ROLE_LABELS[me.role] || me.role : ""}</div>
@@ -556,11 +584,12 @@ export default function AdminDashboard() {
             </button>
           </header>
           <main className="adm-main">
-            {me && !me.totp_enabled ? (
+            {me && !me.totp_enabled && !twoStepLater ? (
               <div className="adm-banner adm-banner--warn">
                 <Lock size={18} aria-hidden="true" />
                 <span className="adm-banner__text">Two-step sign-in is off for your account. A stolen password alone could open this page.</span>
                 <button type="button" className="adm-banner__link" onClick={() => setActive("admins")}>Turn it on</button>
+                <button type="button" className="adm-banner__link adm-banner__link--quiet" onClick={remindTwoStepLater}>Not now</button>
               </div>
             ) : null}
             {failed.length ? (

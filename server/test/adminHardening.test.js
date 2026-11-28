@@ -58,7 +58,7 @@ async function adminServer(db) {
   const call = (method, path, body, as) => fetch(base + path, {
     method, redirect: 'manual', headers: { 'Content-Type': 'application/json', ...(as ? { Cookie: sessionFor(as) } : {}) }, body: body && JSON.stringify(body),
   });
-  return { call, close: () => server.close() };
+  return { call, base, sessionFor, close: () => server.close() };
 }
 
 test('sign-in with two-step: password, then a code; wrong passwords and codes lock the row', async () => {
@@ -184,4 +184,46 @@ test('health: jobs report their last run and error; problems are listed; one fai
   const broken = await healthReport({ from: () => { throw new Error('down'); } }, { fetchFn: async () => ({ ok: true, status: 200 }), env: {} });
   assert.equal(broken.email.error, 'down');
   assert.equal(broken.services.length, 2, 'the other checks still ran');
+});
+
+test('admin photos: an admin uploads a JPEG (anything else is refused); avatars answer members and admins by id', async () => {
+  const media = require('../lib/mediaStorageService');
+  const saved = { uploadR2Object: media.uploadR2Object, deleteR2Object: media.deleteR2Object, downloadR2Object: media.downloadR2Object };
+  const stored = [];
+  const removed = [];
+  Object.assign(media, {
+    uploadR2Object: async (key) => { stored.push(key); return { objectKey: key }; },
+    deleteR2Object: async (key) => { removed.push(key); },
+    downloadR2Object: async () => { throw new Error('no copies in this test'); },
+  });
+  const A1 = '11111111-1111-4111-8111-111111111111';
+  const U1 = '22222222-2222-4222-8222-222222222222';
+  const U2 = '33333333-3333-4333-8333-333333333333';
+  const oldKey = 'photos/test/avatars/admin-old/x/original.jpg';
+  const db = fakeSupabase({
+    admins: [{ id: A1, name: 'Ada', email: 'ada@varoom.co.ke', role: 'read_only', photo_key: oldKey }],
+    profiles: [{ id: U1, avatar_url: 'photos/production/avatars/u1/p/original.jpg' }, { id: U2, avatar_url: null }],
+  });
+  const { call, base, sessionFor, close } = await adminServer(db);
+  const upload = (bytes, type = 'image/jpeg', as = A1) => fetch(`${base}/me/photo`, { method: 'POST', headers: { 'Content-Type': type, ...(as ? { Cookie: sessionFor(as) } : {}) }, body: bytes });
+  try {
+    assert.equal((await upload(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1]), 'image/jpeg', null)).status, 401);
+    assert.equal((await upload(Buffer.from('<svg/>'))).status, 400, 'not a JPEG');
+    assert.equal((await upload(Buffer.from([0x89, 0x50, 0x4e, 0x47]), 'image/png')).status, 400, 'the page always sends a JPEG');
+    const ok = await upload(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]));
+    assert.equal(ok.status, 200);
+    const { photo_key: key } = await ok.json();
+    assert.match(key, new RegExp(`^photos/[a-z]+/avatars/admin-${A1}/[0-9a-f-]{36}/original\.jpg$`));
+    assert.deepEqual(stored, [key]);
+    assert.equal(db.tables.admins[0].photo_key, key);
+    assert.deepEqual(removed, [oldKey], 'the old photo is removed');
+
+    const avatars = await (await call('GET', `/avatars?ids=${[U1, U2, A1, 'not-an-id', U1].join(',')}`, null, A1)).json();
+    assert.deepEqual(avatars.data, { [U1]: 'photos/production/avatars/u1/p/original.jpg', [U2]: null, [A1]: key });
+    assert.deepEqual((await (await call('GET', '/avatars?ids=', null, A1)).json()).data, {});
+    assert.equal((await call('GET', `/avatars?ids=${U1}`)).status, 401);
+  } finally {
+    close();
+    Object.assign(media, saved);
+  }
 });

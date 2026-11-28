@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { MoreHorizontal, type LucideIcon } from "lucide-react";
+import { CircleCheck, MoreHorizontal, type LucideIcon } from "lucide-react";
+import { useAvatarPhoto } from "../../lib/admin/avatars";
 import { humanize, initials, toneFor } from "../../lib/admin/format";
 
 // The admin page's shared pieces. Their look is the adm- classes in
@@ -50,8 +51,14 @@ export function StatCard({ label, value, sub, icon: Icon, tone }: { label: strin
   );
 }
 
+/** A tag in a small rectangle; with `dot`, a status: coloured words after a dot (a tick in a circle when good), no box. */
 export function Pill({ tone = "neutral", dot, children }: { tone?: Tone; dot?: boolean; children: React.ReactNode }) {
-  return <span className="adm-pill" data-tone={tone}>{dot && <span className="adm-pill__dot" aria-hidden="true" />}{children}</span>;
+  if (!dot) return <span className="adm-pill" data-tone={tone}>{children}</span>;
+  return (
+    <span className="adm-status" data-tone={tone}>
+      {tone === "good" ? <CircleCheck size={15} aria-hidden="true" /> : <span className="adm-status__dot" aria-hidden="true" />}{children}
+    </span>
+  );
 }
 
 // Every status the admin page shows, with its words and colour.
@@ -77,8 +84,15 @@ export function StatusPill({ status }: { status: string | null | undefined }) {
   return <Pill tone={tone} dot>{label}</Pill>;
 }
 
+/** The person's photo when they have one (members' profile photos, admins' own), else their initials. */
 export function Avatar({ name, id, size }: { name: string | null | undefined; id?: string | null; size?: "sm" | "lg" }) {
-  return <span className={`adm-avatar${size ? ` adm-avatar--${size}` : ""}`} data-tone={toneFor(id || name)} aria-hidden="true">{initials(name)}</span>;
+  const photo = useAvatarPhoto(id);
+  const [broken, setBroken] = useState<string | null>(null);
+  return (
+    <span className={`adm-avatar${size ? ` adm-avatar--${size}` : ""}`} data-tone={toneFor(id || name)} aria-hidden="true">
+      {photo && photo !== broken ? <img src={photo} alt="" loading="lazy" onError={() => setBroken(photo)} /> : initials(name)}
+    </span>
+  );
 }
 
 /** A person with avatar and a second line; the name opens their account when `onOpen` is given. */

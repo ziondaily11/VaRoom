@@ -11,9 +11,9 @@ const today = () => new Date().toLocaleDateString("en-GB", { weekday: "long", da
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"; };
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-interface AttentionItem { title: string; detail: string; section: SectionKey; where: string; icon: LucideIcon; tone: "bad" | "warn" | "info" | "accent" }
+interface AttentionItem { title: string; detail: string; section: SectionKey; where: string; icon: LucideIcon; tone: "bad" | "warn" | "info" | "accent"; later?: boolean }
 
-function attentionItems(overview: OverviewData): AttentionItem[] {
+function attentionItems(overview: OverviewData, hideTwoStep: boolean): AttentionItem[] {
   const a = overview.attention;
   if (!a) return [];
   const items: Array<AttentionItem | false> = [
@@ -21,7 +21,7 @@ function attentionItems(overview: OverviewData): AttentionItem[] {
     Boolean(a.appeals) && { title: `${plural(a.appeals as number, "suspension appeal")} waiting`, detail: "From restricted accounts, high priority", section: "support", where: "Support", icon: LifeBuoy, tone: "accent" },
     Boolean(a.pendingReports) && { title: `${plural(a.pendingReports as number, "report")} waiting for review`, detail: "Listings and chats reported by people", section: "reports", where: "Reports", icon: Flag, tone: "warn" },
     Boolean(a.stuckPlans) && { title: `${plural(a.stuckPlans as number, "Paystack plan")} missed renewal`, detail: "Live, but their paid period ended over a day ago", section: "health", where: "Health", icon: RefreshCw, tone: "warn" },
-    Boolean(a.adminsWithoutTwoStep) && { title: `${plural(a.adminsWithoutTwoStep as number, "admin")} without two-step sign-in`, detail: "A stolen password alone could open this page", section: "admins", where: "Admins", icon: Shield, tone: "warn" },
+    Boolean(a.adminsWithoutTwoStep) && !hideTwoStep && { title: `${plural(a.adminsWithoutTwoStep as number, "admin")} without two-step sign-in`, detail: "A stolen password alone could open this page", section: "admins", where: "Admins", icon: Shield, tone: "warn", later: true },
     Boolean(a.shadowRules) && { title: `${plural(a.shadowRules as number, "rule")} recording in shadow mode`, detail: "Check what they flagged, then enforce", section: "rules", where: "Rules", icon: Gavel, tone: "info" },
   ];
   return items.filter((item): item is AttentionItem => Boolean(item));
@@ -36,7 +36,7 @@ export function ActivityFeed({ activity, limit }: { activity: ActivityEntry[]; l
         const who = a.admin?.name || "System";
         return (
           <li key={a.id}>
-            <Avatar name={who} size="sm" />
+            <Avatar name={who} id={a.admin_id} size="sm" />
             <span style={{ minWidth: 0 }}>
               <strong>{who}</strong> {actionLabel(a.action)}{a.target_name ? <>: <span className="adm-strong">{a.target_name}</span></> : null}
               {a.reason && <span className="adm-muted"> · {a.reason}</span>}
@@ -49,10 +49,11 @@ export function ActivityFeed({ activity, limit }: { activity: ActivityEntry[]; l
   );
 }
 
-export function Overview({ overview, me, revenue, activity, goTo }: {
+export function Overview({ overview, me, revenue, activity, goTo, hideTwoStep, onTwoStepLater }: {
   overview: OverviewData; me: string | null; revenue: RevenueReport; activity: ActivityEntry[]; goTo: (section: SectionKey) => void;
+  hideTwoStep: boolean; onTwoStepLater: () => void;
 }) {
-  const items = attentionItems(overview);
+  const items = attentionItems(overview, hideTwoStep);
   const accounts = overview.accounts;
   const active = accounts ? accounts.total - accounts.suspended - accounts.disabled : 0;
   const share = (n: number) => (accounts && accounts.total ? `${(n / accounts.total) * 100}%` : "0%");
@@ -77,14 +78,17 @@ export function Overview({ overview, me, revenue, activity, goTo }: {
           {items.length ? (
             <div className="adm-list">
               {items.map((item) => (
-                <button key={item.title} type="button" className="adm-list__item" onClick={() => goTo(item.section)}>
-                  <span className="adm-list__icon" data-tone={item.tone}><item.icon size={18} aria-hidden="true" /></span>
-                  <span style={{ flex: 1, minWidth: 0 }}>
-                    <span className="adm-strong" style={{ display: "block" }}>{item.title}</span>
-                    <span className="adm-small adm-muted">{item.detail}</span>
-                  </span>
-                  <span className="adm-list__go">{item.where} →</span>
-                </button>
+                <div key={item.title} className="adm-list__row">
+                  <button type="button" className="adm-list__item" onClick={() => goTo(item.section)}>
+                    <span className="adm-list__icon" data-tone={item.tone}><item.icon size={18} aria-hidden="true" /></span>
+                    <span style={{ flex: 1, minWidth: 0 }}>
+                      <span className="adm-strong" style={{ display: "block" }}>{item.title}</span>
+                      <span className="adm-small adm-muted">{item.detail}</span>
+                    </span>
+                    <span className="adm-list__go">{item.where} →</span>
+                  </button>
+                  {item.later && <button type="button" className="adm-btn adm-btn--sm adm-btn--ghost adm-list__later" onClick={onTwoStepLater}>Not now</button>}
+                </div>
               ))}
             </div>
           ) : <div className="adm-muted">Nothing needs you right now.</div>}
@@ -146,7 +150,7 @@ export function Signins({ signins, series }: { signins: SigninRow[]; series: Sig
         minWidth={560}
         renderRow={(r, i) => (
           <tr key={`${r.user}-${i}`}>
-            <td><Person name={r.user} /></td>
+            <td><Person name={r.user} id={r.id} /></td>
             <td><Pill>{r.method === "google" ? "Google" : r.method === "email" ? "Email" : r.method}</Pill></td>
             <td>{timeAgo(r.time)}<div className="adm-small adm-muted">{formatWhen(r.time)}</div></td>
           </tr>
