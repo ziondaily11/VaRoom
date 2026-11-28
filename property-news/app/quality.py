@@ -47,7 +47,7 @@ EVENT_PATTERN = re.compile(
         "construct", "acquir", "appoint", "increas", "reduc", "report", "propos", "gazett", "deadline",
         "applica", "collaps", "demoli", "evict", "displac", "evacuat", "fled", "flee", "order",
         "court", "ruled", "ruling", "rose", "rise", "rising", "fell", "fall", "drop", "surg", "warn",
-        "said", "says", "told", r"according\s+to", "unveil", "complet", "hand(?:ed|s)?\s+over",
+        "said", "says", "told", r"according\s+to", "unveil", "complet", r"hand(?:ed|s)?\s+over",
         "allocat", "revok", "cancel", "suspend", "halt", r"bann?ed\b", r"fined\b", "arrest", "charg",
     )) + r")",
     re.IGNORECASE,

@@ -64,7 +64,33 @@ STRONG_PROPERTY_PATTERNS = re.compile(
     r"national\s+construction\s+authority|\bnca\b|"
     r"building\s+permits?|construction\s+permits?|architectural\s+association\s+of\s+kenya|\bboraqs\b|"
     r"structural\s+safety\s+of\s+buildings?|unsafe\s+(?:[\w-]+\s+){0,3}buildings?|"
-    r"(?:residential|commercial|five-storey|multi-storey|high-rise)\s+buildings?"
+    r"(?:residential|commercial|five-storey|multi-storey|high-rise)\s+buildings?|"
+    # Wider property business: anything that touches land, homes, building or
+    # the real-estate trade. Borderline stories go on to the AI editor.
+    r"housing|homeowners?|home\s*buyers?|home\s+(?:loans?|ownership|prices?)|matrimonial\s+home|"
+    r"rents?|rental|renters?|evict(?:ion|ions|ed|s)?|squatters?|informal\s+settlements?|slums?|resettle\w*|"
+    r"(?<!intellectual\s)propert(?:y|ies)|estates?|off-plan|\d+-units?|mixed-use|"
+    r"(?<!software\s)(?<!app\s)(?<!web\s)developers?|break(?:s|ing)?\s+ground|ground-?breaking|"
+    r"buildings?\s+(?:collaps\w*|plans?|approvals?|owners?|inspect\w*)|collaps\w*\s+(?:of\s+)?(?:an?\s+)?(?:[\w-]+\s+){0,2}buildings?|"
+    r"[\w-]+-storey|high-rises?|skyscrapers?|demoli\w+|construction|contractors?|cement|building\s+materials?|"
+    r"malls?|shopping\s+cent(?:re|er)s?|office\s+(?:blocks?|parks?|towers?)|warehouses?|hotel\s+(?:projects?|developments?)|"
+    r"plots?(?!\s+to\b)|acres?|parcels?|landbank|land\s+banking|surveyors?|valuers?|"
+    r"(?:grabbed|allocated|public|private|family|ancestral|community|communal|historical|historic|disputed|idle|"
+    r"government|county|church|school|hospital|forest|riparian)\s+land|"
+    r"land\s+(?:grab\w*|fraud|dispute|case|ruling|row|buyers?|sellers?|selling|sale|prices?|values?|use|"
+    r"compensation|acquisition|survey\w*|records?|owners?|ownership|allocat\w*|(?:was|were|is|has\s+been)\s+(?:grabbed|allocated|sold|acquired))|"
+    r"lands\s+(?:ministry|cs|ps|department|registry|officials?|office|director|boss|records)|ministry\s+of\s+lands|"
+    r"urban\s+(?:planning|renewal|regeneration|development)|spatial\s+plan\w*|master\s*plans?|"
+    r"(?:smart|mini|satellite|new)\s+cit(?:y|ies)|special\s+economic\s+zones?|"
+    # Roads and infrastructure, which shape where people build, buy and rent.
+    r"(?:construct\w*|build\w*|upgrad\w*|expan\w*|dualling|widen\w*|tarmac\w*|rehabilitat\w*)\s+(?:of\s+)?(?:[\w-]+\s+){0,4}"
+    r"(?:roads?|highways?|bypass(?:es)?|bridges?|railways?|dams?)|"
+    r"(?:roads?|highways?|superhighways?|expressways?|bypass(?:es)?|flyovers?|interchanges?|bridges?|railways?|rail\s+lines?|dams?)"
+    r"\W+(?:[\w-]+\W+){0,5}?(?:projects?|works|construct\w*|upgrad\w*|expan\w*|makeover|tolls?|revenue|tenders?|contractors?|"
+    r"financ\w*|funding|billion|bn|loss|stalled|delayed|launch\w*|commission\w*|complet\w*|unveil\w*|plans?|lanes)|"
+    r"expressways?|flyovers?|bypass(?:es)?|commuter\s+rail\w*|standard\s+gauge\s+railway|sgr|bus\s+rapid\s+transit|brt|"
+    r"infrastructure|sewer(?:age|s)?|water\s+connections?|ppp|public[\s-]private\s+partnerships?|lapsset|"
+    r"kura|kenha|kerra|(?:national\s+highways|urban\s+roads|rural\s+roads)\s+authority"
     r")\b",
     re.IGNORECASE,
 )
@@ -203,9 +229,12 @@ def classify_property_relevance(
     parsed_path = urlparse(clean_url).path if clean_url else ""
     url_slug = re.sub(r"[-_/]+", " ", parsed_path)
     header_content = f"{clean_title} {url_slug} {clean_cat}".lower()
+    # A headline that is plainly about property is never vetoed by an excluded
+    # word ("embassies", "killed"); the AI editor makes the final call on it.
+    title_is_property = bool(STRONG_PROPERTY_PATTERNS.search(clean_title))
 
     # 1. Check for immediate explicit exclusions on header
-    for cat_name, pattern in EXCLUSION_PATTERNS:
+    for cat_name, pattern in () if title_is_property else EXCLUSION_PATTERNS:
         if re.search(pattern, header_content, re.IGNORECASE):
             # Check for property exemptions (e.g. land fraud crime, housing levy politics)
             if cat_name == "GENERAL_CRIME" and CRIME_PROPERTY_EXEMPTIONS.search(header_content):
@@ -221,7 +250,7 @@ def classify_property_relevance(
         # If pre-fetch and snippet available (e.g. from RSS/Atom summary), check snippet too
         if clean_text:
             snippet_lower = clean_text[:1200].lower()
-            for cat_name, pattern in EXCLUSION_PATTERNS:
+            for cat_name, pattern in () if title_is_property else EXCLUSION_PATTERNS:
                 if re.search(pattern, snippet_lower, re.IGNORECASE):
                     if cat_name == "GENERAL_CRIME" and CRIME_PROPERTY_EXEMPTIONS.search(snippet_lower):
                         continue
@@ -245,7 +274,7 @@ def classify_property_relevance(
     full_content = f"{clean_title}\n{clean_text}".lower()
 
     # Check exclusions against full article content if not heavily property-focused
-    for category, pattern in EXCLUSION_PATTERNS:
+    for category, pattern in () if title_is_property else EXCLUSION_PATTERNS:
         matches = re.findall(pattern, full_content, re.IGNORECASE)
         if len(matches) >= 3:
             # Overwhelmingly non-property category
@@ -261,8 +290,7 @@ def classify_property_relevance(
 
     # Check property centrality:
     # A story qualifies ONLY if property/real estate is a central subject of the story, not a secondary or incidental detail.
-    has_strong_title_match = bool(STRONG_PROPERTY_PATTERNS.search(clean_title))
-    if not has_strong_title_match and len(property_matches) < 3:
+    if not title_is_property and len(property_matches) < 3:
         return False, "INCIDENTAL_PROPERTY_MENTION_WITHOUT_PROPERTY_TITLE"
 
     first_400_words = " ".join(full_content.split()[:400])

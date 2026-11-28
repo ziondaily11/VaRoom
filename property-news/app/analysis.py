@@ -22,7 +22,8 @@ KEYWORDS: dict[str, tuple[str, ...]] = {
     "property": ("real estate", "property market", "property price", "property valuation", "rental property", "landlord"),
     "housing": ("affordable housing", "housing levy", "housing project", "housing policy", "residential development", "apartments", "tenant"),
     "construction": ("construction sector", "building code", "building permit", "construction permit", "building collapse", "national construction authority"),
-    "development": ("real estate development", "property development", "housing development"),
+    "development": ("real estate development", "property development", "housing development", "infrastructure",
+                    "expressway", "highway", "railway", "road construction", "road upgrade"),
     "finance": ("mortgage", "housing finance", "kmrc", "property finance", "reit"),
     "taxation": ("land rate", "land rates", "property tax", "stamp duty", "ratepayer"),
     "law": ("sectional properties act", "land act", "physical planning act", "rent restriction tribunal"),
@@ -109,21 +110,25 @@ def format_location_display(counties: list[str] | None, towns: list[str] | None,
 def _editor_prompt(item: NewsItem, source: Source) -> str:
     schema = NewsAnalysis.model_json_schema()
     return (
-        "You are VaRoom's property-news editor specializing exclusively in Kenyan real estate, housing, land, and construction.\n"
-        "STRICT EDITORIAL BOUNDARY — ZERO SCOPE CREEP:\n"
-        "VaRoom's Property News section contains ONLY news directly and materially related to real estate, property, housing, land, construction, development, rentals, mortgages, property finance, property regulation, planning, zoning, valuations, property taxation, or infrastructure directly affecting property development/value in Kenya.\n\n"
+        "You are VaRoom's property-news editor for Kenya.\n"
+        "EDITORIAL SCOPE: Property News covers anything in Kenya that is related, in one way or another, to property or the real-estate business: "
+        "land, housing, real estate, rentals and tenancy, construction and building materials, developments, mortgages and property finance, "
+        "property law, court rulings and disputes over land or homes, planning, zoning, valuations, property taxation, evictions and resettlement, "
+        "and infrastructure that shapes where people build, buy or rent (roads, highways, expressways, railways, bridges, dams, water and sewer "
+        "projects, urban development and special economic zones).\n\n"
         "CRITICAL FILTER (relevant = true OR false):\n"
-        "- Set relevant=true ONLY if property/real estate is the CENTRAL subject of the story.\n"
-        "- Set relevant=false if property is only mentioned incidentally, secondary, or as a metaphor.\n"
-        "- STRICTLY EXCLUDE (set relevant=false):\n"
-        "  * General Kenyan politics, elections, politicians, parliamentary debates, party coalitions (unless specifically about land/housing acts or ministry policy).\n"
-        "  * General crime, murders, shootings, banditry, terrorism (unless specifically title deed forgery, land grabbing, or building collapse).\n"
+        "- Set relevant=true when the story materially concerns any of the topics above, even if it is not the only subject "
+        "(e.g. a road upgrade, a building collapse, a land fraud case, a cement plant, a mall sale, a court ruling on family land).\n"
+        "- Set relevant=false when property is only a passing word or a metaphor (e.g. a celebrity seen at a mall, someone's rent paid as charity, "
+        "a politician who 'lands' a job, the estate of a foreign celebrity).\n"
+        "- EXCLUDE (set relevant=false) unless the story is about one of the topics above:\n"
+        "  * Politics, elections, politicians and parliamentary debates.\n"
+        "  * Crime, murders, shootings, banditry, terrorism.\n"
         "  * Immigration, visas, passports, foreign nationals.\n"
-        "  * Diplomatic disputes, embassies, international relations.\n"
+        "  * Diplomacy and international relations.\n"
         "  * Sports, entertainment, celebrities, lifestyle.\n"
-        "  * General macroeconomic news (fuel prices, inflation, currency, generic strikes).\n"
-        "  * General court cases or general business news.\n"
-        "- RULE OF REASONABLE DOUBT: If there is ANY reasonable doubt whether a property professional, landlord, developer, or buyer would consider this directly relevant, set relevant=false. Never include borderline articles.\n\n"
+        "  * General macroeconomic or business news (fuel prices, inflation, currency, bank results, strikes).\n"
+        "- Ask: would a property owner, buyer, tenant, landlord, developer, agent or real-estate investor in Kenya find this useful? If yes, relevant=true.\n\n"
         "Editorial Rules when relevant=true:\n"
         "- varoom_summary: a crisp, objective, 1-2 sentence summary (under 280 characters) for the news card, explaining the direct impact on Kenyan property owners, buyers, tenants, or developers.\n"
         "- varoom_body: the COMPLETE story for the article page. It is NOT a summary and must not be shortened. "
@@ -135,7 +140,8 @@ def _editor_prompt(item: NewsItem, source: Source) -> str:
         "- Use only source-supported facts. Never invent dates, locations, or regulations.\n"
         "- Accurately detect regulatory status (e.g. proposed, public_participation, approved, enacted, effective). Never state a proposal or draft bill as approved, enacted, or in effect.\n"
         "- Extract specific Kenyan counties and towns mentioned. If the update applies nationally across all of Kenya or has more than 5 locations, identify it as national.\n"
-        f"- category must be exactly one of: {', '.join(sorted(PROPERTY_CATEGORIES))}.\n\n"
+        f"- category must be exactly one of: {', '.join(sorted(PROPERTY_CATEGORIES))}. "
+        "Use development for roads, railways and other infrastructure projects, and planning for urban plans.\n\n"
         f"Source Tier: {source.trust_tier} | Source Name: {source.name}\n"
         f"Source Title: {item.source_title}\n"
         f"Article Content:\n{item.clean_text[:SOURCE_TEXT_LIMIT]}\n\n"

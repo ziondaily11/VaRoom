@@ -1706,6 +1706,26 @@ class StrictPropertyRelevanceTests(unittest.TestCase):
             is_rel, reason = classify_property_relevance(title, url, is_pre_fetch=True)
             self.assertFalse(is_rel, f"Expected {title!r} to be EXCLUDED, got {reason}")
 
+    def test_wider_property_and_infrastructure_headlines_pass_pre_fetch(self):
+        # Real headlines the old filter discarded in the week to 2026-11-28.
+        for title in (
+            "Developer breaks ground for Sh2.9 billion 336-unit off-plan project in Uthiru",
+            "Six dead, five rescued as building collapses along Mombasa Road",
+            "Construction authority exposes gaps after 72 buildings collapse",
+            "State Loses Bid to Stop Eviction from Multibillion Historical Land",
+            "Koome reveals how Supreme Court land was grabbed as Judiciary gets title",
+            "UN-Habitat convenes global experts in Nairobi to tackle housing crisis",
+            "Muzi Tulivu: IHS Makes Sh1.2bn Play for Nairobi Renters",
+            "Lamu residents demand justice over land allocated illegally to a company",
+            "Kenya House in New York to be demolished, govt moves to cut KSh 3b rent bill for embassies",
+            "KURA Proposes Upgrading 12 Roads Under Multi-Billion-Shilling World Bank Project",
+            "Ruto Gives Update on Expansion of Busy Kiambu Road to 4 Lanes",
+            "Treasury Given Ultimatum Over Missing Ksh5 Billion Moja Expressway Revenue",
+            "Bamburi Cement breaks ground on Sh32bn clinker plant in Kwale",
+        ):
+            is_rel, reason = classify_property_relevance(title, "https://news.test/story", is_pre_fetch=True)
+            self.assertTrue(is_rel, f"Expected {title!r} to pass, got {reason}")
+
     def test_category_metadata_rejection(self):
         self.assertFalse(classify_property_relevance("Major national update", "https://news.test/story", category="politics", is_pre_fetch=True)[0])
         self.assertFalse(classify_property_relevance("Weekend match overview", "https://news.test/story", category="sports", is_pre_fetch=True)[0])
