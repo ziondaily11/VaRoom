@@ -12,7 +12,7 @@ const slugPath = path.join(root, 'pages', '[...slug].js');
 const { getAccountLayout } = loadTs(path.join(root, 'lib', 'accountRoleLayout.ts'));
 const format = loadTs(path.join(root, 'lib', 'propertyNews', 'articleFormat.ts'));
 
-const readPage = () => fs.readFileSync(propertyNewsPath, 'utf8') + fs.readFileSync(path.join(root, 'components', 'propertyNews', 'propertyNewsStyles.ts'), 'utf8');
+const readPage = () => fs.readFileSync(propertyNewsPath, 'utf8') + fs.readFileSync(path.join(root, 'components', 'propertyNews', 'propertyNewsStyles.ts'), 'utf8') + ['NewsFrame.tsx', 'ArticleParts.tsx'].map((f) => fs.readFileSync(path.join(root, 'components', 'propertyNews', f), 'utf8')).join('');
 
 // Loads the request helpers with a fetch stub that records each call.
 function loadRequests(respond) {

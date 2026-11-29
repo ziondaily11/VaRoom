@@ -1,5 +1,4 @@
-import React, { useEffect, useState, useCallback, useRef, type ReactNode } from 'react';
-import Head from 'next/head';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import {
@@ -15,26 +14,20 @@ import {
 import { toExcerpt } from '../lib/propertyNewsExcerpt';
 import {
   articleMedia,
-  bodyRepeatsSummary,
-  cardLocation,
-  classifyParagraph,
-  columnSplit,
   detailedLocation,
   formatDate,
-  formatMastheadDate,
-  formatMastheadShort,
   getRegulatoryStatus,
   moreStories,
   safeSourceUrl,
-  splitArticleParagraphs,
 } from '../lib/propertyNews/articleFormat';
 import { fetchNewsArticle, fetchNewsList } from '../lib/propertyNews/newsRequests';
 import { useAuth } from '../lib/auth/AuthProvider';
 import { accountRole } from '../lib/types/profile';
 import { errorMessage } from '../lib/errors';
 import { loginUrl } from '../lib/safeRedirect';
-import { PROPERTY_NEWS_STYLES } from '../components/propertyNews/propertyNewsStyles';
-import MenuButton from '../components/shell/MenuButton';
+import NewsFrame from '../components/propertyNews/NewsFrame';
+import { ArticleColumns, Dateline, DetailImage, MEDIA_WEIGHT, ShareButton } from '../components/propertyNews/ArticleParts';
+import GuideShelf from '../components/propertyNews/GuideShelf';
 
 function NewsCardImage({ src }: { src?: string }) {
   const [loaded, setLoaded] = useState(false);
@@ -75,48 +68,6 @@ function LeadImage({ src, onFailed }: { src: string; onFailed: () => void }) {
   );
 }
 
-function DetailImage({
-  src,
-  alt,
-  caption,
-  credit,
-  onFailed,
-}: {
-  src?: string;
-  alt?: string;
-  caption?: string;
-  credit?: string;
-  onFailed?: () => void;
-}) {
-  const [loaded, setLoaded] = useState(false);
-  const [failed, setFailed] = useState(false);
-
-  if (failed || !src || !src.trim()) return null;
-
-  return (
-    <figure className={`detail-image-wrap ${loaded ? 'is-loaded' : ''}`}>
-      <img
-        className="detail-image"
-        src={src}
-        alt={alt || ''}
-        decoding="async"
-        loading="lazy"
-        onLoad={() => setLoaded(true)}
-        onError={() => {
-          setFailed(true);
-          if (onFailed) onFailed();
-        }}
-      />
-      {(caption || credit) && (
-        <figcaption className="detail-image-caption">
-          {caption && <span className="caption-text">{caption}</span>}
-          {credit && <span className="caption-credit"> Photo: {credit}</span>}
-        </figcaption>
-      )}
-    </figure>
-  );
-}
-
 const NewsIcon = () => (
   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2-2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2" />
@@ -148,117 +99,6 @@ function ErrorState({ title, onRetry, retrying, backToFront = false }: { title: 
         <button type="button" className="news-btn primary" onClick={onRetry} disabled={retrying}>{retrying ? 'Trying again…' : 'Try again'}</button>
         {backToFront && <Link href="/property-news" className="news-btn">Front page</Link>}
       </div>
-    </div>
-  );
-}
-
-const ShareIcon = () => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M12 3v12M7 8l5-5 5 5" /><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" />
-  </svg>
-);
-
-/** Phones open the share sheet; elsewhere the article link is copied. */
-function ShareButton({ title }: { title: string }) {
-  const [status, setStatus] = useState('');
-  const share = async () => {
-    const url = window.location.href;
-    const nav = navigator as Navigator & { share?: (data: { title?: string; url?: string }) => Promise<void> };
-    if (typeof nav.share === 'function' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
-      try { await nav.share({ title, url }); } catch { /* closed */ }
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(url);
-      setStatus('Link copied');
-    } catch {
-      setStatus('Copy the link from the address bar');
-    }
-    window.setTimeout(() => setStatus(''), 2200);
-  };
-  return (
-    <span className="article-share">
-      <button type="button" className="news-btn" onClick={() => { void share(); }}><ShareIcon />Share</button>
-      <span className="share-status" role="status" aria-live="polite">{status}</span>
-    </span>
-  );
-}
-
-// Place on one line, date (and source on articles) on the next.
-function Dateline({ news, detailed = false }: { news: PropertyNewsItem; detailed?: boolean }) {
-  const source = detailed ? news.source?.name : undefined;
-  return (
-    <div className="dateline">
-      <span className="dateline-place">{detailed ? detailedLocation(news) : cardLocation(news)}</span>
-      <span className="dateline-date">
-        {formatDate(news.source?.published_at || news.published_at)}
-        {source && <> · via {source}</>}
-      </span>
-    </div>
-  );
-}
-
-// Character-equivalent heights that balance the two newspaper columns.
-const MEDIA_WEIGHT = 700;
-const STANDFIRST_WEIGHT = 1.4;
-// Without media, shorter stories read better as one column.
-const MIN_TWO_COLUMN_CHARS = 1400;
-
-function ArticleBlock({ paragraph, lead }: { paragraph: string; lead: boolean }) {
-  const block = classifyParagraph(paragraph);
-  if (block.kind === 'subhead') return <h2 className="editorial-subhead">{block.text}</h2>;
-  if (block.kind === 'quote') return <blockquote className="editorial-pullquote"><p>{block.text}</p></blockquote>;
-  return <p className={lead ? 'detail-lead' : 'detail-p'}>{block.text}</p>;
-}
-
-/**
- * The article as a newspaper page: standfirst and the opening paragraphs in
- * the first column; media at the top of the second, with the story
- * continuing beneath it so neither column leaves a blank trail.
- */
-function ArticleColumns({ item, loading, media, mediaWeight }: {
-  item: PropertyNewsItem;
-  loading: boolean;
-  media: ReactNode;
-  mediaWeight: number;
-}) {
-  const bodyText = (item.body || '').trim();
-  const summaryText = (item.summary || '').trim();
-  const paragraphs = bodyText ? splitArticleParagraphs(bodyText) : [];
-  const showSummary = Boolean(summaryText) && !(paragraphs.length && bodyRepeatsSummary(summaryText, paragraphs[0]));
-  const standfirst = showSummary || (!bodyText && !loading)
-    ? <p className="detail-summary">{summaryText || 'Read the full update at the source below.'}</p>
-    : null;
-
-  let left: ReactNode;
-  let right: ReactNode[] = [];
-  if (!bodyText) {
-    left = loading
-      ? [100, 94, 97, 82].map((width) => <div key={width} className="newspaper-skeleton-line" style={{ width: `${width}%`, marginBottom: '14px' }} />)
-      : <div className="detail-notice">Full report not syndicated. Please refer to the official publication source below.</div>;
-  } else {
-    const blocks = paragraphs.map((p, i) => <ArticleBlock key={i} paragraph={p} lead={i === 0 && !showSummary} />);
-    const chars = paragraphs.reduce((n, p) => n + p.length, 0);
-    const split = media || chars >= MIN_TWO_COLUMN_CHARS
-      ? columnSplit(paragraphs, showSummary ? summaryText.length * STANDFIRST_WEIGHT : 0, mediaWeight)
-      : paragraphs.length;
-    left = blocks.slice(0, split);
-    right = blocks.slice(split);
-  }
-
-  const twoColumns = Boolean(media) || right.length > 0;
-  return (
-    <div className={`article-columns${twoColumns ? '' : ' single'}`}>
-      <div className="article-col">
-        {standfirst}
-        <div className="detail-body">{left}</div>
-      </div>
-      {twoColumns && (
-        <div className="article-col">
-          {media}
-          {right.length > 0 && <div className="detail-body">{right}</div>}
-        </div>
-      )}
     </div>
   );
 }
@@ -447,73 +287,37 @@ export default function PropertyNewsPage() {
   const mastheadDate = detailItem?.source?.published_at || detailItem?.published_at;
 
   return (
-    <>
-      <Head>
-        <title>{pageTitle}</title>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,700;0,9..144,900;1,9..144,400;1,9..144,700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,400&family=Inter:wght@400;500;600;700;800&display=swap"
-          rel="stylesheet"
-        />
-      </Head>
-
-      <style dangerouslySetInnerHTML={{ __html: PROPERTY_NEWS_STYLES }} />
-      <div className="property-news-root">
-        {/* NEWSPAPER MASTHEAD */}
-        <header className="newspaper-masthead-container">
-          <div className="masthead-topbar">
-            <div className="masthead-brand-row">
-              <MenuButton />
-              <Link href={homeHref} className="masthead-brand" aria-label={signedIn ? 'VaRoom home' : 'VaRoom'}><span className="masthead-badge-va">Va</span>Room</Link>
-            </div>
-            <div className="masthead-date-nav">
-              <span className="masthead-date-text">
-                <span className="masthead-date-long">{formatMastheadDate(mastheadDate)}</span>
-                <span className="masthead-date-short">{formatMastheadShort(mastheadDate)}</span>
-              </span>
-              {articleId ? (
-                <Link href="/property-news" className="newspaper-nav-link" aria-label="Return to all property news">
-                  ← Front Page
-                </Link>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    className="newspaper-nav-link"
-                    onClick={() => { void loadIndexNews(undefined, true); }}
-                    disabled={listLoading}
-                  >
-                    Refresh
-                  </button>
-                  {signedIn ? (
-                    <Link href={homeHref} className="newspaper-nav-link" aria-label="Back to your VaRoom home">
-                      ← Home
-                    </Link>
-                  ) : (
-                    <Link href={loginUrl('/property-news')} className="newspaper-nav-link">
-                      Log in
-                    </Link>
-                  )}
-                </>
-              )}
-            </div>
-          </div>
-
-          <div className="masthead-rule-thick" />
-          <div className="masthead-rule-thin" />
-
-          <div className="masthead-center">
-            <Link href="/property-news" className="masthead-title-link">
-              <h1 className="masthead-title">DAILY NEWS</h1>
+    <NewsFrame
+      title={pageTitle}
+      mastheadDate={mastheadDate}
+      homeHref={homeHref}
+      signedIn={signedIn}
+      nav={articleId ? (
+        <Link href="/property-news" className="newspaper-nav-link" aria-label="Return to all property news">
+          ← Front Page
+        </Link>
+      ) : (
+        <>
+          <button
+            type="button"
+            className="newspaper-nav-link"
+            onClick={() => { void loadIndexNews(undefined, true); }}
+            disabled={listLoading}
+          >
+            Refresh
+          </button>
+          {signedIn ? (
+            <Link href={homeHref} className="newspaper-nav-link" aria-label="Back to your VaRoom home">
+              ← Home
             </Link>
-          </div>
-
-          <div className="masthead-rule-thin" />
-          <div className="masthead-rule-thick" />
-        </header>
-
-        <main className="newspaper-main">
+          ) : (
+            <Link href={loginUrl('/property-news')} className="newspaper-nav-link">
+              Log in
+            </Link>
+          )}
+        </>
+      )}
+    >
           {articleId ? (
             /* =================== ARTICLE DETAIL VIEW =================== */
             <article className="detail" id="news-detail" aria-live="polite">
@@ -655,9 +459,9 @@ export default function PropertyNewsPage() {
                   <div className="newspaper-skeleton-box" style={{ height: '220px' }}></div>
                 </div>
               ) : listError && (!newsItems || newsItems.length === 0) ? (
-                <ErrorState title="News could not load" onRetry={() => { void retryList(); }} retrying={retrying} />
+                <><ErrorState title="News could not load" onRetry={() => { void retryList(); }} retrying={retrying} /><GuideShelf onOpen={handleArticleClick} /></>
               ) : !newsItems || newsItems.length === 0 ? (
-                <EmptyState />
+                <><EmptyState /><GuideShelf onOpen={handleArticleClick} /></>
               ) : (
                 <div className={`newspaper-front-page${revealing ? ' is-revealing' : ''}`}>
                   {listError && (
@@ -724,6 +528,9 @@ export default function PropertyNewsPage() {
                     );
                   })()}
 
+                  {/* VaRoom Guides: the evergreen articles, always on the front page. */}
+                  <GuideShelf onOpen={handleArticleClick} />
+
                   <div className="editorial-divider" />
 
                   {/* Multi-Column Newspaper Article Grid */}
@@ -771,11 +578,7 @@ export default function PropertyNewsPage() {
               )}
             </section>
           )}
-        </main>
-      </div>
-
-
-    </>
+    </NewsFrame>
   );
 }
 
