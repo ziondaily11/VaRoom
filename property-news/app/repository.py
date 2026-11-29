@@ -220,6 +220,10 @@ class MemoryNewsRepository:
         self.events.append(copy.deepcopy(event))
         return copy.deepcopy(event)
 
+    async def set_item_image(self, item_id: UUID, image_url: str | None) -> None:
+        item = self.items[item_id]
+        item.image_url, item.updated_at = image_url, _now()
+
     async def add_review(self, review: dict[str, Any]) -> None:
         self.reviews.append(copy.deepcopy(review))
 
@@ -614,6 +618,11 @@ class SupabaseNewsRepository:
     async def add_event(self, event: NewsEvent) -> NewsEvent:
         rows = await self._request("POST", "news_events", payload=event.model_dump(mode="json"), prefer="return=representation")
         return NewsEvent.model_validate(rows[0])
+
+    async def set_item_image(self, item_id: UUID, image_url: str | None) -> None:
+        """Change only the story's picture, so nothing else written meanwhile is overwritten."""
+        await self._request("PATCH", "news_items", params={"id": f"eq.{item_id}"},
+                            payload={"image_url": image_url, "updated_at": _now().isoformat()}, prefer="return=minimal")
 
     async def add_review(self, review: dict[str, Any]) -> None:
         await self._request("POST", "news_reviews", payload=review, prefer="return=minimal")

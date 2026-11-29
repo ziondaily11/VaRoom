@@ -2819,5 +2819,74 @@ class StoryImageCheckTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(chosen)
 
 
+
+class PhotoRecheckTests(unittest.IsolatedAsyncioTestCase):
+    """The daily re-check removes recent stories' photos that no longer load as photos."""
+
+    GOOD, BLOCKED, FLAKY, OLD = (f"https://source1.example.test/up/{name}.jpg" for name in ("good", "blocked", "flaky", "old"))
+
+    async def asyncSetUp(self):
+        import struct
+        self.repository = MemoryNewsRepository()
+        self.source = source(tier=1)
+        await self.repository.upsert_source(self.source)
+        self.items = {}
+        for name, url, days in (("good", self.GOOD, 1), ("blocked", self.BLOCKED, 2), ("flaky", self.FLAKY, 3),
+                                ("old", self.OLD, 30), ("none", None, 1)):
+            self.items[name] = await self.repository.save_item(NewsItem(
+                source_id=self.source.id, source_url=f"https://source1.example.test/{name}",
+                canonical_url=f"https://source1.example.test/{name}", source_title=f"Story {name}",
+                varoom_title=f"Story {name}", content_hash=(name * 64)[:64], image_url=url, source_tier=1,
+                review_status=ReviewStatus.PUBLISHED, published_at=published_days_ago(days)))
+        self.calls: dict[str, int] = {}
+        photo = bytes([0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x11, 0x08]) + struct.pack(">HH", 675, 1200) + bytes(40)
+        bot_check = httpx.Response(200, headers={"content-type": "text/html"}, content=b"<title>One moment, please...</title>")
+
+        def respond(request: httpx.Request) -> httpx.Response:
+            url = str(request.url)
+            self.calls[url] = self.calls.get(url, 0) + 1
+            if url == self.BLOCKED or url == self.OLD or (url == self.FLAKY and self.calls[url] == 1):
+                return bot_check
+            return httpx.Response(206, headers={"content-type": "image/jpeg"}, content=photo)
+
+        self.collector = SourceCollector(self.repository, Settings())
+        self.collector._client = httpx.AsyncClient(transport=httpx.MockTransport(respond))
+
+    async def asyncTearDown(self):
+        await self.collector.close()
+
+    async def test_a_photo_that_stays_broken_is_removed_and_the_change_recorded(self):
+        removed = await self.collector.recheck_published_photos(retry_delay=0)
+        self.assertEqual([item.id for item in removed], [self.items["blocked"].id])
+        stored = {name: (await self.repository.get_item(item.id)).image_url for name, item in self.items.items()}
+        self.assertEqual(stored, {"good": self.GOOD, "blocked": None, "flaky": self.FLAKY, "old": self.OLD, "none": None})
+        event = self.repository.events[-1]
+        self.assertEqual((event.news_id, event.event_type), (self.items["blocked"].id, "item_image_changed"))
+        self.assertEqual(event.payload, {"change": "daily-photo-recheck", "old_image_url": self.BLOCKED, "new_image_url": None})
+
+    async def test_a_brief_failure_is_tried_again_and_old_stories_are_left_alone(self):
+        await self.collector.recheck_published_photos(retry_delay=0)
+        self.assertEqual(self.calls[self.FLAKY], 2, "failed once, passed on the retry")
+        self.assertEqual(self.calls[self.BLOCKED], 2)
+        self.assertEqual(self.calls[self.GOOD], 1)
+        self.assertNotIn(self.OLD, self.calls, "outside the 14-day window")
+
+    async def test_the_daily_report_notes_removals_and_never_fails_for_them(self):
+        from app.jobs import recheck_photos
+        from app.monitoring import daily_health_report
+
+        blocked = self.items["blocked"]
+        with patch.object(SourceCollector, "recheck_published_photos", return_value=[blocked]):
+            note = await recheck_photos(self.repository)
+        self.assertEqual(note, "Removed 1 story photo(s) that no longer load (deleted or behind a bot check): Story blocked.")
+        with patch.object(SourceCollector, "recheck_published_photos", return_value=[]):
+            self.assertIsNone(await recheck_photos(self.repository))
+        with patch.object(SourceCollector, "recheck_published_photos", side_effect=RuntimeError("offline")):
+            self.assertEqual(await recheck_photos(self.repository), "The photo re-check could not run: offline")
+        report = await daily_health_report(self.repository, "rules", photo_recheck=note)
+        self.assertIn(note, report["notes"])
+        self.assertNotIn(note, report["issues"])
+
+
 if __name__ == "__main__":
     unittest.main()

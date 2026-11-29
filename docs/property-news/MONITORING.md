@@ -9,6 +9,8 @@ Every collection response and GitHub Actions step summary reports active sources
 ## Alerts (Phase 6)
 
 - **Daily check** (`.github/workflows/property-news-daily-check.yml`, 07:00 Nairobi, plus manual runs): `python -m app.jobs --daily-check` reads the last 24 hours and fails the run, so GitHub emails the repository owner, when no new stories were collected, when every analysis used the rules fallback although an AI provider is configured, or when there were fewer than 12 collection runs (about 48 expected). The run summary also lists the review queue and quarantined sources. One problem produces at most one email a day.
+
+- **Photo re-check** (same daily run): the photo of every story published in the last 14 days is loaded again with the collector's own check (a real, photo-sized image). A photo that fails twice, a minute apart, is removed, because the site deleted it or now shows readers a bot check ("One moment, please...") instead; the story then shows no photo and link previews use VaRoom's image. Each removal is a `news_events` row (`item_image_changed`, `change: daily-photo-recheck`) holding the old address, and the run summary lists the stories. Removals are notes, never a failed run.
 - **Collector runs** fail only for an outage: three or more sources attempted and all failed.
 - **Scheduler:** cron-job.org notifies on failed calls (e.g. an expired GitHub token).
 - **Records:** every run is in `collection_runs`; every URL outcome in `news_urls`.
