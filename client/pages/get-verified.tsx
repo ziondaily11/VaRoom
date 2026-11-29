@@ -8,8 +8,8 @@ import { OutlineSeal } from '../components/ui/VerifiedMarks';
 import GetVerified from '../components/verification/GetVerified';
 import { VERIFY_STYLES } from '../components/verification/verifyStyles';
 
-// Host verification (docs/host-verification/PLAN.md), reached from the
-// "Get verified" pill on the host's profile and Host Home's attention card.
+// Host verification (docs/host-verification/PLAN.md), steps 1 and 2, reached
+// from the pill on the host's profile and Host Home's attention card.
 // Drawn inside the persistent host shell (lib/accountRoleLayout.ts); the
 // status shows at once from this tab's cache and is refreshed here.
 
@@ -53,7 +53,7 @@ export default function GetVerifiedPage() {
       <style dangerouslySetInnerHTML={{ __html: VERIFY_STYLES }} />
       <main className="verify-page">
         <h1><OutlineSeal size={28} />Get verified</h1>
-        <p className="verify-lead">Show guests VaRoom has checked who you are. Verified hosts get the crimson seal after their name and the roof mark on their listings.</p>
+        <p className="verify-lead">Show guests VaRoom has checked who you are and the spaces you list. Verified hosts get the crimson seal after their name, and each checked listing gets the roof mark.</p>
         {shown && userId && token ? (
           <GetVerified key={userId} status={shown} token={token} userId={userId} onSent={(next) => { rememberStatus(userId, next); setState({ userId, status: next }); }} />
         ) : error ? (

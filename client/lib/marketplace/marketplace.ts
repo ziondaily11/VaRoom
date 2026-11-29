@@ -12,7 +12,7 @@ export const CATEGORY_LABELS: Record<string, string> = {
 export const CATEGORIES = ['all', ...Object.keys(CATEGORY_LABELS)];
 export const PAGE_SIZE = 12;
 
-export const MARKETPLACE_SELECT = 'id,title,description,location_text,category,listing_purpose,under_offer,verified,created_at,host_id,'
+export const MARKETPLACE_SELECT = 'id,title,description,location_text,category,listing_purpose,under_offer,verified,rights_verified,created_at,host_id,'
   + 'host:profiles!listings_host_id_fkey(full_name,verified,avatar_url,username),'
   + 'listing_photos(storage_path),listing_booking_details(*)';
 
@@ -46,7 +46,9 @@ export interface MarketplaceListing {
   verified: boolean | null;
   created_at: string;
   host_id: string;
-  /** Its host; `verified` puts the roof mark on the card. */
+  /** VaRoom checked the host may list it (step 2): with a verified host, the roof mark. */
+  rights_verified?: boolean | null;
+  /** Its host; with `rights_verified`, its `verified` puts the roof mark on the card. */
   host?: { verified?: boolean | null } | null;
   listing_photos: Array<{ storage_path: string | null }> | null;
   listing_booking_details: BookingDetails | BookingDetails[] | null;

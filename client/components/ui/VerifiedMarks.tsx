@@ -4,11 +4,12 @@ import type { VerifyState } from '../../lib/verification/hostVerification';
 
 // VaRoom's verification marks, the only ones the app draws:
 // - VerifiedBadge, the crimson seal after a verified HOST's name.
-// - VerifiedListingMark, the roof with a tick on a listing whose host is verified.
-// - GetVerifiedLink, the outlined seal pill an unverified host sees after their
-//   own name: the way into /get-verified (lib/verification/hostVerification.ts).
-// Only hosts are verified (profiles.verified, set from the admin page). Each
-// carries "Verified by VaRoom" for screen readers and as its hover tip. They
+// - VerifiedListingMark, the roof with a tick on a listing VaRoom checked the
+//   host may list (listings.rights_verified, with the host verified).
+// - GetVerifiedLink, the outlined seal pill after a host's own name: the way
+//   into /get-verified (lib/verification/hostVerification.ts).
+// Both marks are set only from the admin page. Each carries its label for
+// screen readers and as its hover tip. They
 // are inline SVGs sized in px, aligned with the text they follow; nothing moves.
 
 export const VERIFIED_LABEL = 'Verified by VaRoom';
@@ -28,9 +29,9 @@ export function VerifiedBadge({ verified, size = 16, className }: { verified: bo
   );
 }
 
-export const VERIFIED_LISTING_LABEL = 'Listed by a host verified by VaRoom';
+export const VERIFIED_LISTING_LABEL = 'Verified by VaRoom: the host may list this space';
 
-/** The roof with a tick on a listing whose host is verified. Renders nothing unless `verified` is true. */
+/** The roof with a tick on a checked listing: pass `host.verified && listing.rights_verified`. Renders nothing unless `verified` is true. */
 export function VerifiedListingMark({ verified, size = 16, className }: { verified: boolean | null | undefined; size?: number; className?: string }) {
   if (verified !== true) return null;
   return (
@@ -42,7 +43,7 @@ export function VerifiedListingMark({ verified, size = 16, className }: { verifi
   );
 }
 
-const PILL_TEXT: Record<VerifyState, string> = { start: 'Get verified', review: 'In review', rejected: 'Fix and resend' };
+const PILL_TEXT: Record<VerifyState, string> = { start: 'Get verified', review: 'In review', rejected: 'Fix and resend', rights: 'Verify your spaces' };
 const pillStyle: React.CSSProperties = {
   display: 'inline-flex', alignItems: 'center', gap: 6, marginLeft: 12, padding: '4px 11px 4px 8px', verticalAlign: 'middle',
   border: `1px solid ${CRIMSON}`, borderRadius: 999, background: 'rgba(196, 30, 58, 0.12)', color: 'inherit',
@@ -59,8 +60,8 @@ export function OutlineSeal({ size = 16 }: { size?: number }) {
   );
 }
 
-/** "Get verified" / "In review" / "Fix and resend" after an unverified host's own name. Nothing when `state` is null. */
-export function GetVerifiedLink({ state }: { state: VerifyState | null }) {
+/** After a host's own name: "Get verified", "In review", "Fix and resend", or (verified) "Verify your spaces". Nothing when `state` is null. */
+export function GetVerifiedLink({ state }: { state: VerifyState | null | undefined }) {
   if (!state) return null;
   return (
     <Link href="/get-verified" style={pillStyle} data-get-verified={state}>

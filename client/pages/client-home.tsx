@@ -68,7 +68,7 @@ const loadOverlays = () => import('../components/clientHome/ClientHomeOverlays')
 const Lightbox = dynamic(() => loadOverlays().then((module) => module.Lightbox), { ssr: false });
 const ReportModal = dynamic(() => loadOverlays().then((module) => module.ReportModal), { ssr: false });
 
-const select = 'id,title,description,location_text,category,listing_purpose,supports_stay,supports_table_reservation,under_offer,verified,availability_status,created_at,live_since,host_id,host:profiles!listings_host_id_fkey(full_name,verified,avatar_url,username),listing_photos(storage_path,width,height),listing_booking_details(listing_purpose)';
+const select = 'id,title,description,location_text,category,listing_purpose,supports_stay,supports_table_reservation,under_offer,verified,rights_verified,availability_status,created_at,live_since,host_id,host:profiles!listings_host_id_fkey(full_name,verified,avatar_url,username),listing_photos(storage_path,width,height),listing_booking_details(listing_purpose)';
 const categories = [
   ['all', 'All'],
   ['airbnb', 'Airbnbs'],
@@ -102,6 +102,8 @@ type Listing = {
   listing_booking_details?: unknown;
   under_offer?: boolean | null;
   verified?: boolean;
+  /** VaRoom checked the host may list it (step 2): with a verified host, the roof mark. */
+  rights_verified?: boolean | null;
   availability_status?: string;
   created_at?: string;
   /** Discover counts the days from here: publishing, or the host's latest plan payment. */
@@ -586,7 +588,7 @@ function ListingCard({
               {hostName}<VerifiedBadge verified={host.verified} />
             </Link>
             <div className={styles.location}>
-              {host.username ? `@${host.username} · ` : ''}{listing.location_text || ''}<VerifiedListingMark verified={host.verified} size={14} />
+              {host.username ? `@${host.username} · ` : ''}{listing.location_text || ''}<VerifiedListingMark verified={host.verified && listing.rights_verified} size={14} />
               {' · '}
               <MapLink target={{ kind: 'listing', id: listing.id }} className={styles.mapLink}>View on Map</MapLink>
             </div>

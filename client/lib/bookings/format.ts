@@ -12,6 +12,8 @@ export interface BookingListing {
   id?: string | null;
   title?: string | null;
   location_text?: string | null;
+  /** VaRoom checked the host may list it (step 2): with a verified host, the roof mark. */
+  rights_verified?: boolean | null;
   listing_photos?: BookingPhoto[] | null;
   /** Read for the host: approving a rental asks whether to mark the listing rented. */
   category?: string | null;

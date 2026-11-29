@@ -67,6 +67,8 @@ export interface BookingListing {
   /** A sale property with an offer in progress (migration 000087). */
   under_offer?: boolean | null;
   verified: boolean | null;
+  /** VaRoom checked the host may list it (step 2): with a verified host, the roof mark. */
+  rights_verified?: boolean | null;
   availability_status: string | null;
   paid_listing_until: string | null;
   live_until?: string | null;
@@ -94,7 +96,7 @@ export interface ReviewSummary { average_rating: number | null; review_count: nu
 export interface ReviewsResult { reviews: Review[]; summary: ReviewSummary; error: string | null }
 export interface DocumentsResult { documents: ListingDocument[]; loaded: boolean }
 
-export const LISTING_SELECT = 'id,title,description,property_description,location_text,city,neighborhood,address_visibility,category,listing_purpose,under_offer,verified,availability_status,paid_listing_until,live_until,host_id,supports_stay,supports_table_reservation,'
+export const LISTING_SELECT = 'id,title,description,property_description,location_text,city,neighborhood,address_visibility,category,listing_purpose,under_offer,verified,rights_verified,availability_status,paid_listing_until,live_until,host_id,supports_stay,supports_table_reservation,'
   + 'host:profiles!listings_host_id_fkey(full_name,verified,avatar_url,username),listing_photos(storage_path),'
   + 'listing_booking_details(*)';
 

@@ -199,7 +199,7 @@ export default function MarketplaceCard({ listing, saved, token, onOpen, onSave,
       {owner && <div className="card-owner">{owner.menu}</div>}
       <div className="card-body">
         <div className="card-text">
-          <div className="card-title">{title}<VerifiedListingMark verified={listing.host?.verified} size={14} /></div>
+          <div className="card-title">{title}<VerifiedListingMark verified={listing.host?.verified && listing.rights_verified} size={14} /></div>
           {location && (
             <div className="card-loc">
               <span className="card-loc-pin" aria-hidden="true" dangerouslySetInnerHTML={svg(ICON_PIN)} />

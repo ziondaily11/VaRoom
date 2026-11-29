@@ -210,7 +210,7 @@ export default function BookingDetail({ booking, viewerName, reviewed, actions }
         <div className="booking-detail-property">
           <div className="booking-detail-photo">{photoUrl && <img src={photoUrl} alt={title} />}</div>
           <div className="booking-detail-property-info">
-            <h3 className="booking-detail-property-title" title={title}>{title}<VerifiedListingMark verified={host.verified} size={16} /></h3>
+            <h3 className="booking-detail-property-title" title={title}>{title}<VerifiedListingMark verified={host.verified && listing.rights_verified} size={16} /></h3>
             <div className="booking-detail-location">
               <span>{listing.location_text || 'Location not available'}</span>
               {stayed && <MapLink className="booking-detail-map" target={{ kind: 'booking', id: booking.id }}>View on map</MapLink>}

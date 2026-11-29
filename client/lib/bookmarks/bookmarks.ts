@@ -89,6 +89,8 @@ export interface SavedListing {
   category: string | null;
   availability_status: string | null;
   under_offer?: boolean | null;
+  /** VaRoom checked the host may list it (step 2): with a verified host, the roof mark. */
+  rights_verified?: boolean | null;
   listing_photos: Array<{ storage_path: string | null }> | null;
   listing_booking_details: SavedListingPrice | SavedListingPrice[] | null;
   host?: { verified?: boolean | null } | null;
@@ -100,7 +102,7 @@ export interface SavedListingPrice {
   sale_price_amount?: number | string | null;
 }
 
-const SAVED_SELECT = 'created_at,listing:listings(id,title,location_text,category,availability_status,under_offer,'
+const SAVED_SELECT = 'created_at,listing:listings(id,title,location_text,category,availability_status,under_offer,rights_verified,'
   + 'listing_photos(storage_path),listing_booking_details(price_amount,price_unit,listing_purpose,sale_price_amount),'
   + 'host:profiles!listings_host_id_fkey(verified))';
 const SAVED_TTL_MS = 2 * 60 * 1000;

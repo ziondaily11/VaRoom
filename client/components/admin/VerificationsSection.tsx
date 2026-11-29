@@ -1,41 +1,56 @@
 import React, { useEffect, useState } from "react";
 import { FileText } from "lucide-react";
 import * as api from "../../lib/admin/adminApi";
-import type { VerificationApplication, VerificationStatus } from "../../lib/admin/adminApi";
+import type { RightsCheck, VerificationApplication, VerificationStatus } from "../../lib/admin/adminApi";
 import { formatWhen } from "../../lib/admin/format";
 import { Card, ConsequentialButton, Empty, Person, Pill, SectionHeader, Tabs } from "./AdminUi";
 
-// Host verification, step 1 (docs/host-verification/PLAN.md): who the host or
-// business is. Waiting applications, oldest first: open each file (recorded),
-// then approve (the seal) or send back with a reason the host reads. Approved
-// and rejected ones load when their tab is opened.
+// Host verification (docs/host-verification/PLAN.md). Step 1, who the host or
+// business is, and step 2, a verified host's right to list one listing. Each
+// queue shows the oldest waiting first: open each file (recorded), then approve
+// (the seal, or the listing's roof mark) or send back with a reason the host
+// reads. Approved and sent-back ones load when their tab is opened.
+
+type Step = "identity" | "rights";
+type Decide = (step: Step, id: string, decision: "approve" | "reject", reason: string) => Promise<unknown>;
 
 const FILE_LABELS: Record<string, string> = {
   id_front: "ID, front", id_back: "ID, back", selfie: "Selfie with the ID",
   registration_certificate: "Certificate of registration", kra_pin: "KRA PIN certificate",
+  title_document: "Title, lease certificate or sale agreement", utility_bill: "Utility bill",
+  lease_agreement: "Lease or management agreement", owner_consent: "Owner’s consent", business_permit: "County business permit",
 };
 const ID_LABELS: Record<string, string> = { national_id: "National ID", passport: "Passport", alien_id: "Alien ID" };
 const NICHE_LABELS: Record<string, string> = { airbnb: "Airbnb", venue: "Event Venue", hotel: "Hotel", property: "Property", office: "Offices", shop: "Shops" };
+const CHECKS: Record<Step, string> = {
+  identity: "Check the selfie matches the ID photo and the name matches the ID; for a business, that the certificates name the same business.",
+  rights: "Check the documents name this host (or their business), cover this address, and, for a tenant, that the owner allows hosting there.",
+};
 
-function Application({ a, decide, openAccount }: {
-  a: VerificationApplication;
-  decide?: (id: string, decision: "approve" | "reject", reason: string) => Promise<unknown>;
-  openAccount: (id: string) => void;
-}) {
-  const niches = (a.host?.listing_categories || []).map((n) => NICHE_LABELS[n] || n).join(" · ");
+type Row = (VerificationApplication & { step: "identity" }) | (RightsCheck & { step: "rights" });
+
+function Application({ row, decide, openAccount }: { row: Row; decide?: Decide; openAccount: (id: string) => void }) {
+  const niches = (row.host?.listing_categories || []).map((n) => NICHE_LABELS[n] || n).join(" · ");
+  const title = row.step === "rights" ? row.listing?.title || "Listing"
+    : row.subject === "business" ? row.business_name || "Business" : row.legal_name;
+  const tag = row.step === "rights" ? (row.holding === "owner" ? "Owner" : "Tenant or manager") : row.subject === "business" ? "Business" : "Person";
   return (
-    <Card title={a.subject === "business" ? a.business_name || "Business" : a.legal_name}
-      actions={<Pill tone={a.subject === "business" ? "info" : "neutral"}>{a.subject === "business" ? "Business" : "Person"}</Pill>}>
+    <Card title={title} actions={<Pill tone={row.step === "rights" || row.subject === "business" ? "info" : "neutral"}>{tag}</Pill>}>
       <div className="adm-stack">
-        <Person name={a.host?.full_name} sub={[a.host?.username ? `@${a.host.username}` : null, niches].filter(Boolean).join(" · ")} id={a.host_id} onOpen={() => openAccount(a.host_id)} />
+        <Person name={row.host?.full_name} sub={[row.host?.username ? `@${row.host.username}` : null, niches].filter(Boolean).join(" · ")} id={row.host_id} onOpen={() => openAccount(row.host_id)} />
         <div className="adm-small">
-          <div><span className="adm-muted">Name on the ID: </span><strong>{a.legal_name}</strong> ({ID_LABELS[a.id_type] || a.id_type})</div>
-          <div className="adm-muted">Sent {formatWhen(a.submitted_at)}{a.decided_at ? ` · decided ${formatWhen(a.decided_at)}` : ""}</div>
-          {a.reason && a.status !== "submitted" && <div style={{ marginTop: 4 }}><span className="adm-muted">Reason: </span>{a.reason}</div>}
+          {row.step === "identity"
+            ? <div><span className="adm-muted">Name on the ID: </span><strong>{row.legal_name}</strong> ({ID_LABELS[row.id_type] || row.id_type})</div>
+            : <>
+              <div><span className="adm-muted">Listing: </span><a href={`/booking?id=${row.listing_id}`} target="_blank" rel="noopener noreferrer" className="adm-strong">{row.listing?.title || "Open listing"}</a> ({NICHE_LABELS[row.listing?.category || ""] || row.listing?.category})</div>
+              <div><span className="adm-muted">Address sent for: </span>{row.location_text || "None given"}{row.listing && row.listing.location_text !== row.location_text && <strong> (changed since: {row.listing.location_text})</strong>}</div>
+            </>}
+          <div className="adm-muted">Sent {formatWhen(row.submitted_at)}{row.decided_at ? ` · decided ${formatWhen(row.decided_at)}` : ""}</div>
+          {row.reason && row.status !== "submitted" && <div style={{ marginTop: 4 }}><span className="adm-muted">Reason: </span>{row.reason}</div>}
         </div>
-        {a.files_deleted_at ? <span className="adm-small adm-muted">Files deleted {formatWhen(a.files_deleted_at)} (90 days after the decision).</span> : (
+        {row.files_deleted_at ? <span className="adm-small adm-muted">Files deleted {formatWhen(row.files_deleted_at)} (90 days after the decision).</span> : (
           <div className="adm-inline" style={{ flexWrap: "wrap", gap: 12 }}>
-            {a.files.map((f) => (
+            {row.files.map((f) => (
               <a key={f.id} href={`/admin/verification-files/${f.id}/open`} target="_blank" rel="noopener noreferrer" className="adm-inline adm-strong">
                 <FileText size={16} aria-hidden="true" />{FILE_LABELS[f.kind] || f.kind}
               </a>
@@ -44,10 +59,10 @@ function Application({ a, decide, openAccount }: {
         )}
         {decide && (
           <>
-            <p className="adm-small adm-muted" style={{ margin: 0 }}>Check the selfie matches the ID photo and the name matches the ID{a.subject === "business" ? ", and that the certificates name the same business" : ""}. Opening a file is recorded. A rejection&apos;s reason is sent to the host.</p>
+            <p className="adm-small adm-muted" style={{ margin: 0 }}>{CHECKS[row.step]} Opening a file is recorded. A rejection&apos;s reason is sent to the host.</p>
             <div className="adm-inline">
-              <ConsequentialButton label="Approve" primary onConfirm={(reason) => decide(a.id, "approve", reason)} />
-              <ConsequentialButton label="Send back to fix" tone="danger" onConfirm={(reason) => decide(a.id, "reject", reason)} />
+              <ConsequentialButton label="Approve" primary onConfirm={(reason) => decide(row.step, row.id, "approve", reason)} />
+              <ConsequentialButton label="Send back to fix" tone="danger" onConfirm={(reason) => decide(row.step, row.id, "reject", reason)} />
             </div>
           </>
         )}
@@ -56,31 +71,39 @@ function Application({ a, decide, openAccount }: {
   );
 }
 
-export function Verifications({ waiting, decide, openAccount }: {
-  waiting: VerificationApplication[];
-  decide: (id: string, decision: "approve" | "reject", reason: string) => Promise<unknown>;
-  openAccount: (id: string) => void;
+export function Verifications({ waiting, waitingRights, decide, openAccount }: {
+  waiting: VerificationApplication[]; waitingRights: RightsCheck[]; decide: Decide; openAccount: (id: string) => void;
 }) {
+  const [step, setStep] = useState<Step>("identity");
   const [tab, setTab] = useState<VerificationStatus>("submitted");
-  const [decided, setDecided] = useState<Partial<Record<VerificationStatus, VerificationApplication[] | "error">>>({});
+  const [decided, setDecided] = useState<Partial<Record<string, Row[] | "error">>>({});
+  const key = `${step}:${tab}`;
   useEffect(() => {
     if (tab === "submitted") return undefined;
     let cancelled = false;
-    api.loadVerifications(tab).then((rows) => { if (!cancelled) setDecided((d) => ({ ...d, [tab]: rows })); })
-      .catch(() => { if (!cancelled) setDecided((d) => ({ ...d, [tab]: "error" })); });
+    const load: Promise<Row[]> = step === "identity"
+      ? api.loadVerifications(tab).then((rows) => rows.map((r) => ({ ...r, step: "identity" as const })))
+      : api.loadRightsChecks(tab).then((rows) => rows.map((r) => ({ ...r, step: "rights" as const })));
+    load.then((rows) => { if (!cancelled) setDecided((d) => ({ ...d, [key]: rows })); })
+      .catch(() => { if (!cancelled) setDecided((d) => ({ ...d, [key]: "error" })); });
     return () => { cancelled = true; };
-  }, [tab]);
-  const rows = tab === "submitted" ? waiting : decided[tab];
+  }, [step, tab, key]);
+  const waitingRows: Row[] = step === "identity" ? waiting.map((r) => ({ ...r, step: "identity" as const })) : waitingRights.map((r) => ({ ...r, step: "rights" as const }));
+  const rows = tab === "submitted" ? waitingRows : decided[key];
   return (
     <>
-      <SectionHeader title="Verifications" description="Hosts asking for the Verified by VaRoom seal. Open to Airbnb and Event Venue hosts; this step checks who the host or business is." />
-      <Tabs label="Verification status" value={tab} onChange={(key) => setTab(key as VerificationStatus)}
-        tabs={[{ key: "submitted", label: "Waiting", count: waiting.length }, { key: "approved", label: "Approved" }, { key: "rejected", label: "Sent back" }]} />
+      <SectionHeader title="Verifications" description="Airbnb and Event Venue hosts. Who they are gives the seal; the right to list gives that listing the roof mark." />
+      <Tabs label="Verification step" value={step} onChange={(next) => setStep(next as Step)}
+        tabs={[{ key: "identity", label: "Who they are", count: waiting.length }, { key: "rights", label: "Right to list", count: waitingRights.length }]} />
+      <div style={{ marginTop: 12 }}>
+        <Tabs label="Status" value={tab} onChange={(next) => setTab(next as VerificationStatus)}
+          tabs={[{ key: "submitted", label: "Waiting" }, { key: "approved", label: "Approved" }, { key: "rejected", label: "Sent back" }]} />
+      </div>
       <div className="adm-stack" style={{ marginTop: 16 }}>
         {rows === "error" ? <Empty>These could not be loaded. Open the tab again to retry.</Empty>
           : !rows ? <Empty>Loading…</Empty>
             : rows.length === 0 ? <Empty>{tab === "submitted" ? "No one is waiting." : "None yet."}</Empty>
-              : rows.map((a) => <Application key={a.id} a={a} decide={tab === "submitted" ? decide : undefined} openAccount={openAccount} />)}
+              : rows.map((row) => <Application key={row.id} row={row} decide={tab === "submitted" ? decide : undefined} openAccount={openAccount} />)}
       </div>
     </>
   );

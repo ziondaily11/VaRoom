@@ -634,12 +634,18 @@ function createAdminRoutes(supabaseAdmin) {
     return failure ? res.status(failure.status).json({ error: failure.error }) : res.json({ verified });
   });
 
-  // Host verification applications (lib/hostVerification.js): the queue, a
-  // file opened for the admin checking it (recorded), and the decision.
+  // Host verification (lib/hostVerification.js): step 1, who the host is
+  // (/verifications), and step 2, the right to list a listing
+  // (/rights-checks). Each has a queue and a decision; a file is opened for
+  // the admin checking it (recorded).
+  const verificationStatusOf = (req) => (['submitted', 'approved', 'rejected'].includes(req.query.status) ? req.query.status : 'submitted');
   router.get('/verifications', adminAuth, caught(async (req, res) => {
-    const status = ['submitted', 'approved', 'rejected'].includes(req.query.status) ? req.query.status : 'submitted';
     res.set('Cache-Control', 'private, no-store');
-    return res.json({ applications: await hostVerification.listApplications(supabaseAdmin, status) });
+    return res.json({ applications: await hostVerification.listQueue(supabaseAdmin, 'identity', verificationStatusOf(req)) });
+  }));
+  router.get('/rights-checks', adminAuth, caught(async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    return res.json({ checks: await hostVerification.listQueue(supabaseAdmin, 'rights', verificationStatusOf(req)) });
   }));
 
   router.get('/verification-files/:id/open', ...adminWrite, caught(async (req, res) => {
@@ -653,34 +659,55 @@ function createAdminRoutes(supabaseAdmin) {
     return res.redirect(302, await signedDocumentUrl({ storage_provider: 'r2', storage_key: file.storage_key, mime_type: file.mime_type, original_filename: `${file.kind}.${extension}` }, { inline: true }));
   }));
 
-  router.post('/verifications/:id/decision', ...superAdmin, caught(async (req, res) => {
+  const sentence = (reason) => (/[.!?]$/.test(reason) ? reason : `${reason}.`);
+  const notifyHost = (hostId, type, title, message, id) => createNotification({
+    supabase: supabaseAdmin, recipientUserId: hostId, type, title, message,
+    relatedEntityType: 'verification', relatedEntityId: id, eventKey: `${type}:${id}`,
+  }).catch((notifyError) => console.error('Verification notice failed:', notifyError.message));
+
+  /** One decision route per step: `approved(record)` gives the mark (throws to undo), `rejected(record)` tells the host. */
+  const decisionRoute = (step, key, { approved, rejected }) => caught(async (req, res) => {
     const approve = req.body && req.body.decision === 'approve';
     if (!approve && !(req.body && req.body.decision === 'reject')) return res.status(400).json({ error: 'Choose approve or reject.' });
     const reason = requiredReason(req, res);
     if (reason === null) return;
-    let application;
     try {
-      application = await hostVerification.decideApplication(supabaseAdmin, { id: req.params.id, approve, reason, adminId: req.admin.id });
+      const record = await hostVerification.decide(supabaseAdmin, step, { id: req.params.id, approve, reason, adminId: req.admin.id });
+      if (approve) {
+        try { await approved(record, req, reason); } catch (error) { await hostVerification.reopen(supabaseAdmin, step, record.id); throw error; }
+      } else await rejected(record, req, reason);
+      return res.json({ [key]: record });
     } catch (error) {
       if (error instanceof hostVerification.VerificationError) return res.status(error.status).json({ error: error.message });
       throw error;
     }
-    if (approve) {
+  });
+
+  router.post('/verifications/:id/decision', ...superAdmin, decisionRoute('identity', 'application', {
+    approved: async (application, req, reason) => {
       const failure = await setHostVerified(req.admin, application.host_id, true, reason);
-      if (failure) {
-        await hostVerification.reopenApplication(supabaseAdmin, application.id);
-        return res.status(failure.status).json({ error: failure.error });
-      }
-    } else {
+      if (failure) throw new hostVerification.VerificationError(failure.status, failure.error);
+    },
+    rejected: async (application, req, reason) => {
       await logActivity(req.admin, 'host_verification_rejected', 'user', application.host_id, reason, { application_id: application.id });
-      await createNotification({
-        supabase: supabaseAdmin, recipientUserId: application.host_id, type: 'host_verification_rejected',
-        title: 'Your verification needs another look',
-        message: `VaRoom could not verify you yet: ${/[.!?]$/.test(reason) ? reason : `${reason}.`} You can fix this and send it again.`,
-        relatedEntityType: 'verification', relatedEntityId: application.id, eventKey: `host-verification-rejected:${application.id}`,
-      }).catch((notifyError) => console.error('Verification rejection notice failed:', notifyError.message));
-    }
-    return res.json({ application });
+      await notifyHost(application.host_id, 'host_verification_rejected', 'Your verification needs another look',
+        `VaRoom could not verify you yet: ${sentence(reason)} You can fix this and send it again.`, application.id);
+    },
+  }));
+
+  router.post('/rights-checks/:id/decision', ...superAdmin, decisionRoute('rights', 'check', {
+    approved: async (check, req, reason) => {
+      const listing = await hostVerification.markListingRights(supabaseAdmin, check);
+      await logActivity(req.admin, 'listing_rights_verified', 'listing', check.listing_id, reason, { check_id: check.id });
+      await notifyHost(check.host_id, 'listing_rights_verified', 'Your listing is verified',
+        `VaRoom checked that you can list “${listing.title || 'your listing'}”. It now shows the verified roof mark.`, check.id);
+    },
+    rejected: async (check, req, reason) => {
+      const { data: listing } = await supabaseAdmin.from('listings').select('title').eq('id', check.listing_id).maybeSingle();
+      await logActivity(req.admin, 'listing_rights_rejected', 'listing', check.listing_id, reason, { check_id: check.id });
+      await notifyHost(check.host_id, 'listing_rights_rejected', 'Your listing proof needs another look',
+        `VaRoom could not check your right to list “${(listing && listing.title) || 'your listing'}”: ${sentence(reason)} You can fix this and send it again.`, check.id);
+    },
   }));
 
   // A host's listing document, opened for the admin checking it (recorded).
