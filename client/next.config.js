@@ -23,6 +23,14 @@ module.exports = {
         destination: '/chats',
         permanent: false,
       },
+      // Stories moved from /property-news?id=<id> to /property-news/<short id>-<headline>:
+      // old shared links open the story, which then shows its own address.
+      {
+        source: '/property-news',
+        has: [{ type: 'query', key: 'id', value: '(?<id>[0-9a-fA-F]{8}-[0-9a-fA-F-]{27})' }],
+        destination: '/property-news/:id',
+        permanent: true,
+      },
       // Public host profiles moved from /u/<username> to /<username>.
       {
         source: '/u/:username',

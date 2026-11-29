@@ -25,7 +25,8 @@ import { useAuth } from '../lib/auth/AuthProvider';
 import { accountRole } from '../lib/types/profile';
 import { errorMessage } from '../lib/errors';
 import { loginUrl } from '../lib/safeRedirect';
-import NewsFrame from '../components/propertyNews/NewsFrame';
+import NewsFrame, { type SharePreview } from '../components/propertyNews/NewsFrame';
+import { STORY_ROUTE, newsHref, parseNewsRef } from '../lib/propertyNews/newsLinks';
 import { ArticleColumns, Dateline, DetailImage, MEDIA_WEIGHT, ShareButton } from '../components/propertyNews/ArticleParts';
 import GuideShelf from '../components/propertyNews/GuideShelf';
 
@@ -103,9 +104,18 @@ function ErrorState({ title, onRetry, retrying, backToFront = false }: { title: 
   );
 }
 
-export default function PropertyNewsPage() {
+// Shared link previews: the front page, and a story without its own photo.
+const FRONT_PAGE_IMAGE = '/assets/hero-nairobi-skyline.jpg';
+
+/**
+ * The front page (/property-news) and every story (/property-news/[story],
+ * which renders this same component, so moving between them keeps its state).
+ * A story arrives built on the server (`story`); it is null only when the
+ * feed was down while the page was built, and then it loads here.
+ */
+export default function PropertyNewsPage({ story }: { story?: PropertyNewsItem | null }) {
   const router = useRouter();
-  const articleId = router.isReady && router.query.id ? String(router.query.id) : null;
+  const articleRef = router.pathname === STORY_ROUTE && router.query.story ? String(router.query.story) : null;
 
   const [revealing, setRevealing] = useState(false);
   const [retrying, setRetrying] = useState(false);
@@ -113,7 +123,8 @@ export default function PropertyNewsPage() {
   const [listLoading, setListLoading] = useState(true);
   const [listError, setListError] = useState(false);
 
-  const [detailItem, setDetailItem] = useState<PropertyNewsItem | null>(null);
+  const [fetchedItem, setFetchedItem] = useState<PropertyNewsItem | null>(null);
+  const detailItem = articleRef ? story || fetchedItem : null;
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState(false);
 
@@ -163,36 +174,30 @@ export default function PropertyNewsPage() {
     }
   }, []);
 
-  // Fetch or restore article detail
-  const loadDetail = useCallback(async (id: string, signal?: AbortSignal) => {
+  // A story the server could not build: the saved copy first, else fetched.
+  const loadDetail = useCallback(async (ref: string, signal?: AbortSignal) => {
     setFailedImageUrls({});
-    // 1. Check if we already have the complete article in cache
-    const completeCached = getCachedArticle(id);
+    const shortId = parseNewsRef(ref)?.shortId || ref;
+    const known = getCachedNewsList()?.items.find((item) => String(item.id).startsWith(shortId));
+    const completeCached = known ? getCachedArticle(String(known.id)) : null;
     if (completeCached && completeCached.body && completeCached.body.trim()) {
-      setDetailItem(completeCached);
+      setFetchedItem(completeCached);
       setDetailLoading(false);
       setDetailError(false);
       return;
     }
 
-    // 2. If no complete cached article, check if we have a listing preview
-    // to display headline, hero image, and location immediately
-    const preview = getCachedPreview(id);
-    if (preview) {
-      setDetailItem(preview);
-      setDetailLoading(true); // body is still loading
-      setDetailError(false);
-    } else {
-      setDetailLoading(true);
-      setDetailError(false);
-    }
+    // The headline, photo and place from the saved front page while the body loads.
+    const preview = known ? getCachedPreview(String(known.id)) : null;
+    setFetchedItem(preview);
+    setDetailLoading(true);
+    setDetailError(false);
 
-    // 3. Fetch the full article from /api/news/:id
     try {
-      const fullItem = await fetchNewsArticle(id, signal);
+      const fullItem = await fetchNewsArticle(ref, signal);
       if (!signal?.aborted) {
-        setDetailItem(fullItem);
-        setCachedArticle(id, fullItem);
+        setFetchedItem(fullItem);
+        setCachedArticle(String(fullItem.id), fullItem);
         setDetailLoading(false);
       }
     } catch (err) {
@@ -210,20 +215,28 @@ export default function PropertyNewsPage() {
     if (!router.isReady) return;
     const controller = new AbortController();
 
-    if (articleId) {
-      void loadDetail(articleId, controller.signal);
-    } else {
+    if (!articleRef) {
       void loadIndexNews(controller.signal);
+    } else if (story) {
+      setFailedImageUrls({});
+      setDetailError(false);
+      setDetailLoading(false);
+      setCachedArticle(String(story.id), story);
+      // One address per story: old and shortened links settle on it.
+      const href = newsHref(story);
+      if (router.asPath.split(/[?#]/)[0] !== href) void router.replace(href, undefined, { shallow: true, scroll: false });
+    } else {
+      void loadDetail(articleRef, controller.signal);
     }
 
     return () => {
       controller.abort();
     };
-  }, [router.isReady, articleId, loadDetail, loadIndexNews]);
+  }, [router, articleRef, story, loadDetail, loadIndexNews]);
 
   // Restore scroll position when returning to the index view
   useEffect(() => {
-    if (!articleId && newsItems && newsItems.length > 0 && !scrollRestoredRef.current) {
+    if (!articleRef && newsItems && newsItems.length > 0 && !scrollRestoredRef.current) {
       const savedY = getScrollPosition();
       if (savedY > 0) {
         scrollRestoredRef.current = true;
@@ -232,10 +245,10 @@ export default function PropertyNewsPage() {
         });
       }
     }
-    if (articleId) {
+    if (articleRef) {
       scrollRestoredRef.current = false;
     }
-  }, [articleId, newsItems]);
+  }, [articleRef, newsItems]);
 
   // Track scroll position before navigating away from index
   const handleArticleClick = () => {
@@ -253,13 +266,13 @@ export default function PropertyNewsPage() {
 
   // An article ends with other stories: the saved front page, else fetched quietly.
   useEffect(() => {
-    if (!articleId || newsItems) return undefined;
+    if (!articleRef || newsItems) return undefined;
     const controller = new AbortController();
     const cached = getCachedNewsList();
     if (cached && cached.items.length) setNewsItems(cached.items);
     else fetchNewsList(controller.signal).then((items) => { setNewsItems(items); setCachedNewsList(items); }, () => { /* the article stands alone */ });
     return () => controller.abort();
-  }, [articleId, newsItems]);
+  }, [articleRef, newsItems]);
 
   const retryList = async () => {
     setRetrying(true);
@@ -267,9 +280,9 @@ export default function PropertyNewsPage() {
     setRetrying(false);
   };
   const retryArticle = async () => {
-    if (!articleId) return;
+    if (!articleRef) return;
     setRetrying(true);
-    await loadDetail(articleId);
+    await loadDetail(articleRef);
     setRetrying(false);
   };
 
@@ -280,19 +293,23 @@ export default function PropertyNewsPage() {
   // Compile available images and check conditional layout state
   const { activeImages, hasVideo, hasMedia } = articleMedia(detailItem, failedImageUrls);
 
-  const pageTitle = detailItem && articleId
+  const pageTitle = detailItem
     ? `${detailItem.title} — VaRoom Property News`
     : 'Property News on VaRoom';
+  const share: SharePreview | null = detailItem
+    ? { title: detailItem.title, description: detailItem.summary || 'Kenyan property news on VaRoom.', path: newsHref(detailItem), image: detailItem.image_url || FRONT_PAGE_IMAGE }
+    : articleRef ? null : { title: 'Property News on VaRoom', description: 'Kenyan property, land and housing news, every day on VaRoom.', path: '/property-news', image: FRONT_PAGE_IMAGE };
 
   const mastheadDate = detailItem?.source?.published_at || detailItem?.published_at;
 
   return (
     <NewsFrame
       title={pageTitle}
+      share={share}
       mastheadDate={mastheadDate}
       homeHref={homeHref}
       signedIn={signedIn}
-      nav={articleId ? (
+      nav={articleRef ? (
         <Link href="/property-news" className="newspaper-nav-link" aria-label="Return to all property news">
           ← Front Page
         </Link>
@@ -318,7 +335,7 @@ export default function PropertyNewsPage() {
         </>
       )}
     >
-          {articleId ? (
+          {articleRef ? (
             /* =================== ARTICLE DETAIL VIEW =================== */
             <article className="detail" id="news-detail" aria-live="polite">
               {detailError && !detailItem ? (
@@ -430,15 +447,15 @@ export default function PropertyNewsPage() {
                   )}
 
                   {/* More stories: the next headlines, so readers don't have to go back first. */}
-                  {moreStories(newsItems, articleId).length > 0 && (
+                  {moreStories(newsItems, String(detailItem.id)).length > 0 && (
                     <section className="more-stories" aria-labelledby="more-stories-title">
                       <h2 className="more-stories-title" id="more-stories-title">More stories</h2>
                       <ul className="more-stories-list">
-                        {moreStories(newsItems, articleId).map((story) => (
-                          <li key={story.id}>
-                            <Link className="more-story-link" href={`/property-news?id=${encodeURIComponent(String(story.id))}`}>
-                              <h3>{story.title}</h3>
-                              <Dateline news={story} />
+                        {moreStories(newsItems, String(detailItem.id)).map((other) => (
+                          <li key={other.id}>
+                            <Link className="more-story-link" href={newsHref(other)}>
+                              <h3>{other.title}</h3>
+                              <Dateline news={other} />
                             </Link>
                           </li>
                         ))}
@@ -483,7 +500,7 @@ export default function PropertyNewsPage() {
                           {lead.category && <span className="lead-kicker">{lead.category}</span>}
                           <Link
                             className="lead-headline-link"
-                            href={`/property-news?id=${encodeURIComponent(lead.id)}`}
+                            href={newsHref(lead)}
                             onClick={handleArticleClick}
                           >
                             <h2 className="lead-headline">{lead.title}</h2>
@@ -513,7 +530,7 @@ export default function PropertyNewsPage() {
                         {leadHasImage && (
                           <div className="lead-image-trail">
                             <Link
-                              href={`/property-news?id=${encodeURIComponent(lead.id)}`}
+                              href={newsHref(lead)}
                               onClick={handleArticleClick}
                               className="lead-image-link"
                             >
@@ -543,7 +560,7 @@ export default function PropertyNewsPage() {
                         <article className="news-card" key={news.id}>
                           <Link
                             className="news-card-main"
-                            href={`/property-news?id=${encodeURIComponent(news.id)}`}
+                            href={newsHref(news)}
                             onClick={handleArticleClick}
                           >
                             <h2>{news.title}</h2>

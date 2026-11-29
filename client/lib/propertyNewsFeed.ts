@@ -1,4 +1,5 @@
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from './supabase/config';
+import { slugifyTitle, type NewsRef } from './propertyNews/newsLinks';
 
 // Server-side reader for published Property News. It reads the public
 // Supabase view property_news_public_items with the public anon key, so
@@ -16,7 +17,6 @@ const ARTICLE_COLUMNS = `${LIST_COLUMNS},body`;
 const ORDER = 'published_at.desc.nullslast,source_published_at.desc.nullslast';
 const REQUEST_TIMEOUT_MS = 8000;
 const MAX_LOCATIONS_BEFORE_NATIONAL = 5;
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const MAX_FEED_LIMIT = 50;
 
@@ -104,10 +104,6 @@ export function toPublicNewsItem(row: PublicNewsRow): PublicNewsItem {
   };
 }
 
-export function isNewsId(value: unknown): value is string {
-  return typeof value === 'string' && UUID_PATTERN.test(value);
-}
-
 export function parseLimit(value: unknown, fallback: number): number | null {
   if (value === undefined) return fallback;
   if (typeof value !== 'string' || !/^\d+$/.test(value)) return null;
@@ -145,4 +141,21 @@ export async function listPublishedNews(limit: number): Promise<PublicNewsItem[]
 export async function getPublishedNews(id: string): Promise<PublicNewsItem | null> {
   const rows = await readView({ select: ARTICLE_COLUMNS, id: `eq.${id}`, limit: '1' });
   return rows.length ? toPublicNewsItem(rows[0]) : null;
+}
+
+/**
+ * The story a link names (newsLinks.ts): by its whole id, or by every id that
+ * starts with the short id (uuids sort like their text) — the headline words
+ * pick between the rare stories that share one, else the newest wins.
+ */
+export async function findPublishedNews(ref: NewsRef): Promise<PublicNewsItem | null> {
+  if (ref.fullId) return getPublishedNews(ref.fullId);
+  const rows = await readView({
+    select: ARTICLE_COLUMNS,
+    and: `(id.gte.${ref.shortId}-0000-0000-0000-000000000000,id.lte.${ref.shortId}-ffff-ffff-ffff-ffffffffffff)`,
+    order: ORDER,
+    limit: '5',
+  });
+  const row = rows.find((r) => ref.slug && slugifyTitle(r.title) === ref.slug) || rows[0];
+  return row ? toPublicNewsItem(row) : null;
 }
