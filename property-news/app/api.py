@@ -32,7 +32,6 @@ from .retrieval import NewsRetrievalService
 from .review import ReviewService
 from .jobs import run_collection_job, run_reprocess_job
 from .collector import SOURCE_GROUP_COUNT
-from .media import extract_article_image_url
 from .seed_sources import seed_verified_sources, upsert_official_lands_source
 
 Repository = MemoryNewsRepository | SupabaseNewsRepository
@@ -61,15 +60,12 @@ def _public_item(item, source) -> dict[str, Any]:
             "platform": source.platform,
             "account": source.source_account,
         }
-    image_url = item.image_url
-    if not image_url and source and getattr(item, "original_content", None):
-        image_url = extract_article_image_url(item.original_content, item.source_url, source.base_url)
     return {
         "id": str(item.id), "title": item.varoom_title or item.source_title, "summary": item.varoom_summary,
         "body": getattr(item, "varoom_body", None), "category": item.category, "topics": item.topics, "counties": item.counties,
         "towns": item.towns, "location_summary": format_location_display(item.counties, item.towns),
         "regulatory_status": item.regulatory_status, "affected_groups": item.affected_groups,
-        "risk_level": item.risk_level, "source": source_payload, "image_url": image_url,
+        "risk_level": item.risk_level, "source": source_payload, "image_url": item.image_url,
         "published_at": item.published_at,
     }
 

@@ -24,7 +24,7 @@ import trafilatura
 import certifi
 
 from .config import Settings
-from .media import extract_article_image_url
+from .media import article_image_candidates, image_size, is_photo_size
 from .models import CandidateArticle, NewsEvent, NewsItem, NewsUrl, Source
 from .normalizer import canonicalise_url, clean_html, content_hash, is_paywalled, strip_promotional_text
 from .repository import MemoryNewsRepository, SupabaseNewsRepository
@@ -45,6 +45,10 @@ MAX_HTML_DISCOVERY_LINKS = 30
 # Candidates downloaded per source per run, so one source stays within its
 # time limit; the rest are picked up on later runs.
 MAX_ARTICLE_CANDIDATES_PER_RUN = 10
+# A story's picture: at most this many candidates are checked, reading only
+# the first bytes of each image (enough for its width and height).
+MAX_IMAGE_CHECKS = 3
+IMAGE_HEADER_BYTES = 65536
 SOURCE_HARD_TIMEOUT_SECONDS = 45
 MAX_SOURCES_PER_RUN = 200
 MAX_CONCURRENT_SOURCE_FETCHES = 10
@@ -1204,6 +1208,29 @@ class SourceCollector:
                     pass
         return max(0.0, min(delay, 10.0))
 
+    async def _story_image(self, source: Source, html: str, url: str) -> str | None:
+        """The first candidate picture (media.py) that really is photo-sized; no picture rather than a wrong one."""
+        client = await self._get_client()
+        image_hosts = tuple(source.parser_config.get("image_hosts") or ())
+        for candidate in article_image_candidates(html, url, source.base_url, image_hosts)[:MAX_IMAGE_CHECKS]:
+            size = None
+            try:
+                async with client.stream("GET", candidate.url, headers={"Range": f"bytes=0-{IMAGE_HEADER_BYTES - 1}"}) as response:
+                    if response.status_code in (200, 206) and response.headers.get("content-type", "").startswith("image/"):
+                        data = b""
+                        async for chunk in response.aiter_bytes():
+                            data += chunk
+                            if len(data) >= IMAGE_HEADER_BYTES:
+                                break
+                        size = image_size(data)
+            except httpx.HTTPError as error:
+                logger.info("Image check failed source=%s image=%s: %s", source.name, candidate.url, error)
+                continue
+            if is_photo_size(size):
+                return candidate.url
+            logger.info("Image rejected source=%s image=%s size=%s", source.name, candidate.url, size)
+        return None
+
     async def _fetch_article(self, source: Source, url: str, title: str | None = None, published_at: datetime | None = None) -> CandidateArticle:
         if not self._is_allowed_source_url(source, url):
             raise ValueError("Article URL is not an approved source host")
@@ -1223,7 +1250,7 @@ class SourceCollector:
                 "Using HTTP Last-Modified as publication-date fallback source=%s url=%s date=%s",
                 source.name, _redact_sensitive_query_parameters(url), last_modified.isoformat(),
             )
-        image_url = extract_article_image_url(html, url, source.base_url)
+        image_url = await self._story_image(source, html, url)
 
         usable_title = SourceCollector._usable_title(title)
         if extracted_text and len(extracted_text) >= 200:
