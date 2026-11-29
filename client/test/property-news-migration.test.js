@@ -113,12 +113,14 @@ test('native Property News wires cache-first article navigation, loading/error s
   // the cache itself is exercised in Phase 4 & 5 below.
   const source = readPage();
   assert.match(source, /getCachedNewsList\(\)/);
-  assert.match(source, /getCachedArticle\(id\)/);
-  assert.match(source, /getCachedPreview\(id\)/);
-  assert.match(source, /setCachedArticle\(id, fullItem\)/);
+  assert.match(source, /getCachedArticle\(String\(known\.id\)\)/);
+  assert.match(source, /getCachedPreview\(String\(known\.id\)\)/);
+  assert.match(source, /setCachedArticle\(String\(fullItem\.id\), fullItem\)/);
+  assert.match(source, /setCachedArticle\(String\(story\.id\), story\)/);
   assert.match(source, /setCachedNewsList\(validItems\)/);
-  // Articles open client-side; the dashboard link follows the account role.
-  assert.match(source, /<Link[\s\S]*?href=\{`\/property-news\?id=\$\{encodeURIComponent\(/);
+  // Articles open client-side at their short address; the dashboard link follows the account role.
+  assert.match(source, /<Link[\s\S]*?href=\{newsHref\(lead\)\}/);
+  assert.doesNotMatch(source, /property-news\?id=/);
   // Signed in: back to the account's home; visitors: Log in (no dashboard link that bounces to sign-in).
   assert.match(source, /const homeHref = signedIn \? \(verifiedRole === 'client' \? '\/client-home' : '\/host-home'\) : '\/';/);
   assert.match(source, /<Link href=\{loginUrl\('\/property-news'\)\} className="newspaper-nav-link">/);
@@ -126,7 +128,7 @@ test('native Property News wires cache-first article navigation, loading/error s
   assert.match(source, /html\[data-theme="dark"\] \.property-news-root \{/);
   assert.doesNotMatch(source, /:root|<style jsx global>/);
   assert.match(source, /<ShareButton title=\{detailItem\.title\} \/>/);
-  assert.match(source, /moreStories\(newsItems, articleId\)/);
+  assert.match(source, /moreStories\(newsItems, String\(detailItem\.id\)\)/);
   assert.match(source, /className="index-loading-grid"/);
   assert.match(source, /onClick=\{\(\) => \{ void loadIndexNews\(undefined, true\); \}\}/);
 });

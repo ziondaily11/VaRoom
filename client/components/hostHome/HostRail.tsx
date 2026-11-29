@@ -1,6 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { newsDate, newsSource, updatePhotos, type NewsItem, type VaroomUpdate } from '../../lib/hostHome/hostHome';
+import { newsHref } from '../../lib/propertyNews/newsLinks';
 import type { AttentionView } from '../../lib/hostHome/attention';
 import { ICONS, Svg } from './hostHomeIcons';
 import { SOCIAL_LINKS } from '../shell/socialIcons';
@@ -23,7 +24,7 @@ function PropertyNewsList({ news }: { news: Loadable<NewsItem[]> }) {
       {news === null ? <Loader label="Loading Property News" />
         : hasNews ? (news as NewsItem[]).slice(0, 5).map((item) => (
           <article className="property-news-item" key={item.id}>
-            <Link className="property-news-detail-link" href={`/property-news?id=${encodeURIComponent(String(item.id))}`}>
+            <Link className="property-news-detail-link" href={newsHref(item)}>
               <div className="property-news-title">{item.title || 'Property update'}</div>
               <div className="property-news-meta"><span>{newsSource(item) || 'VaRoom'}</span><span>•</span><span>{newsDate(item.published_at || (item.source && item.source.published_at))}</span></div>
             </Link>

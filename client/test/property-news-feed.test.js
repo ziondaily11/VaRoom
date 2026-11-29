@@ -83,14 +83,26 @@ test('list reads only published-view columns without the body, newest first, wit
   assert.ok(requests[0].headers.apikey);
 });
 
-test('limits and ids are validated like the Python API', () => {
+test('limits are validated like the Python API', () => {
   const { feed } = loadFeed(() => jsonResponse(200, []));
   assert.equal(feed.parseLimit(undefined, 20), 20);
   assert.equal(feed.parseLimit('50', 20), 50);
   for (const bad of ['0', '51', '-1', '2.5', 'abc', ['5', '6']]) assert.equal(feed.parseLimit(bad, 20), null);
-  assert.ok(feed.isNewsId(ID));
-  assert.ok(!feed.isNewsId('not-an-id'));
-  assert.ok(!feed.isNewsId([ID]));
+});
+
+test('a story link finds its story by short id, the headline choosing between rare twins', async () => {
+  const twin = '6f1c2a9e-ffff-4d3e-8f90-123456789abc';
+  const { feed, requests } = loadFeed(() => jsonResponse(200, [row({ id: twin, title: 'Newer story' }), row()]));
+  const found = await feed.findPublishedNews({ shortId: '6f1c2a9e', slug: 'nairobi-approves-land-rates', fullId: null });
+  assert.equal(found.id, ID);
+  const url = new URL(requests[0].url);
+  assert.equal(url.searchParams.get('and'), '(id.gte.6f1c2a9e-0000-0000-0000-000000000000,id.lte.6f1c2a9e-ffff-ffff-ffff-ffffffffffff)');
+  assert.match(url.searchParams.get('select'), /,body$/);
+  // No matching headline: the newest story with that short id.
+  assert.equal((await feed.findPublishedNews({ shortId: '6f1c2a9e', slug: '', fullId: null })).id, twin);
+  // An old link with the whole id looks it up exactly.
+  await feed.findPublishedNews({ shortId: '6f1c2a9e', slug: '', fullId: ID });
+  assert.equal(new URL(requests[2].url).searchParams.get('id'), `eq.${ID}`);
 });
 
 test('routes return cached JSON, 404, 422, 405 and 503 like the Python API', async () => {
@@ -119,10 +131,14 @@ test('routes return cached JSON, 404, 422, 405 and 503 like the Python API', asy
 
   res = await call(missing.handler, { query: { id: 'nope' } });
   assert.equal(res.statusCode, 422);
+  res = await call(missing.handler, { query: { id: [ID] } });
+  assert.equal(res.statusCode, 422);
 
   const article = loadRoute('[id].ts', () => jsonResponse(200, [row({ body: 'Full text.' })]));
   res = await call(article.handler, { query: { id: ID } });
   assert.equal(res.body.body, 'Full text.');
+  res = await call(article.handler, { query: { id: '6f1c2a9e-nairobi-approves-land-rates' } });
+  assert.equal(res.body.id, ID);
   assert.match(new URL(article.requests[0]).searchParams.get('select'), /\bbody\b/);
 
   const down = loadRoute('index.ts', () => jsonResponse(500, { message: 'down' }));

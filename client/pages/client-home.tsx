@@ -20,6 +20,7 @@ import styles from './ClientHome.module.css';
 import { loadListingFeedCache, type ListingFeedCache } from '../lib/listingFeedCache';
 import { getCachedNewsPreview } from '../lib/propertyNewsCache';
 import type { PropertyNewsItem } from '../lib/propertyNewsCache';
+import { newsHref } from '../lib/propertyNews/newsLinks';
 
 import { resolveClientHomeProfile } from '../lib/clientHomeAccount';
 import { persistClientHomeScroll, restoreClientHomeScroll, shouldRestoreFeedScroll, trackScrollIntent } from '../lib/clientHomeScroll';
@@ -715,7 +716,7 @@ function PropertyNewsList({ items, loading, failed }: { items: News[]; loading: 
             : 'Recently';
           return (
             <article className={styles.newsItem} key={news.id}>
-              <Link href={`/property-news?id=${encodeURIComponent(news.id)}`} className={styles.newsTitle}>{news.title || 'Property update'}</Link>
+              <Link href={newsHref(news)} className={styles.newsTitle}>{news.title || 'Property update'}</Link>
               <div className={styles.newsMeta}><span>{news.source?.name || 'VaRoom'}</span><span>•</span><span>{date}</span></div>
             </article>
           );

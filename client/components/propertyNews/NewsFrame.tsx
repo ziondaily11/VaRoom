@@ -5,14 +5,27 @@ import { formatMastheadDate, formatMastheadShort } from '../../lib/propertyNews/
 import { PROPERTY_NEWS_STYLES } from './propertyNewsStyles';
 import MenuButton from '../shell/MenuButton';
 
+const SITE = 'https://varoom.co.ke';
+const absolute = (url: string) => (url.startsWith('/') ? `${SITE}${url}` : url);
+
+/** What a shared link shows (WhatsApp, Facebook, X): rendered on the server. */
+export interface SharePreview {
+  title: string;
+  description: string;
+  /** Site path of the page, e.g. /property-news/cfa7e8fd-appeal-court. */
+  path: string;
+  image: string;
+}
+
 /**
  * The newspaper around every Property News page (front page, stories and
  * VaRoom Guides): fonts, styles, the masthead and the main column. `nav` is
  * the masthead's links on the right.
  */
-export default function NewsFrame({ title, description, mastheadDate, homeHref, signedIn, nav, children }: {
+export default function NewsFrame({ title, description, share, mastheadDate, homeHref, signedIn, nav, children }: {
   title: string;
   description?: string;
+  share?: SharePreview | null;
   mastheadDate?: string;
   homeHref: string;
   signedIn: boolean;
@@ -24,6 +37,18 @@ export default function NewsFrame({ title, description, mastheadDate, homeHref, 
       <Head>
         <title>{title}</title>
         {description && <meta name="description" content={description} />}
+        {share && (
+          <>
+            <link rel="canonical" href={absolute(share.path)} />
+            <meta property="og:type" content="article" />
+            <meta property="og:site_name" content="VaRoom" />
+            <meta property="og:title" content={share.title} />
+            <meta property="og:description" content={share.description} />
+            <meta property="og:url" content={absolute(share.path)} />
+            <meta property="og:image" content={absolute(share.image)} />
+            <meta name="twitter:card" content="summary_large_image" />
+          </>
+        )}
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link

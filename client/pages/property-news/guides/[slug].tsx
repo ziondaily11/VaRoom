@@ -4,9 +4,10 @@ import type { GetStaticPaths, GetStaticProps } from 'next';
 import NewsFrame from '../../../components/propertyNews/NewsFrame';
 import GuideShelf from '../../../components/propertyNews/GuideShelf';
 import { ArticleColumns, Dateline, DetailImage, MEDIA_WEIGHT, ShareButton } from '../../../components/propertyNews/ArticleParts';
-import { GUIDES, findGuide, formatReviewed, readingMinutes } from '../../../lib/propertyNews/guides';
+import { GUIDES, findGuide, formatReviewed, guideHref, readingMinutes } from '../../../lib/propertyNews/guides';
 import { GUIDE_BODIES } from '../../../lib/propertyNews/guideArticles';
 import { moreStories } from '../../../lib/propertyNews/articleFormat';
+import { newsHref } from '../../../lib/propertyNews/newsLinks';
 import { getCachedNewsList, setCachedNewsList, type PropertyNewsItem } from '../../../lib/propertyNewsCache';
 import { fetchNewsList } from '../../../lib/propertyNews/newsRequests';
 import { useAuth } from '../../../lib/auth/AuthProvider';
@@ -52,6 +53,7 @@ export default function GuidePage({ slug, body }: GuidePageProps) {
     <NewsFrame
       title={`${guide.title} — VaRoom Guides`}
       description={guide.summary}
+      share={{ title: guide.title, description: guide.summary, path: guideHref(slug), image: `/assets/guides/${slug}-share.jpg` }}
       homeHref={homeHref}
       signedIn={signedIn}
       nav={<Link href="/property-news" className="newspaper-nav-link" aria-label="Return to all property news">← Front Page</Link>}
@@ -110,7 +112,7 @@ export default function GuidePage({ slug, body }: GuidePageProps) {
               <ul className="more-stories-list">
                 {latest.map((story) => (
                   <li key={story.id}>
-                    <Link className="more-story-link" href={`/property-news?id=${encodeURIComponent(String(story.id))}`}>
+                    <Link className="more-story-link" href={newsHref(story)}>
                       <h3>{story.title}</h3>
                       <Dateline news={story} />
                     </Link>
