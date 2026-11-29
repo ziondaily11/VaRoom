@@ -21,7 +21,7 @@ from app.collector import CollectionFailure, FAILURE_CATEGORIES, SourceCollector
 from app.config import Settings
 from app.constants import RegulatoryStatus, ReviewStatus, RiskLevel
 from app.models import CandidateArticle, NewsItem, ReviewAction, Source
-from app.media import extract_article_image_url
+from app.media import article_image_candidates, image_size, is_photo_size
 from app.jobs import run_collection_job
 from app.normalizer import canonicalise_source_url, canonicalise_url, content_hash
 from app.processing import ProcessingService
@@ -137,24 +137,88 @@ class NormalisationTests(unittest.TestCase):
     def test_content_hash_is_whitespace_and_case_stable(self):
         self.assertEqual(content_hash("A  Property\nUpdate"), content_hash("a property update"))
 
-    def test_article_image_uses_trusted_source_media_and_skips_logo(self):
-        html = '<img class="logo-site" src="/logo.png"><img src="/sites/default/files/story.jpeg" alt="Registry">'
-        self.assertEqual(
-            extract_article_image_url(html, "https://source1.example.test/story", "https://source1.example.test"),
-            "https://source1.example.test/sites/default/files/story.jpeg",
-        )
+    @staticmethod
+    def image_urls(html: str, base: str = "https://constructionkenya.com", article: str = "https://www.constructionkenya.com/6101/arror-kimwarer-dams"):
+        return [candidate.url for candidate in article_image_candidates(html, article, base)]
 
-    def test_article_image_is_optional_and_rejects_external_media(self):
-        html = '<meta property="og:image" content="https://cdn.example.test/story.jpeg">'
-        self.assertIsNone(extract_article_image_url(html, "https://source1.example.test/story", "https://source1.example.test"))
+    def test_story_image_is_the_publishers_share_image_not_the_site_logo(self):
+        # Construction Kenya: the logo (Nav.png, described "CK") is the first picture on every page.
+        html = ('<header><img src="https://constructionkenya.com/wp-content/uploads/2020/09/Nav.png" alt="CK"></header>'
+                '<meta property="og:image" content="https://www.constructionkenya.com/wp-content/uploads/2018/07/dam-project.jpg">'
+                '<img src="https://www.constructionkenya.com/wp-content/uploads/2019/08/Author-80x80.png" alt="" class="avatar">')
+        self.assertEqual(self.image_urls(html), ["https://www.constructionkenya.com/wp-content/uploads/2018/07/dam-project.jpg"])
 
-    def test_article_image_rejects_unqualified_document_images(self):
-        html = '<img src="/uploads/budget-screenshot.png" alt="Budget document screenshot">'
-        self.assertIsNone(extract_article_image_url(html, "https://source1.example.test/story", "https://source1.example.test"))
+    def test_story_image_accepts_the_publishers_own_image_servers_only(self):
+        tuko = '<meta name="twitter:image" content="https://cdn.tuko.co.ke/images/1200x675/3b30f4cda7708541.jpeg?v=1">'
+        self.assertEqual(self.image_urls(tuko, "https://www.tuko.co.ke", "https://www.tuko.co.ke/story"),
+                         ["https://cdn.tuko.co.ke/images/1200x675/3b30f4cda7708541.jpeg?v=1"])
+        citizen = ('<img src="https://ui-avatars.com/api/?name=C+R" alt="Citizen Reporter">'
+                   '<meta property="og:image" content="https://assets.citizen.digital/177791/conversions/og_image.webp">')
+        self.assertEqual(self.image_urls(citizen, "https://www.citizen.digital", "https://citizen.digital/article/x"),
+                         ["https://assets.citizen.digital/177791/conversions/og_image.webp"])
+        lookalike = '<meta property="og:image" content="https://tuko.co.ke.evil.test/story.jpg">'
+        self.assertEqual(self.image_urls(lookalike, "https://www.tuko.co.ke", "https://www.tuko.co.ke/story"), [])
 
-    def test_article_image_rejects_placeholders_and_tracking_pixels(self):
-        html = '<img src="/images/default-image.png" alt="Story"><img src="/pixel.gif" alt="Story">'
-        self.assertIsNone(extract_article_image_url(html, "https://source1.example.test/story", "https://source1.example.test"))
+    def test_story_image_refuses_logos_icons_avatars_adverts_and_small_images(self):
+        html = "".join(f'<img src="{src}" alt="{alt}">' for src, alt in (
+            ("https://www.the-star.co.ke/android-chrome-192x192.png", "Story"),
+            ("https://vaal.co.ke/wp-content/plugins/wp-social-reviews/assets/images/svg/whatsapp.svg", "Share"),
+            ("https://www.kbc.co.ke/wp-content/uploads/2026/07/Google-ads-5.jpg", "Story"),
+            ("https://cdn.tuko.co.ke/banners/da1e2fb641ab87cd.jpg", "Sponsor logo"),
+            ("https://www.businessdailyafrica.com/resource/image/5498960/portrait_ratio1x1/150/150/a2de6b3c/pic.jpg", "Writer"),
+            ("https://cms-assets.citizen.digital/CitizenDigital-logo.png", "Citizen Digital Logo"),
+        ))
+        for base in ("https://www.the-star.co.ke", "https://vaal.co.ke", "https://www.kbc.co.ke", "https://www.tuko.co.ke",
+                     "https://www.businessdailyafrica.com", "https://www.citizen.digital"):
+            self.assertEqual(self.image_urls(html, base, base + "/story"), [], base)
+
+    def test_story_image_skips_a_share_image_that_is_the_header_logo(self):
+        html = ('<meta property="og:image" content="https://source.test/brand.png">'
+                '<nav><img src="/brand.png" alt="Source"></nav>'
+                '<article><img src="/uploads/site-visit.jpg" alt="The CS at the site"></article>')
+        self.assertEqual(self.image_urls(html, "https://source.test", "https://source.test/story"),
+                         ["https://source.test/uploads/site-visit.jpg"])
+
+    def test_story_image_keeps_real_photos_with_ordinary_names(self):
+        html = ('<meta property="og:image" content="https://www.lands.go.ke/sites/default/files/2026-07/'
+                'WhatsApp%20Image%202026-07-17%20at%2015.03.48.jpeg">'
+                '<img src="/files/social-housing-flag-off.jpg" alt="Social housing flag-off in Mavoko">')
+        self.assertEqual(len(self.image_urls(html, "https://lands.go.ke", "https://www.lands.go.ke/news/x")), 2)
+
+    def test_only_the_first_article_picture_may_be_undescribed(self):
+        # Kenya News Agency leaves its main photo undescribed; later undescribed pictures are other stories' thumbnails.
+        html = ('<img src="/wp-content/uploads/2026/09/AFFORDABLE-HOUSING.jpg" alt="">'
+                '<img src="/wp-content/uploads/2021/03/IMG_3598.jpg" alt="">'
+                '<img src="/wp-content/uploads/2026/09/site-tour.jpg" alt="Officials tour the site">')
+        self.assertEqual(self.image_urls(html, "https://www.kenyanews.go.ke", "https://www.kenyanews.go.ke/story"),
+                         ["https://www.kenyanews.go.ke/wp-content/uploads/2026/09/AFFORDABLE-HOUSING.jpg",
+                          "https://www.kenyanews.go.ke/wp-content/uploads/2026/09/site-tour.jpg"])
+
+    def test_listed_image_servers_are_trusted_for_that_source(self):
+        html = '<meta property="og:image" content="https://cdn.radioafrica.digital/image/2026/04/bd8e738f.jpg?179">'
+        star = ("https://www.the-star.co.ke", "https://www.the-star.co.ke/news/story")
+        self.assertEqual([c.url for c in article_image_candidates(html, star[1], star[0])], [])
+        self.assertEqual([c.url for c in article_image_candidates(html, star[1], star[0], ("cdn.radioafrica.digital",))],
+                         ["https://cdn.radioafrica.digital/image/2026/04/bd8e738f.jpg?179"])
+
+    def test_image_size_reads_png_jpeg_and_webp_headers(self):
+        import struct
+        png = b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR" + struct.pack(">II", 188, 60) + bytes(20)
+        jpeg = (b"\xff\xd8\xff\xe0" + struct.pack(">H", 16) + b"JFIF" + bytes(10)
+                + b"\xff\xc0" + struct.pack(">HBHH", 17, 8, 410, 740) + bytes(20))
+        webp = b"RIFF" + bytes(4) + b"WEBPVP8X" + bytes(8) + (944).to_bytes(3, "little") + (629).to_bytes(3, "little")
+        self.assertEqual(image_size(png), (188, 60))
+        self.assertEqual(image_size(jpeg), (740, 410))
+        self.assertEqual(image_size(webp), (945, 630))
+        self.assertEqual(image_size(b"GIF89a" + (640).to_bytes(2, "little") + (360).to_bytes(2, "little")), (640, 360))
+        self.assertIsNone(image_size(b"<html>not an image</html>"))
+
+    def test_only_photo_sized_images_qualify(self):
+        # The real sizes: Construction Kenya's logo, The Star's icon, KBC's advert; then story photos.
+        for size in ((188, 60), (192, 192), (320, 267), (1200, 300), (300, 900), None):
+            self.assertFalse(is_photo_size(size), size)
+        for size in ((740, 410), (1200, 675), (2560, 1621), (600, 800)):
+            self.assertTrue(is_photo_size(size), size)
 
     def test_location_formatting_summarizes_when_over_five_locations(self):
         self.assertEqual(format_location_display(["Nairobi", "Kiambu"], ["Thika"]), "Nairobi · Kiambu · Thika")
@@ -2717,6 +2781,42 @@ class Phase3SupabaseRequestTests(unittest.IsolatedAsyncioTestCase):
             method, table, kwargs = self.calls[0]
             self.assertEqual((method, table), ("POST", "rpc/property_news_claim_items"))
             self.assertEqual(kwargs["payload"], {"p_limit": 10, "p_lease": "900 seconds", "p_max_attempts": 3})
+
+
+class StoryImageCheckTests(unittest.IsolatedAsyncioTestCase):
+    """The collector keeps the first candidate picture whose real size is a photo's."""
+
+    async def story_image(self, images: dict[str, tuple[int, int] | None]) -> tuple[str | None, list[str]]:
+        import struct
+        requested: list[str] = []
+
+        def respond(request: httpx.Request) -> httpx.Response:
+            requested.append(str(request.url))
+            size = images.get(str(request.url))
+            if size is None:
+                return httpx.Response(404, headers={"content-type": "text/html"}, content=b"missing")
+            png = b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR" + struct.pack(">II", *size) + bytes(20)
+            return httpx.Response(206, headers={"content-type": "image/png"}, content=png)
+
+        collector = SourceCollector(MemoryNewsRepository(), Settings())
+        collector._client = httpx.AsyncClient(transport=httpx.MockTransport(respond))
+        html = "".join(f'<img src="{url}" alt="Story photo">' for url in images)
+        try:
+            chosen = await collector._story_image(source(tier=1), html, "https://source1.example.test/story")
+        finally:
+            await collector._client.aclose()
+        return chosen, requested
+
+    async def test_a_logo_sized_first_picture_is_passed_over_for_the_photo(self):
+        logo, photo = "https://source1.example.test/up/brand.png", "https://source1.example.test/up/site.png"
+        chosen, requested = await self.story_image({logo: (188, 60), photo: (1200, 675)})
+        self.assertEqual(chosen, photo)
+        self.assertEqual(requested, [logo, photo])
+
+    async def test_no_picture_rather_than_an_unchecked_one(self):
+        chosen, _ = await self.story_image({"https://source1.example.test/up/gone.png": None,
+                                             "https://source1.example.test/up/tile.png": (320, 267)})
+        self.assertIsNone(chosen)
 
 
 if __name__ == "__main__":

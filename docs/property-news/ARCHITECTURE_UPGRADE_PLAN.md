@@ -191,6 +191,7 @@ Small, targeted code changes. Each comes with a regression test built from a rea
 - HTML pages yield up to their configured `max_articles` (ceiling 30) instead of a hard 5; downloads are capped at 10 candidates per source per run, newest first.
 - 5.2 Quarantine: after 10 consecutive failures a source is re-checked weekly.
 - Evergreen guides, how-tos and listicles are rejected as `EVERGREEN_GUIDE` unless the source sets `allow_evergreen`.
+- Story pictures (`property-news/app/media.py`, 2026-11-29): the publisher's share image (`og:image`) first, then the article's own pictures, never the header, menu, sidebar or footer; only from the source's domain or its subdomains, plus any servers in the source's `image_hosts`; logos, icons, avatars, adverts and SVGs refused; and the collector reads each image's first 64 KB to keep only photo-sized ones (at least 400×220, not strip-shaped). No picture rather than a wrong one.
 - Source data (`ops/2026-11-02-phase5-source-rebuild.sql`, rollback alongside): 30 sources with no successful production fetch in 30 days (or duplicates) deactivated; The Standard, Kenyans.co.ke and Capital FM moved to feeds that work; Tuko's business feed added.
 - Open: trust tiers (5.5) await the owner's decision. Kenya News Agency and the National Construction Authority are deactivated only because their servers send incomplete TLS certificate chains; worth re-adding if they fix them.
 
