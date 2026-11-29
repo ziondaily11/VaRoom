@@ -2,7 +2,7 @@ import type { Block, Inline, Section } from "./legalDocument";
 
 export const PRIVACY_TITLE = "Privacy Policy · VaRoom";
 export const PRIVACY_DESCRIPTION = "Privacy Policy governing the use of the Varoom property marketplace.";
-export const LAST_UPDATED = "November 28, 2026";
+export const LAST_UPDATED = "November 29, 2026";
 
 const b = (strong: string): Inline => ({ strong });
 const mail: Inline = { text: "privacy@varoom.co.ke", href: "mailto:privacy@varoom.co.ke" };
@@ -226,6 +226,21 @@ export const sections: Section[] = [
       p("Reviews and ratings may be displayed to other users as part of Varoom's marketplace functionality."),
       p(
         "Reports may be reviewed for safety, fraud prevention, dispute resolution, moderation, and security purposes."
+      ),
+    ],
+  },
+  {
+    id: "host-verification",
+    title: "Host Verification",
+    blocks: [
+      p(
+        "Hosts can ask Varoom to verify them. To do so, a host sends their legal name, a photo of a government ID (National ID, passport, or Alien ID), and a selfie holding it. A business also sends the business name, its certificate of registration, and its KRA PIN certificate."
+      ),
+      p(
+        "We use these only to check who the host or business is and to decide whether to show the \"Verified by VaRoom\" seal. They are stored privately, are seen only by the Varoom staff who check them (each time one is opened is recorded), and are never shown to other users."
+      ),
+      p(
+        "We delete the documents 90 days after we decide, and files from an application that was never sent after one day. We keep a record that the check took place, its result, the reason for it, and the name that was checked."
       ),
     ],
   },

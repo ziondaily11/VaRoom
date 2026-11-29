@@ -1,5 +1,5 @@
 import React from "react";
-import { AlertTriangle, ArrowRight, Building2, Clock, Flag, Gavel, LifeBuoy, LogIn, Mail, RefreshCw, Shield, Wallet, type LucideIcon } from "lucide-react";
+import { AlertTriangle, ArrowRight, BadgeCheck, Building2, Clock, Flag, Gavel, LifeBuoy, LogIn, Mail, RefreshCw, Shield, Wallet, type LucideIcon } from "lucide-react";
 import type { ActivityEntry, GrowthPoint, Overview as OverviewData, RevenueReport, SectionKey, SigninPoint, SigninRow, Transaction } from "../../lib/admin/adminApi";
 import { actionLabel, formatWhen, kes, timeAgo } from "../../lib/admin/format";
 import { DURATION, exitMs } from "../../lib/motion/tokens";
@@ -22,6 +22,7 @@ function attentionItems(overview: OverviewData, hideTwoStep: boolean): Attention
     Boolean(a.failedEmails) && { title: `${plural(a.failedEmails as number, "support email")} not delivered`, detail: "In the last 7 days. Health shows why.", section: "health", where: "Health", icon: Mail, tone: "bad" },
     Boolean(a.appeals) && { title: `${plural(a.appeals as number, "suspension appeal")} waiting`, detail: "From restricted accounts, high priority", section: "support", where: "Support", icon: LifeBuoy, tone: "accent" },
     Boolean(a.pendingReports) && { title: `${plural(a.pendingReports as number, "report")} waiting for review`, detail: "Listings and chats reported by people", section: "reports", where: "Reports", icon: Flag, tone: "warn" },
+    Boolean(a.pendingVerifications) && { title: `${plural(a.pendingVerifications as number, "host")} waiting to be verified`, detail: "Check their ID and selfie, then decide", section: "verifications", where: "Verifications", icon: BadgeCheck, tone: "info" },
     Boolean(a.stuckPlans) && { title: `${plural(a.stuckPlans as number, "Paystack plan")} missed renewal`, detail: "Live, but their paid period ended over a day ago", section: "health", where: "Health", icon: RefreshCw, tone: "warn" },
     Boolean(a.adminsWithoutTwoStep) && !hideTwoStep && { title: `${plural(a.adminsWithoutTwoStep as number, "admin")} without two-step sign-in`, detail: "A stolen password alone could open this page", section: "admins", where: "Admins", icon: Shield, tone: "warn", later: true },
     Boolean(a.shadowRules) && { title: `${plural(a.shadowRules as number, "rule")} recording in shadow mode`, detail: "Check what they flagged, then enforce", section: "rules", where: "Rules", icon: Gavel, tone: "info" },

@@ -167,6 +167,9 @@ export function notificationTarget(notification: NotificationItem, role: 'host' 
     return '/profile';
   }
   if (notification.related_entity_type === 'team') return '/settings?section=team';
+  // Host verification: sent back to fix → the form; approved → the profile with its seal.
+  if (notification.related_entity_type === 'verification') return '/get-verified';
+  if (notification.type === 'host_verified') return '/profile';
   // Calendar reminders and double bookings open that listing's calendar.
   if ((notification.type === 'calendar_reminder' || notification.type === 'booking_clash') && role === 'host') {
     return notification.related_entity_type === 'listing' && notification.related_entity_id

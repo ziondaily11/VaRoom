@@ -2,10 +2,13 @@ import React from 'react';
 import Link from 'next/link';
 import { shortDate, type AttentionView } from '../../lib/hostHome/attention';
 import { ICONS, Svg } from './hostHomeIcons';
+import { OutlineSeal } from '../ui/VerifiedMarks';
+import type { VerifyState } from '../../lib/verification/hostVerification';
 
 // Host Home's right-rail card: what needs the host now (see
 // lib/hostHome/attention.ts for the order). One card, so the rail keeps
-// its shape whichever state it shows.
+// its shape whichever state it shows. Under every state but loading: the
+// host's verification (Get verified, in review, or sent back to fix).
 
 const Arrow = () => <span className="attention-arrow" aria-hidden="true">→</span>;
 
@@ -17,7 +20,28 @@ function requestDates(start: string | null, end: string | null): string {
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
-export default function AttentionCard({ view, onNotNow }: { view: AttentionView; onNotNow: () => void }) {
+const VERIFY_TEXT: Record<VerifyState, [string, string, string | null]> = {
+  start: ['Verify your account', 'Show guests VaRoom has checked who you are', 'Get verified'],
+  review: ['Verification in review', 'We’ll tell you when VaRoom decides', null],
+  rejected: ['Verification needs a fix', 'See what to change and send it again', 'Fix and resend'],
+};
+
+function VerifyRow({ state }: { state: VerifyState | null }) {
+  if (!state) return null;
+  const [title, note, action] = VERIFY_TEXT[state];
+  const body = (
+    <>
+      <OutlineSeal size={22} />
+      <span className="attention-row-text"><strong>{title}</strong><small>{note}</small></span>
+      {action && <span className="attention-verify-button">{action}</span>}
+    </>
+  );
+  return action
+    ? <Link href="/get-verified" className="attention-row attention-row--link attention-verify">{body}</Link>
+    : <div className="attention-row attention-verify">{body}</div>;
+}
+
+export default function AttentionCard({ view, onNotNow, verify }: { view: AttentionView; onNotNow: () => void; verify: VerifyState | null }) {
   if (view.kind === 'loading') {
     return (
       <section className="sidebar-module attention-card" aria-label="Needs your attention">
@@ -34,6 +58,7 @@ export default function AttentionCard({ view, onNotNow }: { view: AttentionView;
         <h3 id="attention-first-title">You haven&apos;t listed a space yet</h3>
         <p>List your first Airbnb, hotel, venue, office, shop, or property to start getting inquiries.</p>
         <Link href="/list" className="list-btn-primary"><Svg markup={ICONS.plus16} />List a space</Link>
+        <VerifyRow state={verify} />
       </section>
     );
   }
@@ -50,6 +75,7 @@ export default function AttentionCard({ view, onNotNow }: { view: AttentionView;
           <Link href="/pricing" className="list-btn-primary">See plans</Link>
           <button type="button" className="attention-not-now" onClick={onNotNow}>Not now</button>
         </div>
+        <VerifyRow state={verify} />
       </section>
     );
   }
@@ -66,6 +92,7 @@ export default function AttentionCard({ view, onNotNow }: { view: AttentionView;
           </span>
           <Arrow />
         </Link>
+        <VerifyRow state={verify} />
       </section>
     );
   }
@@ -118,6 +145,7 @@ export default function AttentionCard({ view, onNotNow }: { view: AttentionView;
           </div>
         )}
       </div>
+      <VerifyRow state={verify} />
     </section>
   );
 }

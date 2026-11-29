@@ -93,7 +93,7 @@ async function attentionCounts(admin, now = Date.now()) {
       return null;
     }
   };
-  const [failedEmails, appeals, listingReports, chatReports, stuckPlans, adminsWithoutTwoStep, shadowRules] = await Promise.all([
+  const [failedEmails, appeals, listingReports, chatReports, stuckPlans, adminsWithoutTwoStep, shadowRules, pendingVerifications] = await Promise.all([
     count(() => head('support_ticket_replies').eq('delivery_status', 'failed').gte('sent_at', new Date(now - 7 * DAY_MS).toISOString())),
     count(() => head('support_tickets').eq('category', 'appeal').in('status', ['open', 'in_progress'])),
     count(() => head('listing_reports').eq('status', 'pending')),
@@ -102,9 +102,10 @@ async function attentionCounts(admin, now = Date.now()) {
       .lt('current_period_end', new Date(now - DAY_MS).toISOString())),
     count(() => head('admins').is('totp_enabled_at', null)),
     count(() => head('moderation_rules', 'key').eq('mode', 'shadow')),
+    count(() => head('host_verifications').eq('status', 'submitted')),
   ]);
   const pendingReports = listingReports === null || chatReports === null ? null : listingReports + chatReports;
-  return { failedEmails, appeals, pendingReports, stuckPlans, adminsWithoutTwoStep, shadowRules };
+  return { failedEmails, appeals, pendingReports, stuckPlans, adminsWithoutTwoStep, shadowRules, pendingVerifications };
 }
 
 /** Accounts in all, and how many are suspended or disabled now. */

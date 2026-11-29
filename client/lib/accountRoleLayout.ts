@@ -25,8 +25,9 @@ export function getAccountLayout(pathname: string | null | undefined, asPath: st
   const matches = (route: string) => paths.some((path) => matchesPath(path, route));
 
   // Host-only: the host shell with the icon-only rail (see usesIconRail).
-  // The listing wizard (/list, also served as /properties) is host-only too.
-  if (matches('/analytics') || matches('/calendar') || matches('/list') || matches('/properties')) return role === 'host' ? 'host' : 'none';
+  // The listing wizard (/list, also served as /properties) and host
+  // verification (/get-verified) are host-only too.
+  if (matches('/analytics') || matches('/calendar') || matches('/list') || matches('/properties') || matches('/get-verified')) return role === 'host' ? 'host' : 'none';
 
   const isClientHome = matches('/client-home');
   const isHostHome = matches('/host-home');

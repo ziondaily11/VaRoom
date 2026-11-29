@@ -5,6 +5,7 @@ import type { AttentionView } from '../../lib/hostHome/attention';
 import { ICONS, Svg } from './hostHomeIcons';
 import { SOCIAL_LINKS } from '../shell/socialIcons';
 import AttentionCard from './AttentionCard';
+import type { VerifyState } from '../../lib/verification/hostVerification';
 
 // Host home's right rail (and the blocks the phone feed repeats), markup
 // unchanged from legacy-pages/host-home.html. Each block is null while
@@ -63,16 +64,18 @@ interface RailProps {
   /** "Needs your attention" (replaces "Your listings at a glance"). */
   attention: AttentionView;
   onNotNow: () => void;
+  /** The host's verification row in the attention card (null: none). */
+  verify: VerifyState | null;
   news: Loadable<NewsItem[]>;
   onRefreshNews?: () => void;
   newsRefreshing?: boolean;
   updates: Loadable<VaroomUpdate[]>;
 }
 
-export default function HostRail({ attention, onNotNow, news, onRefreshNews, newsRefreshing, updates }: RailProps) {
+export default function HostRail({ attention, onNotNow, verify, news, onRefreshNews, newsRefreshing, updates }: RailProps) {
   return (
     <aside className="host-rail">
-      <AttentionCard view={attention} onNotNow={onNotNow} />
+      <AttentionCard view={attention} onNotNow={onNotNow} verify={verify} />
 
       <section className="sidebar-module property-news-card" id="property-news-card" aria-labelledby="property-news-title">
         <div className="stats-head"><h2 id="property-news-title">Property News</h2><NewsRefreshButton onRefresh={onRefreshNews} busy={newsRefreshing} /></div>
