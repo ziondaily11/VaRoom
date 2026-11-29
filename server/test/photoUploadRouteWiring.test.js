@@ -14,8 +14,9 @@ test('the deployed API exposes the signed R2 photo initialization route through 
   assert.match(photoRouteSource, /router\.post\('\/photos\/upload-init'/);
   assert.match(serverSource, /const photoRoutes = require\('\.\/routes\/photoRoutes'\)/);
   assert.match(serverSource, /app\.use\('\/api', photoRoutes\)/);
-  assert.ok(vercelConfig.rewrites.some((rule) => rule.source === '/api/:path*'
-    && rule.destination === 'https://server-4jlx.onrender.com/api/:path*'));
+  // The /api catch-all (which leaves Next.js's own dynamic routes to Vercel) sends this route to Render.
+  assert.ok(vercelConfig.rewrites.some((rule) => rule.destination === 'https://server-4jlx.onrender.com/api/:path*'
+    && new RegExp(`^${rule.source.replace(':path', '')}$`).test('/api/photos/upload-init')));
 });
 
 test('the mounted photo upload initializer responds instead of falling through as a 404', async () => {

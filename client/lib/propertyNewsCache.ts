@@ -114,12 +114,16 @@ export function getCachedArticle(id: string | number): PropertyNewsItem | null {
 
 /**
  * Returns a lightweight preview (headline, summary teaser, image, location)
- * from the loaded list to render headers immediately while fetching full article content.
+ * from the front page's list or Client Home's latest news, to render headers
+ * immediately while fetching full article content.
  */
 export function getCachedPreview(id: string | number): PropertyNewsItem | null {
   const key = String(id);
-  const list = listCache.read(LIST_KEY);
-  return (list && list.value.items.find((item) => String(item.id) === key)) || null;
+  for (const listKey of [LIST_KEY, PREVIEW_KEY]) {
+    const item = listCache.read(listKey)?.value.items.find((entry) => String(entry.id) === key);
+    if (item) return item;
+  }
+  return null;
 }
 
 /**
