@@ -25,7 +25,7 @@ from app.media import extract_article_image_url
 from app.jobs import run_collection_job
 from app.normalizer import canonicalise_source_url, canonicalise_url, content_hash
 from app.processing import ProcessingService
-from app.quality import classify_quality, parse_source_date, start_of_current_month
+from app.quality import classify_quality, parse_source_date
 from app.relevance import classify_property_relevance, classify_property_sales_content
 from app.repository import MemoryNewsRepository
 from app.repository import SupabaseNewsRepository
@@ -46,10 +46,7 @@ def source(*, tier: int = 1, active: bool = True) -> Source:
 
 
 def published_days_ago(days: int) -> datetime:
-    """A publication date `days` ago that is still this month's news, since only
-    news from the current month qualifies; dates over a month old stay as given."""
-    date = datetime.now(timezone.utc) - timedelta(days=days)
-    return date if days > 31 else max(date, start_of_current_month())
+    return datetime.now(timezone.utc) - timedelta(days=days)
 
 
 class NormalisationTests(unittest.TestCase):
@@ -2127,16 +2124,17 @@ class Phase1PipelineTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(edited.varoom_body, story.strip())
         self.assertIsNone((await RulesBasedNewsAnalyzer().analyse(item, self.source)).varoom_body)
 
-    def test_only_news_from_the_current_month_in_kenya_qualifies(self):
+    def test_only_news_from_the_last_seven_days_qualifies(self):
         from app.quality import classify_quality
 
         text = "The county approved new land rates for property owners in Nairobi this week. " * 10
-        now = datetime(2026, 12, 1, 6, 0, tzinfo=timezone.utc)  # 09:00 on 1 December in Kenya
+        now = datetime(2026, 12, 1, 6, 0, tzinfo=timezone.utc)  # Tuesday: no Monday or month-start cliff
         def reason(published):
             result = classify_quality("Nairobi approves land rates", text, "https://news.test/rates", published, now=now)
             return result[0] if result else None
-        self.assertIsNone(reason(datetime(2026, 11, 30, 21, 30, tzinfo=timezone.utc)))  # 00:30 on 1 Dec in Kenya
-        self.assertEqual(reason(datetime(2026, 11, 30, 20, 30, tzinfo=timezone.utc)), "TOO_OLD")  # 23:30 on 30 Nov
+        self.assertIsNone(reason(datetime(2026, 11, 24, 6, 30, tzinfo=timezone.utc)))  # 6 days 23.5 hours old
+        self.assertIsNone(reason(datetime(2026, 11, 29, 23, 0, tzinfo=timezone.utc)))  # Sunday night
+        self.assertEqual(reason(datetime(2026, 11, 24, 5, 30, tzinfo=timezone.utc)), "TOO_OLD")  # 7 days 30 minutes
         self.assertEqual(reason(datetime(2026, 11, 3, tzinfo=timezone.utc)), "TOO_OLD")
         self.assertIsNone(classify_quality("Nairobi approves land rates", text, "https://news.test/rates",
                                            datetime(2026, 11, 3, tzinfo=timezone.utc), now=now, allow_evergreen=True))
