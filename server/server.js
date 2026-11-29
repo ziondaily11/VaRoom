@@ -58,7 +58,6 @@ const ACCOUNT_VERIFICATION_TTL_MS = 10 * 60 * 1000;
 // session secret, which is also server-only and suitable as a safe fallback
 // until the dedicated setting is added.
 const ACCOUNT_VERIFICATION_STATE_SECRET = process.env.ACCOUNT_VERIFICATION_STATE_SECRET || process.env.ADMIN_SESSION_SECRET;
-const PROPERTY_NEWS_API_URL = (process.env.PROPERTY_NEWS_API_URL || '').replace(/\/$/, '');
 const VIDEO_CLEANUP_INTERVAL_MS = Math.max(
   1,
   Number.parseInt(process.env.VIDEO_CLEANUP_INTERVAL_HOURS || '6', 10)
@@ -732,49 +731,6 @@ app.post('/api/auth/resend-confirmation', async (req, res) => {
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', service: 'varoom-server' });
 });
-
-// Public Property News is served by the isolated Phase 1 FastAPI service.
-// The browser stays on the VaRoom origin and never receives database or
-// service-role credentials. Only public /api/news routes are proxied here;
-// review and pipeline routes remain private to the property-news service.
-async function proxyPropertyNews(req, res) {
-  if (!PROPERTY_NEWS_API_URL) {
-    return sendError(res, 503, 'Property news is not configured yet.');
-  }
-
-  // Whitelist: only forward paths that genuinely start with /api/news.
-  // Reject path traversal attempts unconditionally.
-  if (!req.path.startsWith('/api/news') || req.path.includes('..')) {
-    return sendError(res, 400, 'Invalid request path');
-  }
-
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 10000);
-  try {
-    const upstream = new URL(req.originalUrl, `${PROPERTY_NEWS_API_URL}/`);
-    const response = await fetch(upstream, {
-      headers: { Accept: 'application/json' },
-      signal: controller.signal,
-    });
-    const body = await response.text();
-    res.status(response.status);
-    res.set('Content-Type', response.headers.get('content-type') || 'application/json; charset=utf-8');
-    // Moderation can publish a story immediately; require clients to
-    // revalidate so an older feed is not shown after approval.
-    res.set('Cache-Control', response.ok ? 'public, max-age=0, must-revalidate' : 'no-store');
-    return res.send(body);
-  } catch (error) {
-    console.error('Property news proxy failed:', error.message);
-    res.set('Cache-Control', 'no-store');
-    return sendError(res, 502, 'Property news is temporarily unavailable.');
-  } finally {
-    clearTimeout(timeout);
-  }
-}
-
-app.get('/api/news', proxyPropertyNews);
-app.get('/api/news/*', proxyPropertyNews);
-
 
 // Permanently delete the account represented by the authenticated session.
 // Resolves the calling user from an optional Bearer token. Returns null

@@ -44,7 +44,7 @@
     { "source": "/api/listing-reports", "destination": "https://server-4jlx.onrender.com/api/listing-reports" },
     { "source": "/api/listings/:path*", "destination": "https://server-4jlx.onrender.com/api/listings/:path*" },
     { "source": "/api/bookings/:path*", "destination": "https://server-4jlx.onrender.com/api/bookings/:path*" },
-    { "source": "/api/:path*", "destination": "https://server-4jlx.onrender.com/api/:path*" },
+    { "source": "/api/:path((?!news(?:/|$)|calendar/[0-9a-f]{64}).*)", "destination": "https://server-4jlx.onrender.com/api/:path*" },
     { "source": "/admin/:path*", "destination": "https://server-4jlx.onrender.com/admin/:path*" }
   ]
 }
