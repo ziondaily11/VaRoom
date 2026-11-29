@@ -93,7 +93,7 @@ async function attentionCounts(admin, now = Date.now()) {
       return null;
     }
   };
-  const [failedEmails, appeals, listingReports, chatReports, stuckPlans, adminsWithoutTwoStep, shadowRules, pendingVerifications] = await Promise.all([
+  const [failedEmails, appeals, listingReports, chatReports, stuckPlans, adminsWithoutTwoStep, shadowRules, pendingIdentity, pendingRights] = await Promise.all([
     count(() => head('support_ticket_replies').eq('delivery_status', 'failed').gte('sent_at', new Date(now - 7 * DAY_MS).toISOString())),
     count(() => head('support_tickets').eq('category', 'appeal').in('status', ['open', 'in_progress'])),
     count(() => head('listing_reports').eq('status', 'pending')),
@@ -103,8 +103,11 @@ async function attentionCounts(admin, now = Date.now()) {
     count(() => head('admins').is('totp_enabled_at', null)),
     count(() => head('moderation_rules', 'key').eq('mode', 'shadow')),
     count(() => head('host_verifications').eq('status', 'submitted')),
+    count(() => head('listing_rights_checks').eq('status', 'submitted')),
   ]);
   const pendingReports = listingReports === null || chatReports === null ? null : listingReports + chatReports;
+  // Host verification waiting for an admin: step 1 (who) and step 2 (right to list).
+  const pendingVerifications = pendingIdentity === null || pendingRights === null ? null : pendingIdentity + pendingRights;
   return { failedEmails, appeals, pendingReports, stuckPlans, adminsWithoutTwoStep, shadowRules, pendingVerifications };
 }
 

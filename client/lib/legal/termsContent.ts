@@ -92,7 +92,7 @@ export const sections: Section[] = [
         "Varoom may use location and GPS-based verification to help verify the location associated with a property listing."
       ),
       p(
-        "Hosts in some property categories can ask Varoom to check who they are, or which business they represent, using the documents described in the Privacy Policy. A Host Varoom has checked shows the \"Verified by VaRoom\" seal, and their listings show its roof mark. Varoom may remove the seal at any time, including when information turns out to be false or a Host breaks these Terms."
+        "Hosts in some property categories can ask Varoom to check who they are, or which business they represent, using the documents described in the Privacy Policy. A Host Varoom has checked shows the \"Verified by VaRoom\" seal. A verified Host can also show that they may list a space, and each listing Varoom has checked shows its roof mark; the roof mark is removed when the listing's address changes. Varoom may remove the seal or a roof mark at any time, including when information turns out to be false or a Host breaks these Terms."
       ),
       p(
         "Verification may be expanded or strengthened as Varoom develops, including additional checks designed to improve marketplace safety and trust."

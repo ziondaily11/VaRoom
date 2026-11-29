@@ -237,7 +237,10 @@ export const sections: Section[] = [
         "Hosts can ask Varoom to verify them. To do so, a host sends their legal name, a photo of a government ID (National ID, passport, or Alien ID), and a selfie holding it. A business also sends the business name, its certificate of registration, and its KRA PIN certificate."
       ),
       p(
-        "We use these only to check who the host or business is and to decide whether to show the \"Verified by VaRoom\" seal. They are stored privately, are seen only by the Varoom staff who check them (each time one is opened is recorded), and are never shown to other users."
+        "A verified host can then show that they may list a space. For that listing they send either a title deed, certificate of lease, or sale agreement together with a recent utility bill for the address, or a lease or management agreement together with the owner's written consent. An event venue also sends its county business permit. We keep the listing's address at the time, to check the documents against it."
+      ),
+      p(
+        "We use these only to check who the host or business is, and that they may list the space, and to decide whether to show the \"Verified by VaRoom\" seal and a listing's roof mark. They are stored privately, are seen only by the Varoom staff who check them (each time one is opened is recorded), and are never shown to other users."
       ),
       p(
         "We delete the documents 90 days after we decide, and files from an application that was never sent after one day. We keep a record that the check took place, its result, the reason for it, and the name that was checked."

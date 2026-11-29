@@ -260,7 +260,7 @@ export default function FeedCard(props: Props) {
             {hostName}<VerifiedBadge verified={host.verified} />
           </Link>
           <div className="card-location">
-            {host.username ? `@${host.username} · ` : ''}{listing.location_text || ''}<VerifiedListingMark verified={host.verified} size={14} />
+            {host.username ? `@${host.username} · ` : ''}{listing.location_text || ''}<VerifiedListingMark verified={host.verified && listing.rights_verified} size={14} />
             {' · '}<MapLink target={{ kind: 'listing', id: listing.id }} className="card-map-link">View on Map</MapLink>
           </div>
         </div>

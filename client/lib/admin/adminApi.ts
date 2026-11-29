@@ -447,3 +447,16 @@ export const loadVerifications = (status: VerificationStatus = 'submitted') =>
   adminRequest<{ applications?: VerificationApplication[] }>(`/admin/verifications?status=${status}`).then((r) => r.applications || []);
 export const decideVerification = (id: string, decision: 'approve' | 'reject', reason: string) =>
   adminRequest<{ application: VerificationApplication }>(`/admin/verifications/${id}/decision`, json('POST', { decision, reason }));
+
+/** Step 2: a verified host's proof that they may list one listing. */
+export interface RightsCheck {
+  id: string; host_id: string; listing_id: string; holding: 'owner' | 'tenant'; location_text: string | null;
+  status: VerificationStatus; reason: string | null; submitted_at: string; decided_at: string | null; files_deleted_at: string | null;
+  host: VerificationApplication['host'];
+  listing: { id: string; title: string | null; category: string; location_text: string | null; rights_verified: boolean } | null;
+  files: VerificationApplication['files'];
+}
+export const loadRightsChecks = (status: VerificationStatus = 'submitted') =>
+  adminRequest<{ checks?: RightsCheck[] }>(`/admin/rights-checks?status=${status}`).then((r) => r.checks || []);
+export const decideRightsCheck = (id: string, decision: 'approve' | 'reject', reason: string) =>
+  adminRequest<{ check: RightsCheck }>(`/admin/rights-checks/${id}/decision`, json('POST', { decision, reason }));

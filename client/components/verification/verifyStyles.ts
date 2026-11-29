@@ -59,4 +59,15 @@ export const VERIFY_STYLES = `
   .verify-page .verify-status h2{ font-size:1.25rem; margin:.75rem 0 .4rem; }
   .verify-page .verify-status p{ color:var(--muted); max-width:440px; margin:0 auto 1.25rem; }
   .verify-page .verify-loading{ display:grid; place-items:center; min-height:240px; }
+  .verify-page .verify-done{ display:flex; align-items:center; gap:.8rem; }
+  .verify-page .verify-done strong, .verify-page .verify-done small{ display:block; }
+  .verify-page .verify-done small{ color:var(--muted); font-size:.82rem; }
+  .verify-page .verify-listing{ border-top:1px solid var(--line-soft); }
+  .verify-page .verify-listing .verify-file{ border-top:0; }
+  .verify-page .verify-listing-status{ flex:none; text-align:right; max-width:42%; }
+  .verify-page .verify-listing-status strong{ display:block; font-size:.82rem; }
+  .verify-page .verify-listing-status small{ display:block; color:var(--muted); font-size:.76rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .verify-page .verify-listing-status[data-state="Verified"] strong{ color:var(--red); }
+  .verify-page .verify-rights-form{ padding:0 0 1rem; }
+  @media (max-width:560px){ .verify-page .verify-listing-status{ max-width:none; flex-basis:100%; text-align:left; } }
 `;

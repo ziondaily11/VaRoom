@@ -31,12 +31,13 @@ test('who sees the pill and what it says', () => {
   assert.equal(v.canApply(host({ listing_categories: ['property', 'shop'] })), false, 'not open to these niches yet');
   assert.equal(v.canApply(host({ verified: true })), false);
   assert.equal(v.canApply({ role: 'client', verified: false, listing_categories: ['venue'] }), false);
-  assert.equal(v.stateOf(status(null)), 'start');
-  assert.equal(v.stateOf(status({ status: 'submitted' })), 'review');
-  assert.equal(v.stateOf(status({ status: 'rejected', reason: 'Blurred' })), 'rejected');
-  assert.equal(v.stateOf(status({ status: 'approved' })), 'start', 'approved, then the seal removed: may apply again');
-  assert.equal(v.stateOf(status(null, { verified: true })), null);
-  assert.equal(v.stateOf(status(null, { eligible: false })), null);
+  const stateOf = (s) => (v.promptOf(s) ? v.promptOf(s).state : null);
+  assert.equal(stateOf(status(null)), 'start');
+  assert.equal(stateOf(status({ status: 'submitted' })), 'review');
+  assert.equal(stateOf(status({ status: 'rejected', reason: 'Blurred' })), 'rejected');
+  assert.equal(stateOf(status({ status: 'approved' })), 'start', 'approved, then the seal removed: may apply again');
+  assert.equal(stateOf(status(null, { verified: true, listings: [] })), null, 'verified, nothing to prove');
+  assert.equal(stateOf(status(null, { eligible: false })), null);
   assert.deepEqual([...v.requiredKinds('person', 'passport')], ['id_front', 'selfie']);
   assert.deepEqual([...v.requiredKinds('business', 'alien_id')], ['id_front', 'id_back', 'selfie', 'registration_certificate', 'kra_pin']);
 });
@@ -77,7 +78,7 @@ test('sending: each needed file is uploaded in order, then the application with 
   assert.deepEqual(sent[2].files, { id_front: 'F1', id_back: 'F2', selfie: 'F3' });
   assert.equal(sent[2].consent, true);
   assert.equal(sent[2].businessName, undefined, 'a person sends no business name');
-  assert.equal(v.stateOf(v.cachedStatus('U1')), 'review', 'the pill turns to In review at once');
+  assert.equal(v.promptOf(v.cachedStatus('U1')).state, 'review', 'the pill turns to In review at once');
 
   await assert.rejects(v.sendApplication('T', 'U1', { subject: 'person', idType: 'passport', legalName: 'A B', businessName: '' }, { id_front: file('front.heic', 'image/heic'), selfie: file('s.jpg') }, () => {}),
     /JPEG, PNG or WebP/);
@@ -92,7 +93,7 @@ test('the pill and the attention-card row', () => {
   assert.equal(pill(null), '');
 
   const card = loadTs(path.join(root, 'components', 'hostHome', 'AttentionCard.tsx'), { mocks: { 'next/link': link } }).default;
-  const render = (verify, view = { kind: 'caught-up', live: 2 }) => renderToStaticMarkup(React.createElement(card, { view, onNotNow: () => {}, verify }));
+  const render = (state, view = { kind: 'caught-up', live: 2 }) => renderToStaticMarkup(React.createElement(card, { view, onNotNow: () => {}, verify: state && { state, count: 0 } }));
   assert.match(render('start'), /<a href="\/get-verified" class="attention-row attention-row--link attention-verify">.*Verify your account.*Get verified<\/span><\/a>/s);
   assert.match(render('review'), /<div class="attention-row attention-verify">.*Verification in review/s);
   assert.doesNotMatch(render('review'), /get-verified/, 'nothing to do while in review');
@@ -108,4 +109,56 @@ test('routes: /get-verified is a host page; its notifications lead there', () =>
   const { notificationTarget } = loadTs(path.join(root, 'lib', 'notificationsCache.ts'), { globals: { window: undefined } });
   assert.equal(notificationTarget({ type: 'host_verification_rejected', related_entity_type: 'verification', related_entity_id: 'V1' }, 'host'), '/get-verified');
   assert.equal(notificationTarget({ type: 'host_verified', related_entity_type: 'profile', related_entity_id: 'H1' }, 'host'), '/profile');
+});
+
+// ---------- Step 2: the right to list ----------
+
+const read = (...parts) => require('node:fs').readFileSync(path.join(root, ...parts), 'utf8');
+
+test('step 2: verified hosts see their listings to prove; the roof needs the host and the listing checked', () => {
+  const v = verification(async () => json(200, {}));
+  const listing = (id, extra = {}) => ({ id, title: id, category: 'airbnb', location_text: 'Nyali', rights_verified: false, check: null, ...extra });
+  const verified = status(null, { eligible: false, verified: true, listings: [
+    listing('A'), listing('B', { check: { status: 'rejected', reason: 'Old bill' } }),
+    listing('C', { check: { status: 'submitted' } }), listing('D', { rights_verified: true }),
+  ] });
+  assert.deepEqual(v.promptOf(verified), { state: 'rights', count: 2 }, 'not sent and sent back; not in review or done');
+  assert.deepEqual([...v.rightsKinds('airbnb', 'owner')], ['title_document', 'utility_bill']);
+  assert.deepEqual([...v.rightsKinds('venue', 'tenant')], ['lease_agreement', 'owner_consent', 'business_permit']);
+  assert.equal(v.canApply(host({ verified: true })), false);
+
+  const marks = loadTs(path.join(root, 'components', 'ui', 'VerifiedMarks.tsx'), { mocks: { 'next/link': link } });
+  assert.match(renderToStaticMarkup(React.createElement(marks.GetVerifiedLink, { state: 'rights' })), /Verify your spaces/);
+  const card = loadTs(path.join(root, 'components', 'hostHome', 'AttentionCard.tsx'), { mocks: { 'next/link': link } }).default;
+  const html = renderToStaticMarkup(React.createElement(card, { view: { kind: 'caught-up', live: 4 }, onNotNow: () => {}, verify: { state: 'rights', count: 2 } }));
+  assert.match(html, /href="\/get-verified".*Show you can list 2 spaces.*Add proof/s);
+
+  const roofs = [['components', 'booking', 'ListingDetails.tsx'], ['components', 'bookings', 'BookingDetail.tsx'], ['components', 'bookings', 'ClientBookingsView.tsx'],
+    ['components', 'hostHome', 'FeedCard.tsx'], ['components', 'marketplace', 'MarketplaceCard.tsx'], ['pages', 'client-home.tsx']];
+  for (const file of roofs) assert.match(read(...file), /<VerifiedListingMark verified=\{[^}]*verified && listing\.rights_verified\}/, file.join('/'));
+  const queries = [['lib', 'booking', 'bookingListing.ts'], ['lib', 'hostHome', 'hostHome.ts'], ['lib', 'marketplace', 'marketplace.ts'], ['lib', 'profile', 'hostProfile.ts'],
+    ['pages', 'client-home.tsx'], ['lib', 'bookmarks', 'bookmarks.ts'], ['lib', 'bookings', 'clientBookings.ts']];
+  for (const file of queries) assert.match(read(...file), /rights_verified/, file.join('/') + ' reads rights_verified');
+});
+
+test('step 2: sending a listing proof uploads its files, then puts that listing in review at once', async () => {
+  const calls = [];
+  let next = 0;
+  const v = verification(async (url, init = {}) => {
+    calls.push([url, typeof init.body === 'string' ? JSON.parse(init.body) : null]);
+    if (url === '/api/host-verification/files') { next += 1; return json(200, { id: 'F' + next, uploadUrl: 'https://r2.example/' + next }); }
+    if (url.startsWith('https://r2.example/')) return json(200, {});
+    return json(201, { check: { id: 'C1', listing_id: 'L1', status: 'submitted', reason: null, submitted_at: '2026-11-29T10:00:00Z', decided_at: null } });
+  });
+  const listing = { id: 'L1', title: 'Garden Hall', category: 'venue', location_text: 'Karen', rights_verified: false, check: null };
+  const before = { eligible: false, verified: true, application: null, listings: [listing] };
+  const file = (name) => ({ name, type: 'application/pdf', size: 99 });
+  const after = await v.sendRightsCheck('T', 'U1', before, listing, 'tenant',
+    { lease_agreement: file('lease.pdf'), owner_consent: file('consent.pdf'), business_permit: file('permit.pdf') }, () => {});
+  assert.deepEqual(calls.filter(([url]) => url === '/api/host-verification/files').map(([, body]) => body.kind), ['lease_agreement', 'owner_consent', 'business_permit']);
+  const sent = calls[calls.length - 1];
+  assert.equal(sent[0], '/api/host-verification/rights');
+  assert.deepEqual(sent[1], { listingId: 'L1', holding: 'tenant', consent: true, files: { lease_agreement: 'F1', owner_consent: 'F2', business_permit: 'F3' } });
+  assert.equal(after.listings[0].check.status, 'submitted');
+  assert.equal(v.promptOf(v.cachedStatus('U1')), null, 'nothing left to prove');
 });

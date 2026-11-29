@@ -3,37 +3,54 @@
 const { v4: uuidv4 } = require('uuid');
 const { hasSupportedContent } = require('../routes/listingDocumentRoutes');
 
-// Host verification, step 1 (docs/host-verification/PLAN.md): who the host or
-// business is. A host sends an ID, a selfie with it and, for a business, its
-// registration and KRA PIN certificates; an admin approves (the seal,
-// profiles.verified) or rejects with a reason. Files are private R2 objects:
-// reserved one by one (upload link valid 10 minutes), checked and moved out of
-// the link's reach when the application is sent, deleted 90 days after the
-// decision. `db` is the service-role Supabase client, `storage` mediaStorageService.
+// Host verification (docs/host-verification/PLAN.md), for Airbnb and Event
+// Venue hosts, in steps an admin approves or sends back with a reason:
+// 1. identity: who the host or business is (ID, selfie, business certificates)
+//    → the seal, profiles.verified;
+// 2. rights: per listing, that the verified host may offer it (title document
+//    and utility bill, or lease and the owner's consent; a venue's permit)
+//    → the roof mark, listings.rights_verified.
+// Files are private R2 objects in host_verification_files: reserved one by one
+// (upload link valid 10 minutes), checked and moved out of the link's reach
+// when sent, deleted 90 days after the decision. `db` is the service-role
+// Supabase client, `storage` mediaStorageService.
 
 const VERIFY_NICHES = ['airbnb', 'venue'];
 const IMAGES = ['image/jpeg', 'image/png', 'image/webp'];
+const DOCUMENTS = [...IMAGES, 'application/pdf'];
 const FILE_TYPES = {
-  id_front: IMAGES, id_back: IMAGES, selfie: IMAGES,
-  registration_certificate: [...IMAGES, 'application/pdf'], kra_pin: [...IMAGES, 'application/pdf'],
+  id_front: IMAGES, id_back: IMAGES, selfie: IMAGES, registration_certificate: DOCUMENTS, kra_pin: DOCUMENTS,
+  title_document: DOCUMENTS, utility_bill: DOCUMENTS, lease_agreement: DOCUMENTS, owner_consent: DOCUMENTS, business_permit: DOCUMENTS,
 };
+const RIGHTS_KINDS = new Set(['title_document', 'utility_bill', 'lease_agreement', 'owner_consent', 'business_permit']);
 const EXTENSIONS = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'application/pdf': 'pdf' };
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const KEEP_FILES_DAYS = 90;
-const APPLICATION_COLUMNS = 'id,host_id,subject,legal_name,business_name,id_type,status,reason,submitted_at,decided_at,files_deleted_at';
+/** Each step's table, the files' link column, and the columns admins see. */
+const STEPS = {
+  identity: { table: 'host_verifications', link: 'verification_id', columns: 'id,host_id,subject,legal_name,business_name,id_type,status,reason,submitted_at,decided_at,files_deleted_at' },
+  rights: { table: 'listing_rights_checks', link: 'rights_check_id', columns: 'id,host_id,listing_id,holding,location_text,status,reason,submitted_at,decided_at,files_deleted_at' },
+};
 
 class VerificationError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 
-/** A host in a niche verification has opened for, not verified yet. */
-const canApply = (profile) => Boolean(profile && profile.role === 'host' && profile.verified !== true
-  && (profile.listing_categories || []).some((niche) => VERIFY_NICHES.includes(niche)));
+const inNiche = (profile) => Boolean(profile && profile.role === 'host' && (profile.listing_categories || []).some((niche) => VERIFY_NICHES.includes(niche)));
+/** Step 1 is open: a host in a niche verification has opened for, not verified yet. */
+const canApply = (profile) => inNiche(profile) && profile.verified !== true;
+/** Step 2 is open: the host passed step 1. */
+const canProveRights = (profile) => inNiche(profile) && profile.verified === true;
 
-/** The files an application needs: a passport has no back. */
+/** Step 1's files: a passport has no back. */
 function requiredKinds(subject, idType) {
   return ['id_front', ...(idType === 'passport' ? [] : ['id_back']), 'selfie', ...(subject === 'business' ? ['registration_certificate', 'kra_pin'] : [])];
+}
+
+/** Step 2's files for one listing: how the host holds it, and a venue's permit. */
+function rightsKinds(category, holding) {
+  return [...(holding === 'owner' ? ['title_document', 'utility_bill'] : ['lease_agreement', 'owner_consent']), ...(category === 'venue' ? ['business_permit'] : [])];
 }
 
 const storagePrefix = (storage) => `host-verifications/${storage.ENVIRONMENT}/`;
@@ -44,23 +61,35 @@ async function loadProfile(db, userId) {
   return data;
 }
 
-/** What the host's verification page and pill show. */
+/** What the host's verification page, pill and Host Home row show; a verified host also gets their listings' step 2. */
 async function verificationStatus(db, userId) {
   const profile = await loadProfile(db, userId);
   const { data: application, error } = await db.from('host_verifications')
     .select('id,subject,status,reason,submitted_at,decided_at').eq('host_id', userId)
     .order('submitted_at', { ascending: false }).limit(1).maybeSingle();
   if (error) throw error;
-  return { eligible: canApply(profile), verified: Boolean(profile && profile.verified === true), application: application || null };
+  let listings = [];
+  if (canProveRights(profile)) {
+    const { data: rows, error: listingError } = await db.from('listings').select('id,title,category,location_text,rights_verified')
+      .eq('host_id', userId).in('category', VERIFY_NICHES).eq('publication_state', 'published').order('created_at', { ascending: false });
+    if (listingError) throw listingError;
+    const ids = (rows || []).map((row) => row.id);
+    const { data: checks, error: checkError } = ids.length
+      ? await db.from('listing_rights_checks').select('id,listing_id,status,reason,submitted_at,decided_at').in('listing_id', ids).order('submitted_at', { ascending: false })
+      : { data: [], error: null };
+    if (checkError) throw checkError;
+    listings = (rows || []).map((row) => ({ ...row, check: (checks || []).find((check) => check.listing_id === row.id) || null }));
+  }
+  return { eligible: canApply(profile), verified: Boolean(profile && profile.verified === true), application: application || null, listings };
 }
 
 /** Reserves one file and returns its 10-minute upload link. */
 async function reserveFile(db, storage, userId, { kind, mimeType, fileSize } = {}) {
-  if (!canApply(await loadProfile(db, userId))) throw new VerificationError(403, 'Verification is not open for this account.');
+  const profile = await loadProfile(db, userId);
+  if (!(RIGHTS_KINDS.has(kind) ? canProveRights(profile) : canApply(profile))) throw new VerificationError(403, 'Verification is not open for this account.');
   const size = Number(fileSize);
   if (!FILE_TYPES[kind] || !FILE_TYPES[kind].includes(mimeType) || !Number.isInteger(size) || size < 1 || size > MAX_FILE_BYTES) {
-    throw new VerificationError(400, kind === 'registration_certificate' || kind === 'kra_pin'
-      ? 'Choose a photo (JPEG, PNG or WebP) or a PDF up to 10 MB.' : 'Choose a photo (JPEG, PNG or WebP) up to 10 MB.');
+    throw new VerificationError(400, FILE_TYPES[kind] === IMAGES ? 'Choose a photo (JPEG, PNG or WebP) up to 10 MB.' : 'Choose a photo (JPEG, PNG or WebP) or a PDF up to 10 MB.');
   }
   if (!storage.R2_BUCKET_NAME) throw new VerificationError(503, 'File storage is not configured.');
   const id = uuidv4();
@@ -91,79 +120,123 @@ async function sealFile(db, storage, file) {
   await storage.deleteR2Object(incoming).catch((cleanupError) => console.error('Verification upload cleanup failed:', cleanupError.message));
 }
 
-/** Sends an application: the details and the reserved files, one per kind needed. */
+/** The host's unsent files, exactly one per kind needed, checked and sealed; returns their ids. */
+async function takeFiles(db, storage, userId, needed, files) {
+  const given = files && typeof files === 'object' ? files : {};
+  const ids = needed.map((kind) => given[kind]);
+  if (ids.some((id) => typeof id !== 'string') || Object.keys(given).length !== needed.length) throw new VerificationError(400, 'Add every document this check needs.');
+  const { data: rows, error } = await db.from('host_verification_files').select('id,kind,storage_key,mime_type,file_size_bytes,status,verification_id,rights_check_id')
+    .in('id', ids).eq('host_id', userId);
+  if (error) throw error;
+  const byId = new Map((rows || []).map((row) => [row.id, row]));
+  if (needed.some((kind) => { const row = byId.get(given[kind]); return !row || row.kind !== kind || row.verification_id || row.rights_check_id; })) {
+    throw new VerificationError(400, 'A document expired before it was sent. Please choose it again.');
+  }
+  for (const id of ids) await sealFile(db, storage, byId.get(id));
+  return ids;
+}
+
+/** Saves a step's record and links its files (the record is removed if linking fails). */
+async function saveWithFiles(db, step, row, ids, columns, busyMessage) {
+  const { table, link } = STEPS[step];
+  const { data: saved, error } = await db.from(table).insert({ ...row, status: 'submitted' }).select(columns).single();
+  if (error && error.code === '23505') throw new VerificationError(409, busyMessage);
+  if (error) throw error;
+  const { error: linkError } = await db.from('host_verification_files').update({ [link]: saved.id }).in('id', ids);
+  if (linkError) {
+    await db.from(table).delete().eq('id', saved.id);
+    throw linkError;
+  }
+  return saved;
+}
+
+const cleanText = (value, max) => (typeof value === 'string' ? value.normalize('NFC').replace(/\s+/g, ' ').trim() : '').slice(0, max + 1);
+
+/** Step 1: sends an application, the details and the reserved files. */
 async function submitApplication(db, storage, userId, body = {}) {
   if (!canApply(await loadProfile(db, userId))) throw new VerificationError(403, 'Verification is not open for this account.');
-  const clean = (value, max) => (typeof value === 'string' ? value.normalize('NFC').replace(/\s+/g, ' ').trim() : '').slice(0, max + 1);
-  const subject = body.subject;
-  const idType = body.idType;
-  const legalName = clean(body.legalName, 120);
-  const businessName = subject === 'business' ? clean(body.businessName, 160) : null;
+  const { subject, idType } = body;
+  const legalName = cleanText(body.legalName, 120);
+  const businessName = subject === 'business' ? cleanText(body.businessName, 160) : null;
   if (!['person', 'business'].includes(subject) || !['national_id', 'passport', 'alien_id'].includes(idType)) throw new VerificationError(400, 'Choose who you are verifying and your ID type.');
   if (legalName.length < 2 || legalName.length > 120) throw new VerificationError(400, 'Enter the full name exactly as it is on the ID.');
   if (subject === 'business' && (businessName.length < 2 || businessName.length > 160)) throw new VerificationError(400, 'Enter the business name as it is on its registration certificate.');
   if (body.consent !== true) throw new VerificationError(400, 'Agree to the document check to continue.');
-
-  const needed = requiredKinds(subject, idType);
-  const files = body.files && typeof body.files === 'object' ? body.files : {};
-  const ids = needed.map((kind) => files[kind]);
-  if (ids.some((id) => typeof id !== 'string') || Object.keys(files).length !== needed.length) throw new VerificationError(400, 'Add every document this check needs.');
-  const { data: rows, error } = await db.from('host_verification_files').select('id,kind,storage_key,mime_type,file_size_bytes,status,verification_id')
-    .in('id', ids).eq('host_id', userId);
-  if (error) throw error;
-  const byId = new Map((rows || []).map((row) => [row.id, row]));
-  if (needed.some((kind) => { const row = byId.get(files[kind]); return !row || row.kind !== kind || row.verification_id; })) {
-    throw new VerificationError(400, 'A document expired before it was sent. Please choose it again.');
-  }
-  for (const id of ids) await sealFile(db, storage, byId.get(id));
-
-  const { data: application, error: insertError } = await db.from('host_verifications').insert({
-    host_id: userId, subject, legal_name: legalName, business_name: businessName, id_type: idType, status: 'submitted',
-  }).select('id,subject,status,reason,submitted_at,decided_at').single();
-  if (insertError && insertError.code === '23505') throw new VerificationError(409, 'Your verification is already in review.');
-  if (insertError) throw insertError;
-  const { error: linkError } = await db.from('host_verification_files').update({ verification_id: application.id }).in('id', ids);
-  if (linkError) {
-    await db.from('host_verifications').delete().eq('id', application.id);
-    throw linkError;
-  }
-  return application;
+  const ids = await takeFiles(db, storage, userId, requiredKinds(subject, idType), body.files);
+  return saveWithFiles(db, 'identity', { host_id: userId, subject, legal_name: legalName, business_name: businessName, id_type: idType }, ids,
+    'id,subject,status,reason,submitted_at,decided_at', 'Your verification is already in review.');
 }
 
-/** The admin queue: applications with their host and files, oldest waiting first. */
-async function listApplications(db, status = 'submitted') {
-  const { data, error } = await db.from('host_verifications').select(APPLICATION_COLUMNS)
+/** Step 2: sends the proof that the host may list one of their Airbnb or Event Venue listings. */
+async function submitRightsCheck(db, storage, userId, body = {}) {
+  if (!canProveRights(await loadProfile(db, userId))) throw new VerificationError(403, 'Verify who you are first.');
+  const { data: listing, error } = typeof body.listingId === 'string'
+    ? await db.from('listings').select('id,host_id,category,location_text,publication_state,rights_verified').eq('id', body.listingId).maybeSingle()
+    : { data: null, error: null };
+  if (error) throw error;
+  if (!listing || listing.host_id !== userId || !VERIFY_NICHES.includes(listing.category) || listing.publication_state !== 'published') {
+    throw new VerificationError(404, 'This listing cannot be checked.');
+  }
+  if (listing.rights_verified) throw new VerificationError(409, 'This listing is already checked.');
+  if (!['owner', 'tenant'].includes(body.holding)) throw new VerificationError(400, 'Choose whether you own the space or rent or manage it.');
+  if (body.consent !== true) throw new VerificationError(400, 'Agree to the document check to continue.');
+  const ids = await takeFiles(db, storage, userId, rightsKinds(listing.category, body.holding), body.files);
+  return saveWithFiles(db, 'rights', { listing_id: listing.id, host_id: userId, holding: body.holding, location_text: listing.location_text }, ids,
+    'id,listing_id,status,reason,submitted_at,decided_at', 'This listing is already in review.');
+}
+
+/** An admin queue: one step's records with their host, files (and listing), oldest waiting first. */
+async function listQueue(db, step, status = 'submitted') {
+  const { table, link, columns } = STEPS[step];
+  const { data, error } = await db.from(table).select(columns)
     .eq('status', status).order('submitted_at', { ascending: status === 'submitted' }).limit(100);
   if (error) throw error;
   const rows = data || [];
   if (!rows.length) return [];
-  const [{ data: hosts, error: hostError }, { data: files, error: fileError }] = await Promise.all([
+  const [hosts, files, listings] = await Promise.all([
     db.from('profiles').select('id,full_name,username,avatar_url,listing_categories,verified,business_name').in('id', [...new Set(rows.map((row) => row.host_id))]),
-    db.from('host_verification_files').select('id,verification_id,kind,mime_type').in('verification_id', rows.map((row) => row.id)),
+    db.from('host_verification_files').select(`id,${link},kind,mime_type`).in(link, rows.map((row) => row.id)),
+    step === 'rights' ? db.from('listings').select('id,title,category,location_text,rights_verified').in('id', rows.map((row) => row.listing_id)) : { data: [], error: null },
   ]);
-  if (hostError) throw hostError;
-  if (fileError) throw fileError;
-  const hostById = new Map((hosts || []).map((host) => [host.id, host]));
+  for (const result of [hosts, files, listings]) if (result.error) throw result.error;
+  const byId = (list) => new Map((list || []).map((item) => [item.id, item]));
+  const hostById = byId(hosts.data);
+  const listingById = byId(listings.data);
   return rows.map((row) => ({
     ...row,
     host: hostById.get(row.host_id) || null,
-    files: (files || []).filter((file) => file.verification_id === row.id).map(({ id, kind, mime_type }) => ({ id, kind, mime_type })),
+    ...(step === 'rights' ? { listing: listingById.get(row.listing_id) || null } : {}),
+    files: (files.data || []).filter((file) => file[link] === row.id).map(({ id, kind, mime_type }) => ({ id, kind, mime_type })),
   }));
 }
 
-/** Records an admin's decision on a waiting application; returns it (with host_id). */
-async function decideApplication(db, { id, approve, reason, adminId }) {
-  const { data, error } = await db.from('host_verifications')
+/** Records an admin's decision on a waiting record; returns it. */
+async function decide(db, step, { id, approve, reason, adminId }) {
+  const { table, columns } = STEPS[step];
+  const { data, error } = await db.from(table)
     .update({ status: approve ? 'approved' : 'rejected', reason: reason || null, reviewed_by: adminId, decided_at: new Date().toISOString() })
-    .eq('id', id).eq('status', 'submitted').select(APPLICATION_COLUMNS);
+    .eq('id', id).eq('status', 'submitted').select(columns);
   if (error) throw error;
-  if (!data || !data.length) throw new VerificationError(409, 'This application was already decided.');
+  if (!data || !data.length) throw new VerificationError(409, 'This was already decided.');
   return data[0];
 }
 
 /** Puts a decision back (approval failed after it was recorded). */
-async function reopenApplication(db, id) {
-  await db.from('host_verifications').update({ status: 'submitted', reason: null, reviewed_by: null, decided_at: null }).eq('id', id);
+async function reopen(db, step, id) {
+  await db.from(STEPS[step].table).update({ status: 'submitted', reason: null, reviewed_by: null, decided_at: null }).eq('id', id);
+}
+
+/** Step 2 approved: the roof mark, unless the listing's address changed since the proof was sent. Returns the listing. */
+async function markListingRights(db, check) {
+  const { data: listing, error } = await db.from('listings').select('id,host_id,title,location_text').eq('id', check.listing_id).maybeSingle();
+  if (error) throw error;
+  if (!listing || listing.host_id !== check.host_id) throw new VerificationError(404, 'The listing is gone.');
+  if ((listing.location_text || null) !== (check.location_text || null)) {
+    throw new VerificationError(409, 'The listing’s address changed after this proof was sent. Send it back so the host can prove the new address.');
+  }
+  const { error: updateError } = await db.from('listings').update({ rights_verified: true }).eq('id', listing.id);
+  if (updateError) throw updateError;
+  return listing;
 }
 
 /**
@@ -174,17 +247,21 @@ async function reopenApplication(db, id) {
  */
 async function cleanVerificationFiles(db, storage, now = Date.now()) {
   const iso = (ms) => new Date(ms).toISOString();
-  const [{ data: unsent, error: unsentError }, { data: decided, error: decidedError }] = await Promise.all([
-    db.from('host_verification_files').select('id').is('verification_id', null).lt('created_at', iso(now - DAY_MS)),
-    db.from('host_verifications').select('id').in('status', ['approved', 'rejected']).is('files_deleted_at', null).lt('decided_at', iso(now - KEEP_FILES_DAYS * DAY_MS)),
-  ]);
+  const { data: unsent, error: unsentError } = await db.from('host_verification_files').select('id')
+    .is('verification_id', null).is('rights_check_id', null).lt('created_at', iso(now - DAY_MS));
   if (unsentError) throw unsentError;
-  if (decidedError) throw decidedError;
-  const decidedIds = (decided || []).map((row) => row.id);
-  const { data: old, error: oldError } = decidedIds.length
-    ? await db.from('host_verification_files').select('id').in('verification_id', decidedIds) : { data: [], error: null };
-  if (oldError) throw oldError;
-  const gone = new Set([...(unsent || []), ...(old || [])].map((row) => row.id));
+  const gone = new Set((unsent || []).map((row) => row.id));
+  const decided = {};
+  for (const [step, { table, link }] of Object.entries(STEPS)) {
+    const { data, error } = await db.from(table).select('id').in('status', ['approved', 'rejected']).is('files_deleted_at', null)
+      .lt('decided_at', iso(now - KEEP_FILES_DAYS * DAY_MS));
+    if (error) throw error;
+    decided[step] = (data || []).map((row) => row.id);
+    if (!decided[step].length) continue;
+    const { data: old, error: oldError } = await db.from('host_verification_files').select('id').in(link, decided[step]);
+    if (oldError) throw oldError;
+    (old || []).forEach((row) => gone.add(row.id));
+  }
 
   const prefix = storagePrefix(storage);
   const keys = await storage.listR2Objects(prefix);
@@ -197,14 +274,15 @@ async function cleanVerificationFiles(db, storage, now = Date.now()) {
     const { error } = await db.from('host_verification_files').delete().in('id', [...gone]);
     if (error) throw error;
   }
-  if (decidedIds.length) {
-    const { error } = await db.from('host_verifications').update({ files_deleted_at: iso(now) }).in('id', decidedIds);
+  for (const [step, ids] of Object.entries(decided)) {
+    if (!ids.length) continue;
+    const { error } = await db.from(STEPS[step].table).update({ files_deleted_at: iso(now) }).in('id', ids);
     if (error) throw error;
   }
-  return { objects: doomed.length, applications: decidedIds.length };
+  return { objects: doomed.length, applications: decided.identity.length + decided.rights.length };
 }
 
 module.exports = {
-  VERIFY_NICHES, MAX_FILE_BYTES, VerificationError, canApply, requiredKinds, verificationStatus, reserveFile,
-  submitApplication, listApplications, decideApplication, reopenApplication, cleanVerificationFiles,
+  VERIFY_NICHES, MAX_FILE_BYTES, VerificationError, canApply, canProveRights, requiredKinds, rightsKinds, verificationStatus, reserveFile,
+  submitApplication, submitRightsCheck, listQueue, decide, reopen, markListingRights, cleanVerificationFiles,
 };

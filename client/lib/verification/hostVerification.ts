@@ -1,47 +1,66 @@
 import { useEffect, useState } from 'react';
 import { shrinkPhoto } from '../listWizard/photoQuality';
 
-// Host verification, step 1 (docs/host-verification/PLAN.md): who the host or
-// business is. The server (routes/hostVerificationRoutes.js) keeps the
-// application; this file reads its status for the "Get verified" pill
-// (profile, Host Home) and the /get-verified page, and sends applications.
-// The status is cached per account for this tab session, so the pill shows at
-// once on later pages; only eligible, unverified hosts ever ask for it.
+// Host verification (docs/host-verification/PLAN.md) for Airbnb and Event
+// Venue hosts: step 1, who the host or business is (the seal), and step 2,
+// per listing, that the verified host may list it (the roof mark). The server
+// (routes/hostVerificationRoutes.js) keeps both; this file reads the status
+// for the pill (profile), Host Home's row and the /get-verified page, and
+// sends them. The status is cached per account for this tab session, so the
+// pill shows at once on later pages; only hosts in those niches ask for it.
 
 export const VERIFY_NICHES = ['airbnb', 'venue'];
 export type Subject = 'person' | 'business';
 export type IdType = 'national_id' | 'passport' | 'alien_id';
-export type FileKind = 'id_front' | 'id_back' | 'selfie' | 'registration_certificate' | 'kra_pin';
-/** What the pill says: start, waiting for VaRoom, or sent back with a reason. */
-export type VerifyState = 'start' | 'review' | 'rejected';
+export type Holding = 'owner' | 'tenant';
+export type FileKind = 'id_front' | 'id_back' | 'selfie' | 'registration_certificate' | 'kra_pin'
+  | 'title_document' | 'utility_bill' | 'lease_agreement' | 'owner_consent' | 'business_permit';
+/** What the pill and row say: start, waiting for VaRoom, sent back with a reason, or (verified) listings to prove. */
+export type VerifyState = 'start' | 'review' | 'rejected' | 'rights';
+export interface VerifyPrompt { state: VerifyState; /** Listings still to prove (rights). */ count: number }
 
-export interface Application {
-  id: string;
-  subject: Subject;
-  status: 'submitted' | 'approved' | 'rejected';
-  reason: string | null;
-  submitted_at: string;
-  decided_at: string | null;
+interface Decision { id: string; status: 'submitted' | 'approved' | 'rejected'; reason: string | null; submitted_at: string; decided_at: string | null }
+export interface Application extends Decision { subject: Subject }
+export interface RightsCheck extends Decision { listing_id: string }
+/** A verified host's Airbnb or Event Venue listing and its latest step 2 check. */
+export interface ListingRights {
+  id: string; title: string | null; category: string; location_text: string | null; rights_verified: boolean;
+  check: Omit<RightsCheck, 'listing_id'> | null;
 }
-export interface VerificationStatus { eligible: boolean; verified: boolean; application: Application | null }
+export interface VerificationStatus { eligible: boolean; verified: boolean; application: Application | null; listings?: ListingRights[] }
 export interface Details { subject: Subject; idType: IdType; legalName: string; businessName: string }
 
 interface ProfileLike { role?: string | null; verified?: boolean | null; listing_categories?: string[] | null }
 
-/** An unverified host in a niche verification has opened for (the server checks again). */
-export const canApply = (profile: ProfileLike | null | undefined): boolean => Boolean(profile && profile.role === 'host'
-  && profile.verified !== true && (profile.listing_categories || []).some((niche) => VERIFY_NICHES.includes(niche)));
+const inNiche = (profile: ProfileLike | null | undefined): boolean => Boolean(profile && profile.role === 'host'
+  && (profile.listing_categories || []).some((niche) => VERIFY_NICHES.includes(niche)));
+/** Step 1 is open: an unverified host in a niche verification has opened for (the server checks again). */
+export const canApply = (profile: ProfileLike | null | undefined): boolean => inNiche(profile) && profile?.verified !== true;
 
-/** The files an application needs: a passport has no back. */
+/** Step 1's files: a passport has no back. */
 export const requiredKinds = (subject: Subject, idType: IdType): FileKind[] => [
   'id_front', ...(idType === 'passport' ? [] : ['id_back' as const]), 'selfie',
   ...(subject === 'business' ? ['registration_certificate' as const, 'kra_pin' as const] : []),
 ];
+/** Step 2's files for one listing: how the host holds it, and a venue's permit. */
+export const rightsKinds = (category: string, holding: Holding): FileKind[] => [
+  ...(holding === 'owner' ? ['title_document' as const, 'utility_bill' as const] : ['lease_agreement' as const, 'owner_consent' as const]),
+  ...(category === 'venue' ? ['business_permit' as const] : []),
+];
 
-export function stateOf(status: VerificationStatus | null): VerifyState | null {
-  if (!status || status.verified || !status.eligible) return null;
-  if (status.application?.status === 'submitted') return 'review';
-  return status.application?.status === 'rejected' ? 'rejected' : 'start';
+/** Listings with nothing checked or waiting: the host still has to send proof. */
+export const listingsToProve = (status: VerificationStatus | null): ListingRights[] => (status?.listings || [])
+  .filter((listing) => !listing.rights_verified && listing.check?.status !== 'submitted');
+
+export function promptOf(status: VerificationStatus | null): VerifyPrompt | null {
+  if (!status) return null;
+  if (status.verified) {
+    const count = listingsToProve(status).length;
+    return count ? { state: 'rights', count } : null;
+  }
+  if (!status.eligible) return null;
+  const decided = status.application?.status;
+  return { state: decided === 'submitted' ? 'review' : decided === 'rejected' ? 'rejected' : 'start', count: 0 };
 }
 
 // ---------- Status: one request per account, cached for 5 minutes ----------
@@ -88,32 +107,33 @@ export function loadStatus(token: string, userId: string, force = false): Promis
 }
 
 /**
- * The pill's state for this account: null while unknown, for verified hosts
- * and for hosts verification has not opened for (those never ask the server).
+ * The pill's and row's prompt for this account: null while unknown, when
+ * there is nothing to do, and for hosts verification has not opened for
+ * (those never ask the server).
  */
-export function useVerifyState(profile: ProfileLike | null | undefined, userId: string | null, token: string | null): VerifyState | null {
-  const open = canApply(profile);
-  const [known, setKnown] = useState<{ userId: string; state: VerifyState | null } | null>(null);
+export function useVerifyPrompt(profile: ProfileLike | null | undefined, userId: string | null, token: string | null): VerifyPrompt | null {
+  const open = inNiche(profile);
+  const [known, setKnown] = useState<{ userId: string; prompt: VerifyPrompt | null } | null>(null);
   useEffect(() => {
     if (!open || !userId || !token) return undefined;
     let cancelled = false;
     const cached = cachedStatus(userId);
-    if (cached) setKnown({ userId, state: stateOf(cached) });
-    loadStatus(token, userId).then((status) => { if (!cancelled) setKnown({ userId, state: stateOf(status) }); })
+    if (cached) setKnown({ userId, prompt: promptOf(cached) });
+    loadStatus(token, userId).then((status) => { if (!cancelled) setKnown({ userId, prompt: promptOf(status) }); })
       .catch((error: unknown) => console.warn('Verification status could not load:', error));
     return () => { cancelled = true; };
   }, [open, userId, token]);
-  return open && known && known.userId === userId ? known.state : null;
+  return open && known && known.userId === userId ? known.prompt : null;
 }
 
-// ---------- Sending an application ----------
+// ---------- Sending ----------
 
 const ALLOWED = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
 
 /** Uploads one file (photos made smaller first) and returns its id. */
 async function uploadFile(token: string, kind: FileKind, original: File): Promise<string> {
   const file = original.type.startsWith('image/') ? await shrinkPhoto(original).catch(() => original) : original;
-  if (!ALLOWED.includes(file.type)) throw new Error('Choose a JPEG, PNG or WebP photo, or a PDF for certificates.');
+  if (!ALLOWED.includes(file.type)) throw new Error('Choose a JPEG, PNG or WebP photo, or a PDF for documents.');
   const reserve = await fetch('/api/host-verification/files', {
     method: 'POST', headers: jsonAuth(token), body: JSON.stringify({ kind, mimeType: file.type, fileSize: file.size }),
   });
@@ -124,26 +144,46 @@ async function uploadFile(token: string, kind: FileKind, original: File): Promis
   return body.id;
 }
 
-/** Uploads each file, then sends the application; `progress(done, total)` after each file. */
+/** Uploads each needed file in order; `progress(done, total)` after each. */
+async function uploadAll(token: string, kinds: FileKind[], files: Partial<Record<FileKind, File>>, progress: (done: number, total: number) => void) {
+  const ids: Partial<Record<FileKind, string>> = {};
+  for (let index = 0; index < kinds.length; index += 1) {
+    const file = files[kinds[index]];
+    if (!file) throw new Error('Add every document this check needs.');
+    ids[kinds[index]] = await uploadFile(token, kinds[index], file);
+    progress(index + 1, kinds.length);
+  }
+  return ids;
+}
+
+async function post<T>(token: string, path: string, payload: unknown, key: string, fallback: string): Promise<T> {
+  const response = await fetch(path, { method: 'POST', headers: jsonAuth(token), body: JSON.stringify(payload) });
+  const body = await readJson(response);
+  if (!response.ok || !body[key]) throw new Error(errorOf(body, fallback));
+  return body[key] as T;
+}
+
+/** Step 1: uploads the files, then sends the application. */
 export async function sendApplication(
   token: string, userId: string, details: Details, files: Partial<Record<FileKind, File>>, progress: (done: number, total: number) => void,
 ): Promise<Application> {
-  const kinds = requiredKinds(details.subject, details.idType);
-  const ids: Partial<Record<FileKind, string>> = {};
-  for (let index = 0; index < kinds.length; index += 1) {
-    const kind = kinds[index];
-    const file = files[kind];
-    if (!file) throw new Error('Add every document this check needs.');
-    ids[kind] = await uploadFile(token, kind, file);
-    progress(index + 1, kinds.length);
-  }
-  const response = await fetch('/api/host-verification', {
-    method: 'POST', headers: jsonAuth(token),
-    body: JSON.stringify({ ...details, businessName: details.subject === 'business' ? details.businessName : undefined, consent: true, files: ids }),
-  });
-  const body = await readJson(response);
-  if (!response.ok || !body.application) throw new Error(errorOf(body, 'Your verification could not be sent. Please try again.'));
-  const application = body.application as Application;
-  rememberStatus(userId, { eligible: true, verified: false, application });
+  const ids = await uploadAll(token, requiredKinds(details.subject, details.idType), files, progress);
+  const application = await post<Application>(token, '/api/host-verification',
+    { ...details, businessName: details.subject === 'business' ? details.businessName : undefined, consent: true, files: ids },
+    'application', 'Your verification could not be sent. Please try again.');
+  rememberStatus(userId, { eligible: true, verified: false, application, listings: [] });
   return application;
+}
+
+/** Step 2: uploads one listing's proof, then sends it; returns the status with that listing in review. */
+export async function sendRightsCheck(
+  token: string, userId: string, status: VerificationStatus, listing: ListingRights, holding: Holding,
+  files: Partial<Record<FileKind, File>>, progress: (done: number, total: number) => void,
+): Promise<VerificationStatus> {
+  const ids = await uploadAll(token, rightsKinds(listing.category, holding), files, progress);
+  const check = await post<RightsCheck>(token, '/api/host-verification/rights', { listingId: listing.id, holding, consent: true, files: ids },
+    'check', 'Your proof could not be sent. Please try again.');
+  const next = { ...status, listings: (status.listings || []).map((item) => (item.id === listing.id ? { ...item, check } : item)) };
+  rememberStatus(userId, next);
+  return next;
 }

@@ -188,7 +188,7 @@ export default function ListingDetails({ listing, kind, reviews, hostAvatarUrl, 
   return (
     <>
       <div className="title-row">
-        <h1 className="listing-title">{listing.title}<VerifiedListingMark verified={listing.host.verified} size={22} /></h1>
+        <h1 className="listing-title">{listing.title}<VerifiedListingMark verified={listing.host.verified && listing.rights_verified} size={22} /></h1>
         <div className="title-actions">
           <button type="button" className="action-btn" id="share-btn" aria-label="Share listing" onClick={() => { void share(); }}>
             <Svg markup={ICON_SHARE} />

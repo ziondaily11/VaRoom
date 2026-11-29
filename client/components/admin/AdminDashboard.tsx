@@ -87,6 +87,7 @@ const LOADERS = {
   listingReviews: api.loadListingReviews,
   health: api.loadHealth,
   verifications: () => api.loadVerifications(),
+  rightsChecks: () => api.loadRightsChecks(),
 };
 
 type Resources = { [K in keyof typeof LOADERS]: Awaited<ReturnType<(typeof LOADERS)[K]>> };
@@ -109,7 +110,7 @@ const SECTION_RESOURCES: Record<SectionKey, ResourceKey[]> = {
   rules: ["rules"],
   account: [],
   health: ["health"],
-  verifications: ["verifications"],
+  verifications: ["verifications", "rightsChecks"],
 };
 
 const EMPTY_OVERVIEW: api.Overview = { signins: 0, revenue: 0, openTickets: 0, newListings: 0 };
@@ -334,9 +335,14 @@ export default function AdminDashboard() {
     refreshActivity();
   });
 
-  const decideVerification = (id: string, decision: "approve" | "reject", reason: string) => run(async () => {
-    await api.decideVerification(id, decision, reason);
-    setResource("verifications", (prev) => prev && prev.filter((a) => a.id !== id));
+  const decideVerification = (step: "identity" | "rights", id: string, decision: "approve" | "reject", reason: string) => run(async () => {
+    if (step === "identity") {
+      await api.decideVerification(id, decision, reason);
+      setResource("verifications", (prev) => prev && prev.filter((a) => a.id !== id));
+    } else {
+      await api.decideRightsCheck(id, decision, reason);
+      setResource("rightsChecks", (prev) => prev && prev.filter((c) => c.id !== id));
+    }
     refreshActivity();
   });
 
@@ -488,7 +494,7 @@ export default function AdminDashboard() {
     support: overview.openTickets,
     health: healthCount,
     reports: attention?.pendingReports || 0,
-    verifications: data.verifications ? data.verifications.length : attention?.pendingVerifications || 0,
+    verifications: data.verifications && data.rightsChecks ? data.verifications.length + data.rightsChecks.length : attention?.pendingVerifications || 0,
   };
 
   const renderSection = () => {
@@ -518,7 +524,7 @@ export default function AdminDashboard() {
       case "reports":
         return <ListingReports reports={data.reports || []} userReports={data.userReports || []} accountDeletions={data.deletions || []} listingReviews={data.listingReviews || []} setReviewStatus={setReviewStatus} resolveReport={resolveReport} resolveUserReport={resolveUserReport} actOnReport={actOnReport} actOnUserReport={actOnUserReport} openAccount={openAccount} />;
       case "verifications":
-        return <Verifications waiting={data.verifications || []} decide={decideVerification} openAccount={openAccount} />;
+        return <Verifications waiting={data.verifications || []} waitingRights={data.rightsChecks || []} decide={decideVerification} openAccount={openAccount} />;
       case "varoom-reviews":
         return <VaroomReviews reviews={data.varoomReviews || []} setStatus={setVaroomReviewStatus} />;
       case "users":

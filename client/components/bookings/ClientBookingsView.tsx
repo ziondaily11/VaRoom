@@ -76,7 +76,7 @@ function BookingCard({ booking, tab, reviewed, now, onCancel, onReview, onMessag
       <div className="bk-main">
         <div className="bk-top-row">
           <div>
-            <div className="bk-title">{listing.title || 'Listing'}<VerifiedListingMark verified={host.verified} size={14} /></div>
+            <div className="bk-title">{listing.title || 'Listing'}<VerifiedListingMark verified={host.verified && listing.rights_verified} size={14} /></div>
             <div className="bk-loc"><CardIcon name="location" />{listing.location_text || ''}</div>
           </div>
           <span className={`bk-status ${booking.status}`}>{statusLabel(booking.status)}</span>

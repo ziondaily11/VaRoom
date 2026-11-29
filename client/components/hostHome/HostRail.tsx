@@ -6,7 +6,7 @@ import type { AttentionView } from '../../lib/hostHome/attention';
 import { ICONS, Svg } from './hostHomeIcons';
 import { SOCIAL_LINKS } from '../shell/socialIcons';
 import AttentionCard from './AttentionCard';
-import type { VerifyState } from '../../lib/verification/hostVerification';
+import type { VerifyPrompt } from '../../lib/verification/hostVerification';
 
 // Host home's right rail (and the blocks the phone feed repeats), markup
 // unchanged from legacy-pages/host-home.html. Each block is null while
@@ -66,7 +66,7 @@ interface RailProps {
   attention: AttentionView;
   onNotNow: () => void;
   /** The host's verification row in the attention card (null: none). */
-  verify: VerifyState | null;
+  verify: VerifyPrompt | null;
   news: Loadable<NewsItem[]>;
   onRefreshNews?: () => void;
   newsRefreshing?: boolean;

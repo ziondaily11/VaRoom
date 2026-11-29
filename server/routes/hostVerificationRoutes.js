@@ -4,7 +4,8 @@ const express = require('express');
 const verification = require('../lib/hostVerification');
 
 // The host's side of verification (lib/hostVerification.js): their status,
-// a file's upload link, and sending the application. Always the signed-in
+// a file's upload link, sending the step 1 application, and sending a
+// listing's step 2 proof (the right to list). Always the signed-in
 // account itself, never a company a manager works for.
 
 function createHostVerificationRoutes({
@@ -48,6 +49,13 @@ function createHostVerificationRoutes({
     const application = await verification.submitApplication(db, storage, user.id, req.body || {});
     res.status(201);
     return { application };
+  }));
+
+  router.post('/host-verification/rights', handle(async (user, req, res) => {
+    await active(user.id);
+    const check = await verification.submitRightsCheck(db, storage, user.id, req.body || {});
+    res.status(201);
+    return { check };
   }));
 
   return router;

@@ -21,6 +21,8 @@ export interface FeedListing {
   /** A sale property with an offer in progress (migration 000087). */
   under_offer?: boolean | null;
   verified: boolean | null;
+  /** VaRoom checked the host may list it (step 2): with a verified host, the roof mark. */
+  rights_verified?: boolean | null;
   availability_status: string | null;
   created_at: string;
   host_id: string;
@@ -40,7 +42,7 @@ export interface GlanceListing {
 }
 
 // Typed as plain strings so the client's select-string parser stays shallow.
-export const FEED_SELECT: string = 'id,title,description,location_text,category,listing_purpose,supports_stay,supports_table_reservation,under_offer,verified,availability_status,created_at,host_id,host:profiles!listings_host_id_fkey(full_name,verified,avatar_url,username),listing_photos(storage_path,width,height),listing_booking_details(price_amount,price_unit,listing_purpose,units_available)';
+export const FEED_SELECT: string = 'id,title,description,location_text,category,listing_purpose,supports_stay,supports_table_reservation,under_offer,verified,rights_verified,availability_status,created_at,host_id,host:profiles!listings_host_id_fkey(full_name,verified,avatar_url,username),listing_photos(storage_path,width,height),listing_booking_details(price_amount,price_unit,listing_purpose,units_available)';
 export const GLANCE_SELECT: string = 'id,title,availability_status,paid_listing_until';
 
 export const CATEGORY_TABS: Array<{ value: string; label: string }> = [

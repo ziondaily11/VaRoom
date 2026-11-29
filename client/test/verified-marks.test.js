@@ -1,8 +1,9 @@
 'use strict';
 
 // VaRoom's verification marks (components/ui/VerifiedMarks.tsx): the crimson
-// seal after a verified host's name and the roof mark on their listings, the
-// same everywhere, shown only for a host verified by VaRoom.
+// seal after a verified host's name, and the roof mark on a listing VaRoom
+// checked they may list (host verified and listing rights_verified), the same
+// everywhere.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -27,23 +28,23 @@ test('the seal and the roof mark show only when verified is true, labelled "Veri
   assert.match(seal, /<title>Verified by VaRoom<\/title><polygon points="12,1 /);
   assert.match(seal, /fill="#C41E3A"/);
   const roof = html(marks.VerifiedListingMark, { verified: true });
-  assert.match(roof, /aria-label="Listed by a host verified by VaRoom"/);
+  assert.match(roof, /aria-label="Verified by VaRoom: the host may list this space"/);
   assert.match(roof, /<path d="M12 2\.2 21\.6 9\.9V20/);
 });
 
 test('every place a host is named or their listing shown uses the shared marks with the host flag', () => {
   const uses = {
-    'pages/client-home.tsx': ['<VerifiedBadge verified={host.verified} />', '<VerifiedListingMark verified={host.verified} size={14} />'],
+    'pages/client-home.tsx': ['<VerifiedBadge verified={host.verified} />', '<VerifiedListingMark verified={host.verified && listing.rights_verified} size={14} />'],
     'components/hostHome/FeedCard.tsx': ['<VerifiedBadge verified={host.verified} />', 'hostVerified={Boolean(host.verified)}'],
     'components/media/VideoPlayer.tsx': ['<VerifiedBadge verified={details.hostVerified} size={15} />'],
-    'components/booking/ListingDetails.tsx': ['<VerifiedListingMark verified={listing.host.verified} size={22} />', '<VerifiedBadge verified={listing.host.verified} size={17} />'],
-    'components/bookings/ClientBookingsView.tsx': ['<VerifiedBadge verified={host.verified} size={14} />', '<VerifiedListingMark verified={host.verified} size={14} />'],
-    'components/bookings/BookingDetail.tsx': ['<VerifiedBadge verified={host.verified} size={15} />', '<VerifiedListingMark verified={host.verified} size={16} />'],
+    'components/booking/ListingDetails.tsx': ['<VerifiedListingMark verified={listing.host.verified && listing.rights_verified} size={22} />', '<VerifiedBadge verified={listing.host.verified} size={17} />'],
+    'components/bookings/ClientBookingsView.tsx': ['<VerifiedBadge verified={host.verified} size={14} />', '<VerifiedListingMark verified={host.verified && listing.rights_verified} size={14} />'],
+    'components/bookings/BookingDetail.tsx': ['<VerifiedBadge verified={host.verified} size={15} />', '<VerifiedListingMark verified={host.verified && listing.rights_verified} size={16} />'],
     'pages/chats.tsx': ['<VerifiedBadge verified={participant?.verified} size={14} />', '<VerifiedBadge verified={activeConversation?.participant?.verified} size={15} />'],
     'components/chat/ConversationInfo.tsx': ['<VerifiedBadge verified={person?.verified} size={17} />'],
     'components/hostProfile/HostProfile.tsx': ['<VerifiedBadge verified={host.verified} size={20} />'],
     'components/profile/ProfileHeader.tsx': ['<VerifiedBadge verified={profile.verified} size={22} />'],
-    'components/marketplace/MarketplaceCard.tsx': ['<VerifiedListingMark verified={listing.host?.verified} size={14} />'],
+    'components/marketplace/MarketplaceCard.tsx': ['<VerifiedListingMark verified={listing.host?.verified && listing.rights_verified} size={14} />'],
     'components/shell/HostSidebar.tsx': ['<VerifiedBadge verified={user?.verified} size={14} />'],
     'components/settings/TeamSection.tsx': ['<VerifiedBadge verified={row.host.verified} size={14} />'],
   };
