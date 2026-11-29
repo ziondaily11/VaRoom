@@ -37,6 +37,8 @@ const { createBillingRoutes } = require('./routes/billingRoutes');
 const { createVcoinRoutes } = require('./routes/vcoinRoutes');
 const { createElieHostRoutes } = require('./routes/elieHostRoutes');
 const { createCalendarSyncRoutes } = require('./routes/calendarSyncRoutes');
+const { createHostVerificationRoutes } = require('./routes/hostVerificationRoutes');
+const { cleanVerificationFiles } = require('./lib/hostVerification');
 const { SYNC_INTERVAL_MS, syncAllFeeds } = require('./lib/calendarSync');
 const { REMINDER_INTERVAL_MS, sendCalendarReminders } = require('./lib/calendarReminders');
 const { createPaystackWebhookRoutes } = require('./routes/paystackWebhookRoutes');
@@ -122,6 +124,7 @@ app.use('/api', createBillingRoutes());
 app.use('/api', createVcoinRoutes());
 app.use('/api', createElieHostRoutes());
 app.use('/api', createCalendarSyncRoutes());
+app.use('/api', createHostVerificationRoutes());
 
 // Serve the Next.js public assets when this service is used as the web host.
 const clientDirectory = path.join(__dirname, '..', 'client');
@@ -881,6 +884,12 @@ scheduleJob('Calendar reminders', { first: 3 * 60 * 1000, every: REMINDER_INTERV
 // (Chat Settings), checked every 5 minutes.
 scheduleJob('Unread chat emails', { first: 2 * 60 * 1000, every: 5 * 60 * 1000 },
   () => sendUnreadChatAlerts(supabaseAdmin), (count) => (count ? `Sent ${count} unread chat email(s).` : null));
+
+// Host verification files: unsent ones after a day, the rest 90 days after
+// the decision (Privacy Policy), hourly (lib/hostVerification.js).
+scheduleJob('Verification files', { first: 6 * 60 * 1000, every: 60 * 60 * 1000 },
+  () => cleanVerificationFiles(supabaseAdmin, require('./lib/mediaStorageService')),
+  (result) => (result.objects ? `Deleted ${result.objects} verification file(s).` : null));
 
 // Unused video and media cleanup: once at start, then every VIDEO_CLEANUP_INTERVAL_HOURS.
 scheduleJob('Media cleanup', { first: 0, every: VIDEO_CLEANUP_INTERVAL_MS }, () => runFullCleanup());

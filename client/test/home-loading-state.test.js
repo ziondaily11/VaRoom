@@ -20,7 +20,7 @@ test('native Client Home keeps widget containers mounted and settles their loadi
   assert.match(styles, /@keyframes skeletonPulse/);
 
   // Host Home's rail blocks stay mounted and start loading (data-loading="true" until settled).
-  assert.match(rail, /<AttentionCard view=\{attention\} onNotNow=\{onNotNow\} \/>/);
+  assert.match(rail, /<AttentionCard view=\{attention\} onNotNow=\{onNotNow\} verify=\{verify\} \/>/);
   assert.match(rail, /id="property-news-list" aria-live="polite" data-loading=\{news === null \? 'true' : 'false'\}/);
   assert.match(rail, /className="home-widget-content" data-loading=\{updates === null \? 'true' : 'false'\}/);
   assert.match(rail, /className="home-widget-loader" role="status" aria-label=\{label\}/);

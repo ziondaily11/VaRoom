@@ -1,8 +1,12 @@
 import React from 'react';
+import Link from 'next/link';
+import type { VerifyState } from '../../lib/verification/hostVerification';
 
-// VaRoom's two verification marks, the only ones the app draws:
+// VaRoom's verification marks, the only ones the app draws:
 // - VerifiedBadge, the crimson seal after a verified HOST's name.
 // - VerifiedListingMark, the roof with a tick on a listing whose host is verified.
+// - GetVerifiedLink, the outlined seal pill an unverified host sees after their
+//   own name: the way into /get-verified (lib/verification/hostVerification.ts).
 // Only hosts are verified (profiles.verified, set from the admin page). Each
 // carries "Verified by VaRoom" for screen readers and as its hover tip. They
 // are inline SVGs sized in px, aligned with the text they follow; nothing moves.
@@ -35,5 +39,32 @@ export function VerifiedListingMark({ verified, size = 16, className }: { verifi
       <path d="M12 2.2 21.6 9.9V20a1.8 1.8 0 0 1-1.8 1.8H4.2A1.8 1.8 0 0 1 2.4 20V9.9Z" fill={CRIMSON} stroke={CRIMSON} strokeWidth="1.4" strokeLinejoin="round" />
       <path d="M7.4 14.1l3.1 3.1 6.1-6.3" fill="none" stroke="#FFFFFF" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
+  );
+}
+
+const PILL_TEXT: Record<VerifyState, string> = { start: 'Get verified', review: 'In review', rejected: 'Fix and resend' };
+const pillStyle: React.CSSProperties = {
+  display: 'inline-flex', alignItems: 'center', gap: 6, marginLeft: 12, padding: '4px 11px 4px 8px', verticalAlign: 'middle',
+  border: `1px solid ${CRIMSON}`, borderRadius: 999, background: 'rgba(196, 30, 58, 0.12)', color: 'inherit',
+  font: '600 13px/1.2 Inter, -apple-system, "Segoe UI", Arial, sans-serif', letterSpacing: 0, textDecoration: 'none', whiteSpace: 'nowrap',
+};
+
+/** The outlined seal (no fill) of a host not verified yet. */
+export function OutlineSeal({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" style={{ flex: 'none' }}>
+      <polygon points={SEAL} fill="none" stroke={CRIMSON} strokeWidth="1.8" strokeLinejoin="round" />
+      <path d="M7.4 12.3l3.1 3.1 6.1-6.3" fill="none" stroke={CRIMSON} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** "Get verified" / "In review" / "Fix and resend" after an unverified host's own name. Nothing when `state` is null. */
+export function GetVerifiedLink({ state }: { state: VerifyState | null }) {
+  if (!state) return null;
+  return (
+    <Link href="/get-verified" style={pillStyle} data-get-verified={state}>
+      <OutlineSeal />{PILL_TEXT[state]}
+    </Link>
   );
 }

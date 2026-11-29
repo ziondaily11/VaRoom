@@ -16,6 +16,7 @@ import {
   Star,
   Gavel,
   HeartPulse,
+  BadgeCheck,
   Camera,
   Lock,
   Menu,
@@ -36,6 +37,7 @@ import { Admins } from "./AdminsSection";
 import { VaroomReviews } from "./VaroomReviewsSection";
 import { Rules } from "./RulesSection";
 import { Account } from "./AccountSection";
+import { Verifications } from "./VerificationsSection";
 import { SearchBox } from "./SearchBox";
 import { Health } from "./HealthSection";
 import { LoginScreen } from "./LoginScreen";
@@ -52,7 +54,8 @@ const NAV: Array<{ title: string; items: Array<{ key: SectionKey; label: string;
   { title: "Today", items: [{ key: "overview", label: "Overview", icon: LayoutDashboard }, { key: "health", label: "Health", icon: HeartPulse }] },
   { title: "People", items: [
     { key: "users", label: "Users", icon: Users }, { key: "support", label: "Support", icon: LifeBuoy },
-    { key: "reports", label: "Reports", icon: Flag }, { key: "signins", label: "Sign-ins", icon: LogIn },
+    { key: "reports", label: "Reports", icon: Flag }, { key: "verifications", label: "Verifications", icon: BadgeCheck },
+    { key: "signins", label: "Sign-ins", icon: LogIn },
   ] },
   { title: "Content", items: [
     { key: "listings", label: "Listings", icon: Building2 }, { key: "updates", label: "VaRoom Updates", icon: Megaphone },
@@ -83,6 +86,7 @@ const LOADERS = {
   rules: api.loadRules,
   listingReviews: api.loadListingReviews,
   health: api.loadHealth,
+  verifications: () => api.loadVerifications(),
 };
 
 type Resources = { [K in keyof typeof LOADERS]: Awaited<ReturnType<(typeof LOADERS)[K]>> };
@@ -105,6 +109,7 @@ const SECTION_RESOURCES: Record<SectionKey, ResourceKey[]> = {
   rules: ["rules"],
   account: [],
   health: ["health"],
+  verifications: ["verifications"],
 };
 
 const EMPTY_OVERVIEW: api.Overview = { signins: 0, revenue: 0, openTickets: 0, newListings: 0 };
@@ -329,6 +334,12 @@ export default function AdminDashboard() {
     refreshActivity();
   });
 
+  const decideVerification = (id: string, decision: "approve" | "reject", reason: string) => run(async () => {
+    await api.decideVerification(id, decision, reason);
+    setResource("verifications", (prev) => prev && prev.filter((a) => a.id !== id));
+    refreshActivity();
+  });
+
   const setHostVerified = (userId: string, verified: boolean, reason: string) => run(async () => {
     await api.setHostVerified(userId, verified, reason);
     void refreshAccount(userId);
@@ -477,6 +488,7 @@ export default function AdminDashboard() {
     support: overview.openTickets,
     health: healthCount,
     reports: attention?.pendingReports || 0,
+    verifications: data.verifications ? data.verifications.length : attention?.pendingVerifications || 0,
   };
 
   const renderSection = () => {
@@ -505,6 +517,8 @@ export default function AdminDashboard() {
         );
       case "reports":
         return <ListingReports reports={data.reports || []} userReports={data.userReports || []} accountDeletions={data.deletions || []} listingReviews={data.listingReviews || []} setReviewStatus={setReviewStatus} resolveReport={resolveReport} resolveUserReport={resolveUserReport} actOnReport={actOnReport} actOnUserReport={actOnUserReport} openAccount={openAccount} />;
+      case "verifications":
+        return <Verifications waiting={data.verifications || []} decide={decideVerification} openAccount={openAccount} />;
       case "varoom-reviews":
         return <VaroomReviews reviews={data.varoomReviews || []} setStatus={setVaroomReviewStatus} />;
       case "users":

@@ -301,6 +301,12 @@ export const HOST_HOME_STYLES = `
   .host-home-page .attention-row-text strong{ font-size:.86rem; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .host-home-page .attention-row-text small{ font-size:.76rem; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .host-home-page .attention-row-action{ flex:none; font-size:.8rem; font-weight:700; color:var(--red); }
+  .host-home-page .attention-verify{ margin-top:.75rem; padding-left:.15rem; }
+  .host-home-page .attention-verify-button{
+    flex:none; padding:.4rem .8rem; border-radius:999px; background:var(--red); color:#fff;
+    font-size:.78rem; font-weight:700; white-space:nowrap; transition:background .15s ease;
+  }
+  .host-home-page .attention-verify:hover .attention-verify-button{ background:var(--red-deep); }
   .host-home-page .attention-done-text{ margin:0 0 .6rem; font-size:.84rem; color:var(--muted); }
   .host-home-page .attention-loader{ min-height:120px; }
   .host-home-page .attention-upgrade{ text-align:left; }

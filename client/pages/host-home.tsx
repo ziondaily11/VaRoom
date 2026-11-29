@@ -20,6 +20,7 @@ import { MOBILE_QUERY } from '../lib/hostHome/mediaStage';
 import { resolveAvatarUrl, resolveStoredPhotoUrl, PHOTO_WIDTH, type PhotoWidth } from '../components/resolveStoredPhotoUrl';
 import FeedCard, { type CardVideo, type MediaState } from '../components/hostHome/FeedCard';
 import HostRail, { type Loadable } from '../components/hostHome/HostRail';
+import { useVerifyState } from '../lib/verification/hostVerification';
 import { NichePrompt, ReportDialog } from '../components/hostHome/HostHomeDialogs';
 import { ICONS, Svg } from '../components/hostHome/hostHomeIcons';
 import { HOST_HOME_STYLES } from '../components/hostHome/hostHomeStyles';
@@ -509,6 +510,8 @@ export default function HostHomePage() {
   }, [ready, client, userId, secondaryReady, bookingSignal]);
 
   const chatsWaiting = counts.userId === userId ? counts.chats : 0;
+  // The verification row, asked for after the feed (cached per account).
+  const verify = useVerifyState(profile, userId, secondaryReady ? token : null);
   const attention = useMemo(() => attentionView({ listings: glance, requests, chats: chatsWaiting, subscribed, upgradeSnoozed }), [glance, requests, chatsWaiting, subscribed, upgradeSnoozed]);
 
   // Whether the host has a plan: asked only when the card would otherwise
@@ -685,7 +688,7 @@ export default function HostHomePage() {
                 <div id="feed-list" className="discover-media-feed" ref={feedList}>{feed}</div>
               </div>
             </div>
-            <HostRail attention={attention} onNotNow={notNow} news={newsRefreshing ? null : news} onRefreshNews={refreshNews} newsRefreshing={newsRefreshing} updates={updates} />
+            <HostRail attention={attention} onNotNow={notNow} verify={verify} news={newsRefreshing ? null : news} onRefreshNews={refreshNews} newsRefreshing={newsRefreshing} updates={updates} />
           </div>
         </div>
       </div>

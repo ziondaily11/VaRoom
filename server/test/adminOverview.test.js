@@ -34,6 +34,7 @@ test('the Overview\'s "Needs attention" counts what is waiting, and accounts by 
     ],
     admins: [{ id: 'a1', totp_enabled_at: null }, { id: 'a2', totp_enabled_at: iso(-1) }],
     moderation_rules: [{ key: 'account_reports', mode: 'shadow' }, { key: 'scam_messages', mode: 'enforce' }],
+    host_verifications: [{ id: 'v1', status: 'submitted' }, { id: 'v2', status: 'approved' }],
     account_controls: [
       { user_id: 'u1', status: 'suspended', suspended_until: null },
       { user_id: 'u2', status: 'suspended', suspended_until: iso(-1) },
@@ -41,7 +42,7 @@ test('the Overview\'s "Needs attention" counts what is waiting, and accounts by 
       { user_id: 'u4', status: 'active' },
     ],
   }, { rpc: { admin_list_accounts: () => [{ id: 'x', total: 35 }] } });
-  assert.deepEqual(await attentionCounts(db), { failedEmails: 1, appeals: 1, pendingReports: 2, stuckPlans: 1, adminsWithoutTwoStep: 1, shadowRules: 1 });
+  assert.deepEqual(await attentionCounts(db), { failedEmails: 1, appeals: 1, pendingReports: 2, stuckPlans: 1, adminsWithoutTwoStep: 1, shadowRules: 1, pendingVerifications: 1 });
   assert.deepEqual(await accountCounts(db, effectiveStatus), { total: 35, suspended: 1, disabled: 1 }, 'an ended timed suspension is active');
 
   const broken = { from: () => { throw new Error('down'); } };

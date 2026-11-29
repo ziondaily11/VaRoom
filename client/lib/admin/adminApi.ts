@@ -4,12 +4,12 @@
 
 export type SectionKey =
   | 'overview' | 'signins' | 'revenue' | 'support' | 'reports' | 'users'
-  | 'listings' | 'updates' | 'growth' | 'activity' | 'admins' | 'property-news' | 'varoom-reviews' | 'rules' | 'account' | 'health';
+  | 'listings' | 'updates' | 'growth' | 'activity' | 'admins' | 'property-news' | 'varoom-reviews' | 'rules' | 'account' | 'health' | 'verifications';
 
 /** What needs an admin today (each count is null when it could not be read). */
 export interface Attention {
   failedEmails: number | null; appeals: number | null; pendingReports: number | null;
-  stuckPlans: number | null; adminsWithoutTwoStep: number | null; shadowRules: number | null;
+  stuckPlans: number | null; adminsWithoutTwoStep: number | null; shadowRules: number | null; pendingVerifications?: number | null;
 }
 
 export interface Overview {
@@ -431,3 +431,19 @@ export const actOnListingReport = (id: string, action: ListingReportAction, reas
 export const actOnUserReport = (id: string, action: UserReportAction, reason: string) =>
   adminRequest<{ report: Partial<UserReport> }>(`/admin/user-reports/${id}`, json('PATCH', { action, reason }));
 export const setUserReportStatus = (id: string, status: string) => adminRequest<{ report: Partial<UserReport> }>(`/admin/user-reports/${id}`, json('PATCH', { status }));
+
+// ---------- Host verification (server/lib/hostVerification.js) ----------
+
+export type VerificationStatus = 'submitted' | 'approved' | 'rejected';
+/** A host's verification application, with the host and the files to open. */
+export interface VerificationApplication {
+  id: string; host_id: string; subject: 'person' | 'business'; legal_name: string; business_name: string | null;
+  id_type: 'national_id' | 'passport' | 'alien_id'; status: VerificationStatus; reason: string | null;
+  submitted_at: string; decided_at: string | null; files_deleted_at: string | null;
+  host: { id: string; full_name: string | null; username: string | null; listing_categories: string[] | null; verified: boolean | null } | null;
+  files: Array<{ id: string; kind: string; mime_type: string }>;
+}
+export const loadVerifications = (status: VerificationStatus = 'submitted') =>
+  adminRequest<{ applications?: VerificationApplication[] }>(`/admin/verifications?status=${status}`).then((r) => r.applications || []);
+export const decideVerification = (id: string, decision: 'approve' | 'reject', reason: string) =>
+  adminRequest<{ application: VerificationApplication }>(`/admin/verifications/${id}/decision`, json('POST', { decision, reason }));

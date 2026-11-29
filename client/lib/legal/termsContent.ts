@@ -2,7 +2,7 @@ import type { Block, Inline, Section } from "./legalDocument";
 
 export const TERMS_TITLE = "Terms of Service · VaRoom";
 export const TERMS_DESCRIPTION = "Varoom Terms of Service governing the use of the Varoom property marketplace.";
-export const LAST_UPDATED = "November 22, 2026";
+export const LAST_UPDATED = "November 29, 2026";
 
 const b = (strong: string): Inline => ({ strong });
 const a = (text: string, href: string): Inline => ({ text, href });
@@ -90,6 +90,9 @@ export const sections: Section[] = [
     blocks: [
       p(
         "Varoom may use location and GPS-based verification to help verify the location associated with a property listing."
+      ),
+      p(
+        "Hosts in some property categories can ask Varoom to check who they are, or which business they represent, using the documents described in the Privacy Policy. A Host Varoom has checked shows the \"Verified by VaRoom\" seal, and their listings show its roof mark. Varoom may remove the seal at any time, including when information turns out to be false or a Host breaks these Terms."
       ),
       p(
         "Verification may be expanded or strengthened as Varoom develops, including additional checks designed to improve marketplace safety and trust."

@@ -11,6 +11,7 @@ const money = require('../lib/adminMoney');
 const security = require('../lib/adminSecurity');
 const { healthReport, attentionCounts, accountCounts } = require('../lib/adminHealth');
 const { signedDocumentUrl } = require('../lib/listingDocumentAccess');
+const hostVerification = require('../lib/hostVerification');
 const mediaStorageService = require('../lib/mediaStorageService');
 const { scheduleVariants } = require('../lib/photoVariants');
 
@@ -604,28 +605,83 @@ function createAdminRoutes(supabaseAdmin) {
     return { data, total: data.length };
   }
 
-  // The "Verified host" badge on a host's listings and profile.
+  // The "Verified host" badge on a host's listings and profile. Returns an
+  // error { status, error } or null. Only hosts are verified: the seal shows
+  // on hosts' names and the roof mark on their listings.
+  async function setHostVerified(admin, userId, verified, reason) {
+    const { data: profile, error: readError } = await supabaseAdmin.from('profiles').select('id,role').eq('id', userId).maybeSingle();
+    if (readError) return { status: 400, error: readError.message };
+    if (!profile) return { status: 404, error: 'Profile not found' };
+    if (verified && profile.role !== 'host') return { status: 400, error: 'Only hosts can be verified.' };
+    const { error } = await supabaseAdmin.from('profiles').update({ verified }).eq('id', userId);
+    if (error) return { status: 400, error: error.message };
+    await logActivity(admin, verified ? 'host_verified' : 'host_verification_removed', 'user', userId, reason);
+    if (verified) {
+      await createNotification({
+        supabase: supabaseAdmin, recipientUserId: userId, type: 'host_verified', title: 'You are a verified host',
+        message: 'VaRoom has checked your documents. Your listings and profile now show the Verified host badge.',
+        relatedEntityType: 'profile', relatedEntityId: userId, eventKey: `host-verified:${userId}:${Date.now()}`,
+      }).catch((notifyError) => console.error('Verified host notice failed:', notifyError.message));
+    }
+    return null;
+  }
+
   router.post('/users/:id/verified', ...superAdmin, async (req, res) => {
     const verified = req.body && req.body.verified === true;
     const reason = requiredReason(req, res);
     if (reason === null) return;
-    // Only hosts are verified: the seal shows on hosts' names and the roof mark on their listings.
-    const { data: profile, error: readError } = await supabaseAdmin.from('profiles').select('id,role').eq('id', req.params.id).maybeSingle();
-    if (readError) return res.status(400).json({ error: readError.message });
-    if (!profile) return res.status(404).json({ error: 'Profile not found' });
-    if (verified && profile.role !== 'host') return res.status(400).json({ error: 'Only hosts can be verified.' });
-    const { error } = await supabaseAdmin.from('profiles').update({ verified }).eq('id', req.params.id);
-    if (error) return res.status(400).json({ error: error.message });
-    await logActivity(req.admin, verified ? 'host_verified' : 'host_verification_removed', 'user', req.params.id, reason);
-    if (verified) {
-      await createNotification({
-        supabase: supabaseAdmin, recipientUserId: req.params.id, type: 'host_verified', title: 'You are a verified host',
-        message: 'VaRoom has checked your documents. Your listings and profile now show the Verified host badge.',
-        relatedEntityType: 'profile', relatedEntityId: req.params.id, eventKey: `host-verified:${req.params.id}:${Date.now()}`,
-      }).catch((notifyError) => console.error('Verified host notice failed:', notifyError.message));
-    }
-    return res.json({ verified });
+    const failure = await setHostVerified(req.admin, req.params.id, verified, reason);
+    return failure ? res.status(failure.status).json({ error: failure.error }) : res.json({ verified });
   });
+
+  // Host verification applications (lib/hostVerification.js): the queue, a
+  // file opened for the admin checking it (recorded), and the decision.
+  router.get('/verifications', adminAuth, caught(async (req, res) => {
+    const status = ['submitted', 'approved', 'rejected'].includes(req.query.status) ? req.query.status : 'submitted';
+    res.set('Cache-Control', 'private, no-store');
+    return res.json({ applications: await hostVerification.listApplications(supabaseAdmin, status) });
+  }));
+
+  router.get('/verification-files/:id/open', ...adminWrite, caught(async (req, res) => {
+    const { data: file, error } = await supabaseAdmin.from('host_verification_files')
+      .select('id,host_id,kind,storage_key,mime_type').eq('id', req.params.id).eq('status', 'ready').maybeSingle();
+    if (error) throw error;
+    if (!file) return res.status(404).json({ error: 'File not found' });
+    await logActivity(req.admin, 'verification_file_opened', 'user', file.host_id, null, { file_id: file.id, kind: file.kind });
+    res.set('Cache-Control', 'private, no-store');
+    const extension = file.storage_key.split('.').pop();
+    return res.redirect(302, await signedDocumentUrl({ storage_provider: 'r2', storage_key: file.storage_key, mime_type: file.mime_type, original_filename: `${file.kind}.${extension}` }, { inline: true }));
+  }));
+
+  router.post('/verifications/:id/decision', ...superAdmin, caught(async (req, res) => {
+    const approve = req.body && req.body.decision === 'approve';
+    if (!approve && !(req.body && req.body.decision === 'reject')) return res.status(400).json({ error: 'Choose approve or reject.' });
+    const reason = requiredReason(req, res);
+    if (reason === null) return;
+    let application;
+    try {
+      application = await hostVerification.decideApplication(supabaseAdmin, { id: req.params.id, approve, reason, adminId: req.admin.id });
+    } catch (error) {
+      if (error instanceof hostVerification.VerificationError) return res.status(error.status).json({ error: error.message });
+      throw error;
+    }
+    if (approve) {
+      const failure = await setHostVerified(req.admin, application.host_id, true, reason);
+      if (failure) {
+        await hostVerification.reopenApplication(supabaseAdmin, application.id);
+        return res.status(failure.status).json({ error: failure.error });
+      }
+    } else {
+      await logActivity(req.admin, 'host_verification_rejected', 'user', application.host_id, reason, { application_id: application.id });
+      await createNotification({
+        supabase: supabaseAdmin, recipientUserId: application.host_id, type: 'host_verification_rejected',
+        title: 'Your verification needs another look',
+        message: `VaRoom could not verify you yet: ${/[.!?]$/.test(reason) ? reason : `${reason}.`} You can fix this and send it again.`,
+        relatedEntityType: 'verification', relatedEntityId: application.id, eventKey: `host-verification-rejected:${application.id}`,
+      }).catch((notifyError) => console.error('Verification rejection notice failed:', notifyError.message));
+    }
+    return res.json({ application });
+  }));
 
   // A host's listing document, opened for the admin checking it (recorded).
   router.get('/documents/:id/open', ...adminWrite, caught(async (req, res) => {

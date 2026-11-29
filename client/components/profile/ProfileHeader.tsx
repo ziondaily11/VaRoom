@@ -7,11 +7,13 @@ import {
 import { shrinkPhoto } from '../../lib/listWizard/photoQuality';
 import { AvatarCameraIcon, CalendarIcon, CameraIcon, PinIcon } from './ProfileIcons';
 import { BannerFadeStyles } from './BannerFade';
-import { VerifiedBadge } from '../ui/VerifiedMarks';
+import { GetVerifiedLink, VerifiedBadge } from '../ui/VerifiedMarks';
+import { useVerifyState } from '../../lib/verification/hostVerification';
 
 // The profile banner and identity: banner (hosts can add, change or remove
 // it), avatar (with upload), name, handle, city, "Member since",
-// specialisation, the host's bio, and Edit profile / Share profile. The
+// specialisation, the host's bio, and Edit profile / Share profile. After the
+// name: the seal when verified, else the "Get verified" pill for hosts it is open to. The
 // banner photo fades into the page (BannerFade, shared with the public profile).
 
 export interface HeaderProps {
@@ -36,6 +38,8 @@ export default function ProfileHeader({ profile, avatarUrl, token, sessionUserId
   const actionsRef = useRef<HTMLDivElement | null>(null);
   const niche = specialisation(profile.role, profile.listing_categories);
   const banner = bannerUrl(profile.banner_image_key);
+  // Only on the signed-in account's own profile (never a company a manager works for).
+  const verifyState = useVerifyState(profile.id === sessionUserId ? profile : null, sessionUserId, token);
 
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
   useEffect(() => {
@@ -156,7 +160,7 @@ export default function ProfileHeader({ profile, avatarUrl, token, sessionUserId
               </label>
             </div>
             <div className="profile-details">
-              <h1 id="profile-header-name">{name}<VerifiedBadge verified={profile.verified} size={22} /></h1>
+              <h1 id="profile-header-name">{name}<VerifiedBadge verified={profile.verified} size={22} /><GetVerifiedLink state={verifyState} /></h1>
               <div className="profile-handle" id="profile-username">{handleOf(profile.username)}</div>
               <div className="profile-meta-row">
                 <span className="meta-item" id="profile-location"><PinIcon /><span id="profile-location-text">{profile.city || 'Unknown location'}</span></span>
