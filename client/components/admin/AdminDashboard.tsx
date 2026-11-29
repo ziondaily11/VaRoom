@@ -346,6 +346,11 @@ export default function AdminDashboard() {
     refreshActivity();
   });
 
+  const liftHold = (id: string, reason: string) => run(async () => {
+    await api.liftHold(id, reason);
+    refreshActivity();
+  });
+
   const setHostVerified = (userId: string, verified: boolean, reason: string) => run(async () => {
     await api.setHostVerified(userId, verified, reason);
     void refreshAccount(userId);
@@ -524,7 +529,7 @@ export default function AdminDashboard() {
       case "reports":
         return <ListingReports reports={data.reports || []} userReports={data.userReports || []} accountDeletions={data.deletions || []} listingReviews={data.listingReviews || []} setReviewStatus={setReviewStatus} resolveReport={resolveReport} resolveUserReport={resolveUserReport} actOnReport={actOnReport} actOnUserReport={actOnUserReport} openAccount={openAccount} />;
       case "verifications":
-        return <Verifications waiting={data.verifications || []} waitingRights={data.rightsChecks || []} decide={decideVerification} openAccount={openAccount} />;
+        return <Verifications waiting={data.verifications || []} waitingRights={data.rightsChecks || []} decide={decideVerification} liftHold={liftHold} openAccount={openAccount} />;
       case "varoom-reviews":
         return <VaroomReviews reviews={data.varoomReviews || []} setStatus={setVaroomReviewStatus} />;
       case "users":

@@ -114,6 +114,7 @@ const ACTION_LABELS: Record<string, string> = {
   host_verification_rejected: 'sent a verification back to fix',
   listing_rights_verified: "verified a listing's right to list",
   listing_rights_rejected: "sent a listing's proof back to fix",
+  verification_hold_lifted: "lifted the pause on a host's verified marks",
   listing_review_removed: 'hid a guest review',
   listing_review_restored: 'restored a guest review',
   admin_role_changed: "changed an admin's role",

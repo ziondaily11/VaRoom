@@ -12,6 +12,7 @@ const security = require('../lib/adminSecurity');
 const { healthReport, attentionCounts, accountCounts } = require('../lib/adminHealth');
 const { signedDocumentUrl } = require('../lib/listingDocumentAccess');
 const hostVerification = require('../lib/hostVerification');
+const holds = require('../lib/verificationHolds');
 const mediaStorageService = require('../lib/mediaStorageService');
 const { scheduleVariants } = require('../lib/photoVariants');
 
@@ -607,12 +608,16 @@ function createAdminRoutes(supabaseAdmin) {
 
   // The "Verified host" badge on a host's listings and profile. Returns an
   // error { status, error } or null. Only hosts are verified: the seal shows
-  // on hosts' names and the roof mark on their listings.
+  // on hosts' names and the roof mark on their listings. An admin's choice
+  // ends the host's pauses (step 3) without restoring anything.
   async function setHostVerified(admin, userId, verified, reason) {
     const { data: profile, error: readError } = await supabaseAdmin.from('profiles').select('id,role').eq('id', userId).maybeSingle();
     if (readError) return { status: 400, error: readError.message };
     if (!profile) return { status: 404, error: 'Profile not found' };
     if (verified && profile.role !== 'host') return { status: 400, error: 'Only hosts can be verified.' };
+    try {
+      await holds.lift(supabaseAdmin, await holds.activeHolds(supabaseAdmin, userId), { adminId: admin.id, reason, restore: false });
+    } catch (liftError) { return { status: 400, error: liftError.message }; }
     const { error } = await supabaseAdmin.from('profiles').update({ verified }).eq('id', userId);
     if (error) return { status: 400, error: error.message };
     await logActivity(admin, verified ? 'host_verified' : 'host_verification_removed', 'user', userId, reason);
@@ -710,6 +715,26 @@ function createAdminRoutes(supabaseAdmin) {
     },
   }));
 
+  // Step 3, a clean record: the pauses on verified hosts' marks
+  // (lib/verificationHolds.js); a super admin can lift one.
+  router.get('/verification-holds', adminAuth, caught(async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    return res.json({ holds: await holds.listHolds(supabaseAdmin, req.query.status !== 'ended') });
+  }));
+
+  router.post('/verification-holds/:id/lift', ...superAdmin, caught(async (req, res) => {
+    const reason = requiredReason(req, res);
+    if (reason === null) return;
+    try {
+      const hold = await holds.liftHold(supabaseAdmin, req.params.id, { adminId: req.admin.id, reason });
+      await logActivity(req.admin, 'verification_hold_lifted', 'user', hold.host_id, reason, { hold_id: hold.id, cause: hold.cause });
+      return res.json({ hold });
+    } catch (error) {
+      if (error instanceof holds.HoldError) return res.status(error.status).json({ error: error.message });
+      throw error;
+    }
+  }));
+
   // A host's listing document, opened for the admin checking it (recorded).
   router.get('/documents/:id/open', ...adminWrite, caught(async (req, res) => {
     const { data: document, error } = await supabaseAdmin.from('listing_documents')
@@ -740,9 +765,10 @@ function createAdminRoutes(supabaseAdmin) {
     if (!['published', 'removed'].includes(status)) return res.status(400).json({ error: 'A review is published or removed' });
     const reason = status === 'removed' ? requiredReason(req, res) : String(req.body && req.body.reason || '').trim();
     if (reason === null) return;
-    const { data, error } = await supabaseAdmin.from('reviews').update({ status, updated_at: new Date().toISOString() }).eq('id', req.params.id).select('id,status').maybeSingle();
+    const { data, error } = await supabaseAdmin.from('reviews').update({ status, updated_at: new Date().toISOString() }).eq('id', req.params.id).select('id,status,host_id').maybeSingle();
     if (error) return res.status(400).json({ error: error.message });
     if (!data) return res.status(404).json({ error: 'Review not found' });
+    await holds.quietly(holds.checkRating(supabaseAdmin, data.host_id));
     await logActivity(req.admin, status === 'removed' ? 'listing_review_removed' : 'listing_review_restored', 'listing_review', data.id, reason);
     return res.json({ review: data });
   });
@@ -1027,7 +1053,8 @@ function createAdminRoutes(supabaseAdmin) {
   });
 
   // Resolving a report can act at the same time: on the listing (hide, take
-  // down) or on its host's account (warn, suspend until reviewed).
+  // down) or on its host's account (warn, suspend until reviewed). Acting
+  // upholds it, which also pauses a verified host's marks (step 3).
   const LISTING_REPORT_ACTIONS = {
     hide_listing: { listing: 'hidden' }, remove_listing: { listing: 'removed' },
     warn_host: { account: 'warning' }, suspend_host: { account: 'suspended' },
@@ -1066,6 +1093,10 @@ function createAdminRoutes(supabaseAdmin) {
       const { data, error } = await supabaseAdmin.from('listing_reports').update(update).eq('id', req.params.id).select().maybeSingle();
       if (error) throw error;
       if (!data) return res.status(404).json({ error: 'Report not found' });
+      if (status === 'actioned') {
+        await holds.quietly(supabaseAdmin.from('listings').select('host_id').eq('id', data.listing_id).maybeSingle()
+          .then(({ data: listing }) => listing && holds.reportUpheld(supabaseAdmin, { hostId: listing.host_id, reportId: data.id, reason: data.reason, about: 'listing' })));
+      }
       await logActivity(req.admin, `listing_report_${status}`, 'listing_report', data.id, action.reason || String(req.body.reason || '').trim(), action.key ? { action: action.key } : {});
       return res.json({ report: data });
     } catch (error) {
@@ -1111,6 +1142,7 @@ function createAdminRoutes(supabaseAdmin) {
       const { data, error } = await supabaseAdmin.from('chat_user_reports').update({ status, reviewed_by: req.admin.id, reviewed_at: new Date().toISOString() }).eq('id', req.params.id).select().maybeSingle();
       if (error) throw error;
       if (!data) return res.status(404).json({ error: 'User report not found' });
+      if (status === 'actioned') await holds.quietly(holds.reportUpheld(supabaseAdmin, { hostId: data.reported_user_id, reportId: data.id, reason: data.reason, about: 'person' }));
       await logActivity(req.admin, `user_report_${status}`, 'user_report', data.id, action.reason || String(req.body && req.body.reason || '').trim(), action.key ? { action: action.key } : {});
       return res.json({ report: data });
     } catch (error) {

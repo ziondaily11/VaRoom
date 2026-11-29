@@ -107,7 +107,7 @@ test('the routes: signed-in only, the account itself', async () => {
   });
   try {
     assert.equal((await call('GET', '/host-verification')).status, 401);
-    assert.deepEqual(await (await call('GET', '/host-verification', 'host-token')).json(), { eligible: true, verified: false, application: null, listings: [] });
+    assert.deepEqual(await (await call('GET', '/host-verification', 'host-token')).json(), { eligible: true, verified: false, holds: [], application: null, listings: [] });
     const reserved = await call('POST', '/host-verification/files', 'host-token', { kind: 'id_front', mimeType: 'image/png', fileSize: 2048 });
     assert.equal(reserved.status, 200);
     assert.match((await reserved.json()).uploadUrl, /^https:\/\/r2\.example\/host-verifications\/test\/H1\//);

@@ -460,3 +460,14 @@ export const loadRightsChecks = (status: VerificationStatus = 'submitted') =>
   adminRequest<{ checks?: RightsCheck[] }>(`/admin/rights-checks?status=${status}`).then((r) => r.checks || []);
 export const decideRightsCheck = (id: string, decision: 'approve' | 'reject', reason: string) =>
   adminRequest<{ check: RightsCheck }>(`/admin/rights-checks/${id}/decision`, json('POST', { decision, reason }));
+
+/** Step 3 (server/lib/verificationHolds.js): a pause on a verified host's marks. */
+export interface VerificationHold {
+  id: string; host_id: string; cause: 'report' | 'scam_report' | 'rating' | 'account'; source_id: string | null; reason: string;
+  until: string | null; created_at: string; lifted_at: string | null; lift_reason: string | null;
+  host: { id: string; full_name: string | null; username: string | null } | null;
+}
+export const loadHolds = (status: 'active' | 'ended') =>
+  adminRequest<{ holds?: VerificationHold[] }>(`/admin/verification-holds?status=${status}`).then((r) => r.holds || []);
+export const liftHold = (id: string, reason: string) =>
+  adminRequest<{ hold: VerificationHold }>(`/admin/verification-holds/${id}/lift`, json('POST', { reason }));

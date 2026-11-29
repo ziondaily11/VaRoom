@@ -103,7 +103,7 @@ export default function HostHomePage() {
   const [updates, setUpdates] = useState<Loadable<VaroomUpdate[]>>(null);
   const [videos, setVideos] = useState<Record<string, VideoEntry>>({});
   const [openMenu, setOpenMenu] = useState<string | null>(null);
-  const [reportTarget, setReportTarget] = useState<{ listingId: string; hostId: string } | null>(null);
+  const [reportTarget, setReportTarget] = useState<{ listingId: string } | null>(null);
   const [nicheOpen, setNicheOpen] = useState(false);
   const [toast, setToast] = useState<{ text: string; action?: ToastAction }>({ text: '' });
   const [layoutVersion, setLayoutVersion] = useState(0);
@@ -620,7 +620,7 @@ export default function HostHomePage() {
               onLike={() => { void likes.toggle(String(listing.id)); }}
               onSave={() => { if (client && userId) void toggleBookmark(client, userId, listing.id).catch(() => notify('Could not update your saved listings.')); }}
               onChat={() => { void startChat(listing); }}
-              onReport={() => setReportTarget({ listingId: listing.id, hostId: listing.host_id })}
+              onReport={() => setReportTarget({ listingId: listing.id })}
               notify={notify}
               onChange={onChange}
               onDeleted={onDeleted}
@@ -650,8 +650,8 @@ export default function HostHomePage() {
       <ReportDialog
         open={Boolean(reportTarget)}
         onClose={() => setReportTarget(null)}
-        onSubmit={(reason, details) => (client && userId && reportTarget
-          ? submitReport(client, { reporterId: userId, hostId: reportTarget.hostId, listingId: reportTarget.listingId, reason, details })
+        onSubmit={(reason, details) => (reportTarget
+          ? submitReport({ listingId: reportTarget.listingId, reason, details })
           : Promise.resolve('Please sign in again.'))}
       />
       <NichePrompt open={nicheOpen} onChoose={async (niche) => {

@@ -5,7 +5,7 @@ const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
 const { loadTs } = require('./helpers/loadTs');
 
-// Host verification, step 1 (docs/host-verification/PLAN.md): who sees the
+// Host verification, steps 1 to 3 (docs/host-verification/PLAN.md): who sees the
 // "Get verified" pill, what it says, the status cache, sending an
 // application, the attention-card row, and where its notifications lead.
 
@@ -161,4 +161,29 @@ test('step 2: sending a listing proof uploads its files, then puts that listing 
   assert.deepEqual(sent[1], { listingId: 'L1', holding: 'tenant', consent: true, files: { lease_agreement: 'F1', owner_consent: 'F2', business_permit: 'F3' } });
   assert.equal(after.listings[0].check.status, 'submitted');
   assert.equal(v.promptOf(v.cachedStatus('U1')), null, 'nothing left to prove');
+});
+
+test('step 3: a paused host sees why on the pill, the Home row and /get-verified; Host Home reports reach admins', () => {
+  const fs = require('node:fs');
+  const read = (...parts) => fs.readFileSync(path.join(root, ...parts), 'utf8');
+  const v = verification(async () => json(200, {}));
+  const paused = status({ status: 'approved' }, { eligible: false, holds: [{ cause: 'report', reason: 'A report about your listing was upheld.', until: '2027-02-27T10:00:00Z' }], listings: [] });
+  assert.deepEqual(v.promptOf(paused), { state: 'paused', count: 0 }, 'paused comes before anything else');
+
+  const marks = loadTs(path.join(root, 'components', 'ui', 'VerifiedMarks.tsx'), { mocks: { 'next/link': link } });
+  assert.match(renderToStaticMarkup(React.createElement(marks.GetVerifiedLink, { state: 'paused' })), /href="\/get-verified".*Verification paused/s);
+  const card = loadTs(path.join(root, 'components', 'hostHome', 'AttentionCard.tsx'), { mocks: { 'next/link': link } }).default;
+  const html = renderToStaticMarkup(React.createElement(card, { view: { kind: 'caught-up', live: 1 }, onNotNow: () => {}, verify: { state: 'paused', count: 0 } }));
+  assert.match(html, /href="\/get-verified".*Your verified marks are paused.*See why/s);
+
+  const page = read('components', 'verification', 'GetVerified.tsx');
+  assert.match(page, /if \(status\.holds\?\.length\) \{[\s\S]*title="Your verified marks are paused"[\s\S]*holdEnds\(hold\)/);
+  assert.ok(page.indexOf('status.holds?.length') < page.indexOf('if (status.verified) return <RightsHub'), 'paused before the hub');
+  assert.match(read('pages', 'get-verified.tsx'), /if \(status\.verified !== \(profile\.verified === true\)\) void refreshProfile\(\);/);
+
+  // Reports from Host Home go where admins and the automatic rule see them.
+  const home = read('lib', 'hostHome', 'hostHome.ts');
+  assert.match(home, /apiFetch\('\/api\/listing-reports', \{ method: 'POST', body: \{ listing_id: report\.listingId, reason: report\.reason/);
+  assert.doesNotMatch(home, /from\('reports'\)/);
+  assert.match(read('pages', 'host-home.tsx'), /submitReport\(\{ listingId: reportTarget\.listingId, reason, details \}\)/);
 });

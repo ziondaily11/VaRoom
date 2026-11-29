@@ -8,7 +8,7 @@ import { OutlineSeal } from '../components/ui/VerifiedMarks';
 import GetVerified from '../components/verification/GetVerified';
 import { VERIFY_STYLES } from '../components/verification/verifyStyles';
 
-// Host verification (docs/host-verification/PLAN.md), steps 1 and 2, reached
+// Host verification (docs/host-verification/PLAN.md), steps 1 to 3, reached
 // from the pill on the host's profile and Host Home's attention card.
 // Drawn inside the persistent host shell (lib/accountRoleLayout.ts); the
 // status shows at once from this tab's cache and is refreshed here.
@@ -36,8 +36,8 @@ export default function GetVerifiedPage() {
     loadStatus(token, userId, true).then((status) => {
       if (cancelled) return;
       setState({ userId, status });
-      // Approved since the profile was read: show the seal everywhere.
-      if (status.verified && profile.verified !== true) void refreshProfile();
+      // Approved or paused since the profile was read: the seal shows (or not) everywhere.
+      if (status.verified !== (profile.verified === true)) void refreshProfile();
     }).catch((loadError: unknown) => {
       console.warn('Verification status could not load:', loadError);
       if (!cancelled) setError(true);

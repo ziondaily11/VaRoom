@@ -58,6 +58,9 @@ export const VERIFY_STYLES = `
   .verify-page .verify-status{ text-align:center; padding:2.5rem 1.25rem; }
   .verify-page .verify-status h2{ font-size:1.25rem; margin:.75rem 0 .4rem; }
   .verify-page .verify-status p{ color:var(--muted); max-width:440px; margin:0 auto 1.25rem; }
+  .verify-page .verify-holds{ list-style:none; display:grid; gap:.5rem; max-width:440px; margin:0 auto 1.25rem; padding:0; }
+  .verify-page .verify-holds li{ border:1px solid var(--line-soft); border-radius:12px; padding:.65rem .85rem; }
+  .verify-page .verify-holds span{ display:block; color:var(--muted); font-size:.88rem; margin-top:.15rem; }
   .verify-page .verify-loading{ display:grid; place-items:center; min-height:240px; }
   .verify-page .verify-done{ display:flex; align-items:center; gap:.8rem; }
   .verify-page .verify-done strong, .verify-page .verify-done small{ display:block; }
