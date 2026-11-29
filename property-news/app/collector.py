@@ -24,10 +24,10 @@ import trafilatura
 import certifi
 
 from .config import Settings
-from .media import article_image_candidates, image_size, is_photo_size
-from .models import CandidateArticle, NewsEvent, NewsItem, NewsUrl, Source
+from .media import article_image_candidates, fetch_image_size, is_photo_size
+from .models import CandidateArticle, NewsEvent, NewsItem, NewsUrl, PublicNewsItem, Source
 from .normalizer import canonicalise_url, clean_html, content_hash, is_paywalled, strip_promotional_text
-from .repository import MemoryNewsRepository, SupabaseNewsRepository
+from .repository import MAX_NEWS_LIST_LIMIT, PUBLIC_ITEM_FIELDS, MemoryNewsRepository, SupabaseNewsRepository
 from .quality import classify_quality, parse_source_date
 from .relevance import classify_property_relevance, classify_property_sales_content
 
@@ -45,10 +45,13 @@ MAX_HTML_DISCOVERY_LINKS = 30
 # Candidates downloaded per source per run, so one source stays within its
 # time limit; the rest are picked up on later runs.
 MAX_ARTICLE_CANDIDATES_PER_RUN = 10
-# A story's picture: at most this many candidates are checked, reading only
-# the first bytes of each image (enough for its width and height).
+# A story's picture: at most this many candidates are checked (media.fetch_image_size).
 MAX_IMAGE_CHECKS = 3
-IMAGE_HEADER_BYTES = 65536
+# The daily photo re-check: stories published this recently are looked at; a
+# photo that fails is tried once more after a pause before it is removed.
+PHOTO_RECHECK_WINDOW = timedelta(days=14)
+PHOTO_RECHECK_RETRY_SECONDS = 60
+PHOTO_RECHECK_CONCURRENCY = 8
 SOURCE_HARD_TIMEOUT_SECONDS = 45
 MAX_SOURCES_PER_RUN = 200
 MAX_CONCURRENT_SOURCE_FETCHES = 10
@@ -1213,16 +1216,8 @@ class SourceCollector:
         client = await self._get_client()
         image_hosts = tuple(source.parser_config.get("image_hosts") or ())
         for candidate in article_image_candidates(html, url, source.base_url, image_hosts)[:MAX_IMAGE_CHECKS]:
-            size = None
             try:
-                async with client.stream("GET", candidate.url, headers={"Range": f"bytes=0-{IMAGE_HEADER_BYTES - 1}"}) as response:
-                    if response.status_code in (200, 206) and response.headers.get("content-type", "").startswith("image/"):
-                        data = b""
-                        async for chunk in response.aiter_bytes():
-                            data += chunk
-                            if len(data) >= IMAGE_HEADER_BYTES:
-                                break
-                        size = image_size(data)
+                size = await fetch_image_size(client, candidate.url)
             except httpx.HTTPError as error:
                 logger.info("Image check failed source=%s image=%s: %s", source.name, candidate.url, error)
                 continue
@@ -1230,6 +1225,52 @@ class SourceCollector:
                 return candidate.url
             logger.info("Image rejected source=%s image=%s size=%s", source.name, candidate.url, size)
         return None
+
+    async def recheck_published_photos(self, now: datetime | None = None,
+                                       retry_delay: float = PHOTO_RECHECK_RETRY_SECONDS) -> list[NewsItem | PublicNewsItem]:
+        """Remove the photo of recent stories whose photo no longer loads as one.
+
+        A photo is checked once, when the story is collected; later the site may
+        delete it or put it behind a bot check that readers' browsers get instead
+        of the picture. Those stories then show no photo rather than a broken one.
+        Each removal is a news event holding the old address, so it can be undone.
+        """
+        since = (now or datetime.now(timezone.utc)) - PHOTO_RECHECK_WINDOW
+        recent: list[NewsItem | PublicNewsItem] = []
+        offset = 0
+        while True:  # newest first, a page at a time, until the window is passed
+            page = await self.repository.list_items(published_only=True, limit=MAX_NEWS_LIST_LIMIT, offset=offset,
+                                                     select_fields=PUBLIC_ITEM_FIELDS)
+            recent += [item for item in page if item.image_url and item.published_at and item.published_at >= since]
+            if len(page) < MAX_NEWS_LIST_LIMIT or not page[-1].published_at or page[-1].published_at < since:
+                break
+            offset += MAX_NEWS_LIST_LIMIT
+        client = await self._get_client()
+        limit = asyncio.Semaphore(PHOTO_RECHECK_CONCURRENCY)
+
+        async def loads(item: NewsItem | PublicNewsItem) -> bool:
+            async with limit:
+                try:
+                    return is_photo_size(await fetch_image_size(client, item.image_url or ""))
+                except httpx.HTTPError as error:
+                    logger.info("Photo re-check failed news_id=%s image=%s: %s", item.id, item.image_url, error)
+                    return False
+
+        async def failing(items: list[NewsItem | PublicNewsItem]) -> list[NewsItem | PublicNewsItem]:
+            results = await asyncio.gather(*(loads(item) for item in items))
+            return [item for item, ok in zip(items, results) if not ok]
+
+        suspects = await failing(recent)
+        if suspects and retry_delay:
+            await asyncio.sleep(retry_delay)
+        removed = await failing(suspects)
+        for item in removed:
+            await self.repository.set_item_image(item.id, None)
+            await self.repository.add_event(NewsEvent(news_id=item.id, source_id=item.source_id, event_type="item_image_changed", payload={
+                "change": "daily-photo-recheck", "old_image_url": item.image_url, "new_image_url": None,
+            }))
+            logger.info("Photo removed news_id=%s image=%s", item.id, item.image_url)
+        return removed
 
     async def _fetch_article(self, source: Source, url: str, title: str | None = None, published_at: datetime | None = None) -> CandidateArticle:
         if not self._is_allowed_source_url(source, url):

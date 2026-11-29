@@ -256,6 +256,22 @@ async def run_reprocess_job(repository=None, config=settings, analyzer: NewsAnal
     return result
 
 
+async def recheck_photos(repository) -> str | None:
+    """The daily photo re-check, summed up for the report; a failure is reported, not raised."""
+    collector = SourceCollector(repository, settings)
+    try:
+        removed = await collector.recheck_published_photos()
+    except Exception as error:  # the health report must still run
+        logging.getLogger(__name__).exception("Photo re-check failed")
+        return f"The photo re-check could not run: {error}"
+    finally:
+        await collector.close()
+    if not removed:
+        return None
+    titles = "; ".join((item.varoom_title or item.source_title)[:80] for item in removed)
+    return f"Removed {len(removed)} story photo(s) that no longer load (deleted or behind a bot check): {titles}."
+
+
 async def run(collect_due: bool, health_check: bool, run_trigger: str = "manual",
               daily_check: bool = False) -> int:
     """Run the requested jobs; returns the process exit code."""
@@ -267,7 +283,8 @@ async def run(collect_due: bool, health_check: bool, run_trigger: str = "manual"
         if health_check:
             print(json.dumps({"sources": await repository.source_health()}, default=str))
         if daily_check:
-            report = await daily_health_report(repository, settings.ai_provider)
+            report = await daily_health_report(repository, settings.ai_provider,
+                                               photo_recheck=await recheck_photos(repository))
             print(json.dumps(report, default=str))
             summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
             if summary_path:

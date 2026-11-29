@@ -18,7 +18,9 @@ MIN_COLLECTION_RUNS_PER_DAY = 12
 PENDING_REVIEW_WARNING_AGE = timedelta(hours=48)
 
 
-async def daily_health_report(store, ai_provider: str, now: datetime | None = None) -> dict[str, Any]:
+async def daily_health_report(store, ai_provider: str, now: datetime | None = None,
+                              photo_recheck: str | None = None) -> dict[str, Any]:
+    """`photo_recheck`: what the day's photo re-check did (SourceCollector.recheck_published_photos), as a note."""
     now = now or datetime.now(timezone.utc)
     since = now - WINDOW
     issues: list[str] = []
@@ -53,6 +55,8 @@ async def daily_health_report(store, ai_provider: str, now: datetime | None = No
                    if source.platform == "web" and source.consecutive_failures >= QUARANTINE_AFTER_FAILURES]
     if quarantined:
         notes.append(f"Quarantined sources (re-checked weekly): {', '.join(sorted(quarantined))}.")
+    if photo_recheck:
+        notes.append(photo_recheck)
 
     return {
         "checked_at": now.isoformat(), "healthy": not issues, "issues": issues, "notes": notes,

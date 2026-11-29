@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from html.parser import HTMLParser
 from urllib.parse import urljoin, urlparse
 
+import httpx
+
 # How a story's picture is chosen (an image is optional; a wrong one is worse
 # than none):
 # 1. The publisher's own pick first: the share image (og:image /
@@ -21,6 +23,8 @@ from urllib.parse import urljoin, urlparse
 #    is_photo_size): logos, icons, avatars and ad tiles are small or strip-shaped.
 
 MIN_WIDTH, MIN_HEIGHT = 400, 220
+# Only the first bytes of a picture are read: enough for its width and height.
+IMAGE_HEADER_BYTES = 65536
 MIN_RATIO, MAX_RATIO = 0.5, 2.5  # width / height
 
 # Words that mark an image as something other than the story's photo, matched
@@ -190,3 +194,19 @@ def is_photo_size(size: tuple[int, int] | None) -> bool:
         return False
     width, height = size
     return width >= MIN_WIDTH and height >= MIN_HEIGHT and MIN_RATIO <= width / height <= MAX_RATIO
+
+
+async def fetch_image_size(client: httpx.AsyncClient, url: str) -> tuple[int, int] | None:
+    """The size of the picture at `url`, read from its first bytes. None when the
+    server sends something else: a missing file, an error page, or a bot check
+    ("One moment, please...") that readers' browsers would get instead of the photo.
+    Network errors are raised (httpx.HTTPError)."""
+    async with client.stream("GET", url, headers={"Range": f"bytes=0-{IMAGE_HEADER_BYTES - 1}"}) as response:
+        if response.status_code not in (200, 206) or not response.headers.get("content-type", "").startswith("image/"):
+            return None
+        data = b""
+        async for chunk in response.aiter_bytes():
+            data += chunk
+            if len(data) >= IMAGE_HEADER_BYTES:
+                break
+    return image_size(data)
