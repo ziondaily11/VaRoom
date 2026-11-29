@@ -7,6 +7,7 @@
 
 const { jobStatus } = require('./jobHealth');
 const { chatbotApiUrl } = require('./elieHost');
+const { maskEmail, maskEmailsDeep } = require('./maskEmail');
 
 const DAY_MS = 86400000;
 
@@ -36,7 +37,7 @@ async function healthReport(admin, { now = Date.now(), fetchFn = fetch, env = pr
   const week = new Date(now - 7 * DAY_MS).toISOString();
   const [email, webhooks, stuckPlans, calendar, media, admins, services] = await Promise.all([
     check(() => rows(admin.from('support_ticket_replies').select('id,recipient,subject,provider_error,sent_at', { count: 'exact' })
-      .eq('delivery_status', 'failed').gte('sent_at', week).order('sent_at', { ascending: false }).limit(5))),
+      .eq('delivery_status', 'failed').gte('sent_at', week).order('sent_at', { ascending: false }).limit(5)).then(maskEmailsDeep)),
     check(() => rows(admin.from('paystack_webhook_events').select('id,event_type,processing_status,processing_error,received_at', { count: 'exact' })
       .eq('processing_status', 'failed').gte('received_at', week).order('received_at', { ascending: false }).limit(5))),
     // Paid through Paystack, still live, but a day past their period: the renewal never arrived.
@@ -50,7 +51,7 @@ async function healthReport(admin, { now = Date.now(), fetchFn = fetch, env = pr
     check(async () => {
       const { data, error } = await admin.from('admins').select('name,email,role,totp_enabled_at');
       if (error) throw error;
-      return { withoutTwoStep: (data || []).filter((a) => !a.totp_enabled_at).map((a) => ({ name: a.name, email: a.email, role: a.role })) };
+      return { withoutTwoStep: (data || []).filter((a) => !a.totp_enabled_at).map((a) => ({ name: a.name, email: maskEmail(a.email), role: a.role })) };
     }),
     Promise.all([ping('Elie', chatbotApiUrl(), fetchFn), ping('Property News', env.PROPERTY_NEWS_API_URL, fetchFn)]),
   ]);

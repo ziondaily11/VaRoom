@@ -5,6 +5,7 @@ const { createNotification } = require('../lib/notifications');
 const { resolveFrontendRouteRedirect } = require('../lib/frontendRoute');
 const enforcement = require('../lib/enforcement');
 const { ticketRef } = require('../lib/supportInbox');
+const { maskEmail, maskEmailsIn, maskEmailsDeep, maskTicket, maskReply } = require('../lib/maskEmail');
 const investigation = require('../lib/adminInvestigation');
 const money = require('../lib/adminMoney');
 const security = require('../lib/adminSecurity');
@@ -97,9 +98,10 @@ function daysAgo(days) {
 }
 
 // accountStatus: the sender's account now (suspended, disabled…), or visitor.
+// Emails are masked (lib/maskEmail.js).
 function normalizeTicket(ticket, controlById = {}) {
   return {
-    ...ticket,
+    ...maskTicket(ticket),
     createdAt: ticket.created_at,
     accountStatus: ticket.user_id ? enforcement.effectiveStatus(controlById[ticket.user_id]) : 'visitor'
   };
@@ -367,7 +369,7 @@ function createAdminRoutes(supabaseAdmin) {
     const range = Math.min(Math.max(Number(req.query.range) || 14, 1), 365);
     const { data, error } = await supabaseAdmin.rpc('admin_recent_signins', { p_since: daysAgo(range) });
     if (error) return res.status(502).json({ error: error.message });
-    const rows = (data || []).map((row) => ({ id: row.id || null, user: row.email, method: row.provider || 'email', time: row.last_sign_in_at }));
+    const rows = (data || []).map((row) => ({ id: row.id || null, user: maskEmail(row.email), method: row.provider || 'email', time: row.last_sign_in_at }));
     return res.json({ data: rows, series: signinSeries(rows, range) });
   });
 
@@ -430,7 +432,7 @@ function createAdminRoutes(supabaseAdmin) {
     ]);
     if (ticketResult.error) return res.status(404).json({ error: 'Ticket not found' });
     const controls = await controlsFor(supabaseAdmin, [ticketResult.data.user_id]);
-    return res.json({ ticket: normalizeTicket(ticketResult.data, controls), replies: repliesResult.data || [] });
+    return res.json({ ticket: normalizeTicket(ticketResult.data, controls), replies: (repliesResult.data || []).map((reply) => maskReply(reply, ticketResult.data)) });
   }));
 
   router.post('/support/tickets/:id/replies', ...adminWrite, async (req, res) => {
@@ -441,7 +443,7 @@ function createAdminRoutes(supabaseAdmin) {
     const idempotencyKey = String(req.headers['idempotency-key'] || '').trim() || crypto.randomUUID();
     const { data: existingReply } = await supabaseAdmin.from('support_ticket_replies')
       .select('*').eq('idempotency_key', idempotencyKey).maybeSingle();
-    if (existingReply) return res.status(200).json({ reply: existingReply });
+    if (existingReply) return res.status(200).json({ reply: maskReply(existingReply, ticket) });
 
     // The [#REF] lets a reply find its ticket even when a mail app drops the headers.
     const ref = `[${ticketRef(ticket.id)}]`;
@@ -501,12 +503,12 @@ function createAdminRoutes(supabaseAdmin) {
           console.error('Support reply notification failed:', notificationError);
         }
       }
-      return res.status(201).json({ reply: sentReply });
+      return res.status(201).json({ reply: maskReply(sentReply, ticket) });
     } catch (emailError) {
       await supabaseAdmin.from('support_ticket_replies')
         .update({ delivery_status: 'failed', provider_error: emailError.message, sent_at: new Date().toISOString() })
         .eq('id', reply.id);
-      return res.status(502).json({ error: emailError.message });
+      return res.status(502).json({ error: maskEmailsIn(emailError.message) });
     }
   });
 
@@ -533,10 +535,10 @@ function createAdminRoutes(supabaseAdmin) {
         .eq('id', reply.id).select('*, admin:admins(name)').single();
       if (updateError) throw updateError;
       await logActivity(req.admin, 'support_reply_resent', 'support_ticket', req.params.id, null, { reply_id: reply.id });
-      return res.json({ reply: sent });
+      return res.json({ reply: maskReply(sent, { email: reply.recipient }) });
     } catch (sendError) {
       await supabaseAdmin.from('support_ticket_replies').update({ provider_error: sendError.message }).eq('id', reply.id);
-      return res.status(502).json({ error: sendError.message });
+      return res.status(502).json({ error: maskEmailsIn(sendError.message) });
     }
   }));
 
@@ -564,7 +566,7 @@ function createAdminRoutes(supabaseAdmin) {
     const [controls, roles] = await Promise.all([controlsFor(supabaseAdmin, ids), rolesFor(ids)]);
     return res.json({
       data: (data || []).map((user) => ({
-        id: user.id, email: user.email, created_at: user.created_at, last_sign_in_at: user.last_sign_in_at, provider: user.provider,
+        id: user.id, email: maskEmail(user.email), created_at: user.created_at, last_sign_in_at: user.last_sign_in_at, provider: user.provider,
         profile: { full_name: user.full_name, username: user.username, role: roles[user.id] || null }, account: accountOf(controls[user.id], user.banned_until),
       })),
       total: data && data[0] ? Number(data[0].total) : 0,
@@ -594,7 +596,7 @@ function createAdminRoutes(supabaseAdmin) {
     const data = restricted.map((row, i) => {
       const user = users[i];
       return {
-        id: row.user_id, email: user && user.email, created_at: user && user.created_at, last_sign_in_at: user && user.last_sign_in_at,
+        id: row.user_id, email: user && maskEmail(user.email), created_at: user && user.created_at, last_sign_in_at: user && user.last_sign_in_at,
         provider: (user && user.app_metadata && user.app_metadata.provider) || 'email',
         profile: profileById[row.user_id] || null, account: accountOf(row, null),
       };
@@ -915,10 +917,11 @@ function createAdminRoutes(supabaseAdmin) {
 
   router.get('/activity', adminAuth, caught(async (req, res) => {
     const limit = Math.min(Math.max(Number(req.query.limit) || 100, 1), 250);
-    const { data, error } = await supabaseAdmin.from('admin_activity').select('*, admin:admins(name,email)').order('created_at', { ascending: false }).limit(limit);
+    const { data, error } = await supabaseAdmin.from('admin_activity').select('*, admin:admins(name)').order('created_at', { ascending: false }).limit(limit);
     if (error) return res.status(502).json({ error: error.message });
     const ruleLabels = Object.fromEntries(Object.entries(enforcement.RULES).map(([key, rule]) => [key, rule.label]));
-    return res.json({ data: await investigation.activityNames(supabaseAdmin, data || [], ruleLabels) });
+    const masked = (data || []).map((row) => ({ ...row, reason: maskEmailsIn(row.reason), metadata: maskEmailsDeep(row.metadata) }));
+    return res.json({ data: await investigation.activityNames(supabaseAdmin, masked, ruleLabels) });
   }));
 
   router.get('/reports', adminAuth, async (req, res) => {
@@ -1073,7 +1076,7 @@ function createAdminRoutes(supabaseAdmin) {
       .select('id,account_id,account_email,reason,reason_details,deleted_at')
       .order('deleted_at', { ascending: false });
     if (error) return res.status(502).json({ error: error.message });
-    return res.json({ data: data || [] });
+    return res.json({ data: (data || []).map((row) => ({ ...row, account_email: maskEmail(row.account_email), reason_details: maskEmailsIn(row.reason_details) })) });
   });
 
   router.get('/growth', adminAuth, async (req, res) => {
@@ -1090,7 +1093,7 @@ function createAdminRoutes(supabaseAdmin) {
   router.get('/admins', adminAuth, async (_req, res) => {
     const { data, error } = await supabaseAdmin.from('admins').select('id,name,email,role,created_at,last_login_at,totp_enabled_at').order('created_at');
     if (error) return res.status(502).json({ error: error.message });
-    return res.json({ data: (data || []).map(({ totp_enabled_at: totpEnabledAt, ...admin }) => ({ ...admin, totp_enabled: Boolean(totpEnabledAt), lastLogin: admin.last_login_at || 'Never' })) });
+    return res.json({ data: (data || []).map(({ totp_enabled_at: totpEnabledAt, ...admin }) => ({ ...admin, email: maskEmail(admin.email), totp_enabled: Boolean(totpEnabledAt), lastLogin: admin.last_login_at || 'Never' })) });
   });
 
   // Super admins change roles and remove admins (not themselves, so there is
@@ -1103,7 +1106,7 @@ function createAdminRoutes(supabaseAdmin) {
     if (error) return res.status(400).json({ error: error.message });
     if (!data) return res.status(404).json({ error: 'Admin not found' });
     await logActivity(req.admin, 'admin_role_changed', 'admin', data.id, null, { role, email: data.email });
-    return res.json({ admin: data });
+    return res.json({ admin: { ...data, email: maskEmail(data.email) } });
   });
 
   router.delete('/admins/:id', ...superAdmin, async (req, res) => {
@@ -1143,7 +1146,7 @@ function createAdminRoutes(supabaseAdmin) {
       await supabaseAdmin.from('admins').delete().eq('id', admin.id);
       return res.status(502).json({ error: emailError.message });
     }
-    return res.status(201).json({ admin });
+    return res.status(201).json({ admin: { ...admin, email: maskEmail(admin.email) } });
   });
 
   return router;

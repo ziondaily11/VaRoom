@@ -63,7 +63,10 @@ export interface Ticket {
   subject: string;
   message: string;
   name: string;
+  /** Masked, like every email on the admin page (server/lib/maskEmail.js). */
   email: string;
+  /** Emailed without a sender name: `name` is the masked address. */
+  nameless?: boolean;
   status: string;
   priority?: string | null;
   createdAt: string;

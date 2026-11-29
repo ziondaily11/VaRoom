@@ -6,6 +6,7 @@
 
 const { effectiveStatus } = require('./enforcement');
 const { decryptMessage } = require('./messageEncryptionService');
+const { maskEmail, maskEmailsIn, maskTicket } = require('./maskEmail');
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -84,7 +85,7 @@ async function accountOverview(admin, userId) {
 
   return {
     user: {
-      id: authUser.id, email: authUser.email, created_at: authUser.created_at, last_sign_in_at: authUser.last_sign_in_at,
+      id: authUser.id, email: maskEmail(authUser.email), created_at: authUser.created_at, last_sign_in_at: authUser.last_sign_in_at,
       provider: (authUser.app_metadata && authUser.app_metadata.provider) || 'email',
       profile: profile.data || null,
       account: control.data ? { ...control.data, status: effectiveStatus(control.data) } : { status: 'active' },
@@ -102,7 +103,7 @@ async function accountOverview(admin, userId) {
       onListings: (reportsOnListings.data || []).map((r) => ({ ...r, listing: titles[r.listing_id] || null, other: name(r.reporter_user_id), other_id: r.reporter_user_id })),
       filedOnListings: filedListing.data || [],
     },
-    tickets,
+    tickets: tickets.map((t) => ({ ...t, subject: maskEmailsIn(t.subject) })),
     billing: { subscriptions: subscriptions.data || [], payments: payments.data || [] },
     vcoins: { balance: (ledger.data || []).reduce((sum, row) => sum + Number(row.delta || 0), 0), recent: (ledger.data || []).slice(0, 10) },
     actions: actions.data || [],
@@ -128,7 +129,10 @@ async function search(admin, query) {
         : admin.from('support_tickets').select('id,subject,email,status').or(`subject.ilike.${JSON.stringify(like)},email.ilike.${JSON.stringify(like)}`)).limit(10),
     admin.from('billing_payments').select('id,host_id,provider_reference,amount_minor,currency,status,created_at').ilike('provider_reference', like).limit(10),
   ]);
-  return { users: users.data || [], listings: listings.data || [], tickets: tickets.data || [], payments: payments.data || [] };
+  return {
+    users: (users.data || []).map((u) => ({ ...u, email: maskEmail(u.email) })), listings: listings.data || [],
+    tickets: (tickets.data || []).map(({ id, subject, email, status }) => ({ id, status, ...maskTicket({ subject, email }) })), payments: payments.data || [],
+  };
 }
 
 /**
@@ -177,7 +181,7 @@ async function activityNames(admin, rows, ruleLabels = {}) {
   const lookups = [
     ['user', 'profiles', 'id,full_name,username', (r) => r.full_name || r.username],
     ['listing', 'listings', 'id,title', (r) => r.title],
-    ['support_ticket', 'support_tickets', 'id,subject', (r) => r.subject],
+    ['support_ticket', 'support_tickets', 'id,subject', (r) => maskEmailsIn(r.subject)],
     ['admin', 'admins', 'id,name', (r) => r.name],
     ['varoom_update', 'varoom_updates', 'id,title', (r) => r.title],
   ];
