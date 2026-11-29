@@ -43,7 +43,7 @@ export function VerifiedListingMark({ verified, size = 16, className }: { verifi
   );
 }
 
-const PILL_TEXT: Record<VerifyState, string> = { start: 'Get verified', review: 'In review', rejected: 'Fix and resend', rights: 'Verify your spaces' };
+const PILL_TEXT: Record<VerifyState, string> = { start: 'Get verified', review: 'In review', rejected: 'Fix and resend', rights: 'Verify your spaces', paused: 'Verification paused' };
 const pillStyle: React.CSSProperties = {
   display: 'inline-flex', alignItems: 'center', gap: 6, marginLeft: 12, padding: '4px 11px 4px 8px', verticalAlign: 'middle',
   border: `1px solid ${CRIMSON}`, borderRadius: 999, background: 'rgba(196, 30, 58, 0.12)', color: 'inherit',
@@ -60,7 +60,7 @@ export function OutlineSeal({ size = 16 }: { size?: number }) {
   );
 }
 
-/** After a host's own name: "Get verified", "In review", "Fix and resend", or (verified) "Verify your spaces". Nothing when `state` is null. */
+/** After a host's own name: "Get verified", "In review", "Fix and resend", (verified) "Verify your spaces", or "Verification paused". Nothing when `state` is null. */
 export function GetVerifiedLink({ state }: { state: VerifyState | null | undefined }) {
   if (!state) return null;
   return (

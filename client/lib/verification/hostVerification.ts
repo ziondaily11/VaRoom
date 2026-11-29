@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import { shrinkPhoto } from '../listWizard/photoQuality';
 
 // Host verification (docs/host-verification/PLAN.md) for Airbnb and Event
-// Venue hosts: step 1, who the host or business is (the seal), and step 2,
-// per listing, that the verified host may list it (the roof mark). The server
+// Venue hosts: step 1, who the host or business is (the seal), step 2, per
+// listing, that the verified host may list it (the roof mark), and step 3, a
+// clean record: holds pause the marks while they last. The server
 // (routes/hostVerificationRoutes.js) keeps both; this file reads the status
 // for the pill (profile), Host Home's row and the /get-verified page, and
 // sends them. The status is cached per account for this tab session, so the
@@ -15,8 +16,8 @@ export type IdType = 'national_id' | 'passport' | 'alien_id';
 export type Holding = 'owner' | 'tenant';
 export type FileKind = 'id_front' | 'id_back' | 'selfie' | 'registration_certificate' | 'kra_pin'
   | 'title_document' | 'utility_bill' | 'lease_agreement' | 'owner_consent' | 'business_permit';
-/** What the pill and row say: start, waiting for VaRoom, sent back with a reason, or (verified) listings to prove. */
-export type VerifyState = 'start' | 'review' | 'rejected' | 'rights';
+/** What the pill and row say: start, waiting for VaRoom, sent back with a reason, (verified) listings to prove, or marks paused. */
+export type VerifyState = 'start' | 'review' | 'rejected' | 'rights' | 'paused';
 export interface VerifyPrompt { state: VerifyState; /** Listings still to prove (rights). */ count: number }
 
 interface Decision { id: string; status: 'submitted' | 'approved' | 'rejected'; reason: string | null; submitted_at: string; decided_at: string | null }
@@ -27,7 +28,9 @@ export interface ListingRights {
   id: string; title: string | null; category: string; location_text: string | null; rights_verified: boolean;
   check: Omit<RightsCheck, 'listing_id'> | null;
 }
-export interface VerificationStatus { eligible: boolean; verified: boolean; application: Application | null; listings?: ListingRights[] }
+/** Step 3: why a verified host's marks are paused, and until when (null: until the cause clears or an admin lifts it). */
+export interface Hold { cause: 'report' | 'scam_report' | 'rating' | 'account'; reason: string; until: string | null }
+export interface VerificationStatus { eligible: boolean; verified: boolean; holds?: Hold[]; application: Application | null; listings?: ListingRights[] }
 export interface Details { subject: Subject; idType: IdType; legalName: string; businessName: string }
 
 interface ProfileLike { role?: string | null; verified?: boolean | null; listing_categories?: string[] | null }
@@ -54,6 +57,7 @@ export const listingsToProve = (status: VerificationStatus | null): ListingRight
 
 export function promptOf(status: VerificationStatus | null): VerifyPrompt | null {
   if (!status) return null;
+  if (status.holds?.length) return { state: 'paused', count: 0 };
   if (status.verified) {
     const count = listingsToProve(status).length;
     return count ? { state: 'rights', count } : null;
@@ -171,7 +175,7 @@ export async function sendApplication(
   const application = await post<Application>(token, '/api/host-verification',
     { ...details, businessName: details.subject === 'business' ? details.businessName : undefined, consent: true, files: ids },
     'application', 'Your verification could not be sent. Please try again.');
-  rememberStatus(userId, { eligible: true, verified: false, application, listings: [] });
+  rememberStatus(userId, { eligible: true, verified: false, holds: [], application, listings: [] });
   return application;
 }
 

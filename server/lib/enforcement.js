@@ -8,6 +8,7 @@
 // them and never fail it.
 
 const { sendEmail } = require('./email');
+const holds = require('./verificationHolds');
 // Loaded when used, so this module loads without database credentials.
 const createNotification = (...args) => require('./notifications').createNotification(...args);
 
@@ -116,6 +117,8 @@ async function applyAction(admin, { userId, action, reason, days = null, ruleKey
   if (error) throw error;
   await audit(admin, adminId, action === 'warning' ? 'account_warned' : `account_${action}`, 'user', userId, text, { rule_key: ruleKey, suspended_until: until });
   await notifyAccount(admin, userId, action, text, until, record.id);
+  // A verified host's marks pause while the account is restricted.
+  if (action !== 'warning') await holds.quietly(holds.accountChanged(admin, userId, action));
   if (ruleKey !== 'linked_accounts') await applyToLinked(admin, userId, action, text, days);
   return { status: action === 'warning' ? null : action === 'restored' ? 'active' : action, reason: text, suspended_until: until };
 }

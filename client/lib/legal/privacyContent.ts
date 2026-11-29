@@ -243,6 +243,9 @@ export const sections: Section[] = [
         "We use these only to check who the host or business is, and that they may list the space, and to decide whether to show the \"Verified by VaRoom\" seal and a listing's roof mark. They are stored privately, are seen only by the Varoom staff who check them (each time one is opened is recorded), and are never shown to other users."
       ),
       p(
+        "To keep the seal and roof marks, a verified host keeps a clean record. We pause them, using information we already hold, when we uphold a report about the host or their listing (for 90 days, or until we review it for fraud or a scam), while the host has three or more reviews averaging below four stars, and while the host's account is suspended or disabled. We keep a record of each pause, its reason, and when it ended."
+      ),
+      p(
         "We delete the documents 90 days after we decide, and files from an application that was never sent after one day. We keep a record that the check took place, its result, the reason for it, and the name that was checked."
       ),
     ],

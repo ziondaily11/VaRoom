@@ -1,6 +1,7 @@
 const express = require('express');
 const supabaseAdmin = require('../lib/supabaseClient');
 const { createNotification } = require('../lib/notifications');
+const holds = require('../lib/verificationHolds');
 const { ValidationError, uuid, text, number } = require('../lib/inputValidation');
 const router = express.Router();
 
@@ -106,7 +107,10 @@ router.post('/bookings/:bookingId/review', async (req, res) => {
       eventKey: `review:${created.id}:client`,
     });
 
-    // 5) Return created review. Frontend can refresh aggregates via separate endpoints.
+    // 5) A verified host's marks pause while 3+ reviews average below 4.0.
+    await holds.quietly(holds.checkRating(supabaseAdmin, listing.host_id));
+
+    // 6) Return created review. Frontend can refresh aggregates via separate endpoints.
     return res.status(201).json({ review: created });
   } catch (err) {
     if (err instanceof ValidationError) return res.status(400).json({ error: err.message });

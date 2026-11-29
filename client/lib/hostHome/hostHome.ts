@@ -1,5 +1,6 @@
 import { searchTerm } from '../marketplace/marketplace';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { apiFetch } from '../api';
 import { pageAfter, type FeedCursorRow } from '../discover/feedCursor';
 
 // Host home (migrated from legacy-pages/host-home.html): the Discover feed
@@ -205,15 +206,14 @@ export const REPORT_REASONS: Array<{ value: string; label: string }> = [
   { value: 'other', label: 'Other' },
 ];
 
-export async function submitReport(client: SupabaseClient, report: { reporterId: string; hostId: string; listingId: string; reason: string; details: string }): Promise<string | null> {
-  const { error } = await client.from('reports').insert({
-    reporter_id: report.reporterId,
-    host_id: report.hostId,
-    listing_id: report.listingId,
-    reason: report.reason,
-    details: report.details || null,
-  });
-  return error ? error.message : null;
+/** Reports a listing to VaRoom's admins (the same route as Client Home); returns an error message or null. */
+export async function submitReport(report: { listingId: string; reason: string; details: string }): Promise<string | null> {
+  try {
+    await apiFetch('/api/listing-reports', { method: 'POST', body: { listing_id: report.listingId, reason: report.reason, details: report.details || null } });
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error.message : 'The report could not be sent. Please try again.';
+  }
 }
 
 /** "Chat": the chat with this listing's host, ready to ask about the listing (lib/chat/startChat). */

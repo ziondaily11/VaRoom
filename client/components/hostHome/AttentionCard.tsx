@@ -26,6 +26,7 @@ const VERIFY_TEXT: Record<VerifyState, (count: number) => [string, string, strin
   review: () => ['Verification in review', 'We’ll tell you when VaRoom decides', null],
   rejected: () => ['Verification needs a fix', 'See what to change and send it again', 'Fix and resend'],
   rights: (count) => [`Show you can list ${plural(count, 'space', 'spaces')}`, 'Guests see the roof mark on checked listings', 'Add proof'],
+  paused: () => ['Your verified marks are paused', 'See why and when they come back', 'See why'],
 };
 
 function VerifyRow({ prompt }: { prompt: VerifyPrompt | null }) {

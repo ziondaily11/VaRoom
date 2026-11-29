@@ -2,6 +2,7 @@
 
 const { v4: uuidv4 } = require('uuid');
 const { hasSupportedContent } = require('../routes/listingDocumentRoutes');
+const { activeHolds } = require('./verificationHolds');
 
 // Host verification (docs/host-verification/PLAN.md), for Airbnb and Event
 // Venue hosts, in steps an admin approves or sends back with a reason:
@@ -9,7 +10,8 @@ const { hasSupportedContent } = require('../routes/listingDocumentRoutes');
 //    → the seal, profiles.verified;
 // 2. rights: per listing, that the verified host may offer it (title document
 //    and utility bill, or lease and the owner's consent; a venue's permit)
-//    → the roof mark, listings.rights_verified.
+//    → the roof mark, listings.rights_verified;
+// 3. a clean record: holds pause the marks (lib/verificationHolds.js).
 // Files are private R2 objects in host_verification_files: reserved one by one
 // (upload link valid 10 minutes), checked and moved out of the link's reach
 // when sent, deleted 90 days after the decision. `db` is the service-role
@@ -38,8 +40,8 @@ class VerificationError extends Error {
 }
 
 const inNiche = (profile) => Boolean(profile && profile.role === 'host' && (profile.listing_categories || []).some((niche) => VERIFY_NICHES.includes(niche)));
-/** Step 1 is open: a host in a niche verification has opened for, not verified yet. */
-const canApply = (profile) => inNiche(profile) && profile.verified !== true;
+/** Step 1 is open: a host in a niche verification has opened for, not verified yet (nor paused). */
+const canApply = (profile) => inNiche(profile) && profile.verified !== true && !(profile.holds && profile.holds.length);
 /** Step 2 is open: the host passed step 1. */
 const canProveRights = (profile) => inNiche(profile) && profile.verified === true;
 
@@ -55,10 +57,14 @@ function rightsKinds(category, holding) {
 
 const storagePrefix = (storage) => `host-verifications/${storage.ENVIRONMENT}/`;
 
+/** The profile with its active holds (step 3). */
 async function loadProfile(db, userId) {
-  const { data, error } = await db.from('profiles').select('id,role,verified,listing_categories').eq('id', userId).maybeSingle();
+  const [{ data, error }, holds] = await Promise.all([
+    db.from('profiles').select('id,role,verified,listing_categories').eq('id', userId).maybeSingle(),
+    activeHolds(db, userId),
+  ]);
   if (error) throw error;
-  return data;
+  return data && { ...data, holds };
 }
 
 /** What the host's verification page, pill and Host Home row show; a verified host also gets their listings' step 2. */
@@ -80,7 +86,8 @@ async function verificationStatus(db, userId) {
     if (checkError) throw checkError;
     listings = (rows || []).map((row) => ({ ...row, check: (checks || []).find((check) => check.listing_id === row.id) || null }));
   }
-  return { eligible: canApply(profile), verified: Boolean(profile && profile.verified === true), application: application || null, listings };
+  const holds = profile ? profile.holds.map(({ cause, reason, until }) => ({ cause, reason, until })) : [];
+  return { eligible: canApply(profile), verified: Boolean(profile && profile.verified === true), holds, application: application || null, listings };
 }
 
 /** Reserves one file and returns its 10-minute upload link. */

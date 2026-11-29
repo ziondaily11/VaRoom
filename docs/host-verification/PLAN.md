@@ -8,8 +8,8 @@ Airbnb and Event Venue hosts earn VaRoom's marks (`client/components/ui/Verified
 | Step | Checks | Status |
 | --- | --- | --- |
 | 1. Who the host is | Person: legal name, government ID (front, and back unless a passport), and a selfie holding it. Business: also the business name, certificate of registration and KRA PIN certificate. | PR #800, merged |
-| 2. The right to list | Per listing. Owner: title deed, certificate of lease or sale agreement, plus a recent utility bill for the address (required). Tenant or manager: lease or management agreement, plus the owner's consent. Event Venue: also the county business permit (required). | This PR |
-| 3. Clean record | Upheld reports and reviews suspend or remove the marks automatically. | Planned |
+| 2. The right to list | Per listing. Owner: title deed, certificate of lease or sale agreement, plus a recent utility bill for the address (required). Tenant or manager: lease or management agreement, plus the owner's consent. Event Venue: also the county business permit (required). | PR #801, merged |
+| 3. Clean record | Upheld reports, low reviews and a restricted account pause the marks automatically. | This PR |
 
 ## Step 1
 - **Who:** unverified hosts whose niches include `airbnb` or `venue`. Other hosts see nothing yet.
@@ -37,10 +37,26 @@ Airbnb and Event Venue hosts earn VaRoom's marks (`client/components/ui/Verified
   - adds the trigger `listings_guard_rights_verified`: the server sets the flag, signed-in users can't, and an address change clears it
 - **Reads:** every query that draws the roof reads `rights_verified`: listing page, booking pages, Discover, Client Home, Marketplace, profiles, saved listings.
 
+## Step 3
+- **Who:** verified hosts (and hosts already paused). A **hold** pauses their marks: `profiles.verified` is false while any hold lasts, so the seal and every roof mark hide everywhere at once. When the last hold ends, `verified` is true again.
+- **What starts a hold** (`server/lib/verificationHolds.js`), decided 2026-11-29:
+
+| Cause | Started by | Lasts |
+| --- | --- | --- |
+| `scam_report` | An admin upholds (acts on) a listing report "fraudulent" or a chat report "Spam or scam" | Until an admin lifts it |
+| `report` | An admin upholds any other report | 90 days (the hourly job "Verification holds" ends it) |
+| `rating` | 3 or more published reviews averaging below 4.0 (checked after a new review and when an admin hides or restores one) | Until the average is 4.0 or higher |
+| `account` | The account is suspended or disabled (`enforcement.applyAction`) | Until it is restored |
+
+- **Host:** a notification when a hold starts and when the marks come back. The pill reads "Verification paused", the Host Home row "Your verified marks are paused", and `/get-verified` lists each reason and when it ends, with a link to Support. A paused host cannot apply again or send proof.
+- **Admin:** removing or giving the seal by hand ends the host's holds without restoring anything.
+- **Reports:** Host Home's report button now sends to `/api/listing-reports` like Client Home. It used to write to a hand-made `reports` table that no admin page read.
+- **Database:** migration `000105` adds `verification_holds` (server only, one active hold per host, cause and source) and drops the orphan `reports` table (0 rows).
+
 ## Admin
-- The Verifications section (People) has two tabs, "Who they are" and "Right to list", each split into Waiting, Approved and Sent back.
+- The Verifications section (People) has three tabs: "Who they are" and "Right to list", each split into Waiting, Approved and Sent back, and "Clean record" (Paused now, Ended), where a super admin can lift a pause with a reason.
 - Admins open each file (every opening is recorded), then choose Approve or Send back to fix. A send-back's reason goes to the host.
 - Only super admins decide. The Overview and the menu count both queues.
 
 ## Legal
-The Privacy Policy section "Host Verification" and a paragraph in the Terms cover both steps.
+The Privacy Policy section "Host Verification" and a paragraph in the Terms cover all three steps.

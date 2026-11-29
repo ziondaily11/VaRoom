@@ -4,7 +4,7 @@ import { OutlineSeal, VerifiedBadge, VerifiedListingMark } from '../ui/VerifiedM
 import SelfieCapture from './SelfieCapture';
 import {
   promptOf, requiredKinds, rightsKinds, sendApplication, sendRightsCheck,
-  type Details, type FileKind, type Holding, type IdType, type ListingRights, type Subject, type VerificationStatus,
+  type Details, type FileKind, type Hold, type Holding, type IdType, type ListingRights, type Subject, type VerificationStatus,
 } from '../../lib/verification/hostVerification';
 
 // /get-verified (docs/host-verification/PLAN.md). Step 1, who the host or
@@ -39,6 +39,11 @@ const HOLDINGS: Array<[Holding, string, string]> = [
 ];
 const longDate = (value: string | null | undefined) => (value ? new Date(value).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) : '');
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+
+/** When a step 3 hold ends. */
+const holdEnds = (hold: Hold) => (hold.until ? `Ends on ${longDate(hold.until)}.`
+  : hold.cause === 'rating' ? 'Ends when your reviews average 4.0 again.'
+    : hold.cause === 'account' ? 'Ends when your account is restored.' : 'Lasts until our team reviews it.');
 
 function Status({ seal, title, children }: { seal: React.ReactNode; title: string; children: React.ReactNode }) {
   return <section className="verify-card verify-status">{seal}<h2>{title}</h2>{children}</section>;
@@ -208,6 +213,17 @@ function RightsHub({ status, token, userId, onSent }: { status: VerificationStat
 export default function GetVerified({ status, token, userId, onSent }: {
   status: VerificationStatus; token: string; userId: string; onSent: (status: VerificationStatus) => void;
 }) {
+  if (status.holds?.length) {
+    return (
+      <Status seal={<OutlineSeal size={48} />} title="Your verified marks are paused">
+        <p>Guests don’t see your seal or your listings’ roof marks while this lasts. They come back by themselves when it ends.</p>
+        <ul className="verify-holds">
+          {status.holds.map((hold) => <li key={hold.cause + hold.reason}>{hold.reason}<span>{holdEnds(hold)}</span></li>)}
+        </ul>
+        <a href="/support" target="_blank" rel="noopener noreferrer" className="verify-btn">Contact Support</a>
+      </Status>
+    );
+  }
   if (status.verified) return <RightsHub status={status} token={token} userId={userId} onSent={onSent} />;
   if (!status.eligible) {
     return (
