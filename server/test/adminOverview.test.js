@@ -89,7 +89,7 @@ test('Users: the Restricted list shows suspended and disabled accounts only', as
   try {
     const body = await (await call('GET', '/users?status=restricted')).json();
     assert.equal(body.total, 1);
-    assert.deepEqual([body.data[0].email, body.data[0].provider, body.data[0].profile.role, body.data[0].account.status], ['achieng@example.com', 'google', 'host', 'suspended']);
+    assert.deepEqual([body.data[0].email, body.data[0].provider, body.data[0].profile.role, body.data[0].account.status], ['ac***@example.com', 'google', 'host', 'suspended']);
   } finally { close(); }
 });
 
@@ -125,4 +125,21 @@ test('Send again: a failed reply is re-sent on its thread and marked delivered; 
     close();
     globalThis.fetch = realFetch;
   }
+});
+
+test('Support: admins see a ticket and its replies with every email masked', async () => {
+  const T = '33333333-3333-4333-8333-333333333333';
+  const db = fakeSupabase({
+    support_tickets: [{ id: T, user_id: null, name: 'marywanjiku254', email: 'marywanjiku254@gmail.com', subject: 'Help', message: 'Also reach me at backup@site.com', status: 'open', created_at: iso(-1) }],
+    support_ticket_replies: [{ id: 'r1', ticket_id: T, direction: 'outbound', automatic: true, message: 'Hi marywanjiku254,', recipient: 'marywanjiku254@gmail.com', sent_at: iso(-1) }],
+  });
+  const { call, close } = await adminServer(db);
+  try {
+    const list = await (await call('GET', '/support/tickets')).json();
+    const body = await (await call('GET', `/support/tickets/${T}`)).json();
+    assert.deepEqual([list.data[0].email, list.data[0].name, list.data[0].nameless], ['ma***@gmail.com', 'ma***@gmail.com', true]);
+    assert.equal(body.ticket.message, 'Also reach me at ba***@site.com');
+    assert.deepEqual([body.replies[0].message, body.replies[0].recipient], ['Hi ma***,', 'ma***@gmail.com']);
+    assert.doesNotMatch(JSON.stringify([list, body]), /marywanjiku254|backup@/);
+  } finally { close(); }
 });

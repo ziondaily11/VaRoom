@@ -16,7 +16,8 @@ const CATEGORY: Record<string, [string, "accent" | "info" | "violet" | "good" | 
 type Box = "open" | "waiting" | "done";
 const BOX_OF: Record<string, Box> = { open: "open", in_progress: "waiting", resolved: "done", closed: "done" };
 
-const fillTemplate = (body: string, ticket: Ticket) => body.replaceAll("{{name}}", ticket.name).replaceAll("{{ticket}}", ticketRef(ticket.id));
+// A ticket emailed without a sender name greets "there", not the masked address.
+const fillTemplate = (body: string, ticket: Ticket) => body.replaceAll("{{name}}", ticket.nameless ? "there" : ticket.name).replaceAll("{{ticket}}", ticketRef(ticket.id));
 
 /** Why an email was refused, in words: the provider's own message is long and technical. */
 function deliveryProblem(error: string | null | undefined): string {
