@@ -12,7 +12,7 @@ const format = require('./helpers/loadTs').loadTs(path.join(root, 'lib', 'proper
 
 test('Section 1 & 2: Newspaper Masthead and Article Header are implemented', () => {
   // The page and its stylesheet (moved out of the page and scoped to .property-news-root).
-  const source = fs.readFileSync(propertyNewsPath, 'utf8') + fs.readFileSync(path.join(root, 'components', 'propertyNews', 'propertyNewsStyles.ts'), 'utf8');
+  const source = fs.readFileSync(propertyNewsPath, 'utf8') + fs.readFileSync(path.join(root, 'components', 'propertyNews', 'propertyNewsStyles.ts'), 'utf8') + ['NewsFrame.tsx', 'ArticleParts.tsx'].map((f) => fs.readFileSync(path.join(root, 'components', 'propertyNews', f), 'utf8')).join('');
 
   // The masthead names the paper once: no edition line or strapline explaining it.
   assert.match(source, /className="newspaper-masthead-container"/);
@@ -45,7 +45,7 @@ test('Section 1 & 2: Newspaper Masthead and Article Header are implemented', () 
 
 test('Section 3: Newspaper columns: media heads the second column and the story continues beneath it', () => {
   // The page and its stylesheet (moved out of the page and scoped to .property-news-root).
-  const source = fs.readFileSync(propertyNewsPath, 'utf8') + fs.readFileSync(path.join(root, 'components', 'propertyNews', 'propertyNewsStyles.ts'), 'utf8');
+  const source = fs.readFileSync(propertyNewsPath, 'utf8') + fs.readFileSync(path.join(root, 'components', 'propertyNews', 'propertyNewsStyles.ts'), 'utf8') + ['NewsFrame.tsx', 'ArticleParts.tsx'].map((f) => fs.readFileSync(path.join(root, 'components', 'propertyNews', f), 'utf8')).join('');
 
   assert.match(source, /className=\{`article-columns\$\{twoColumns \? '' : ' single'\}`\}/);
   assert.match(source, /className="detail-body"/);
@@ -67,7 +67,7 @@ test('Section 3: Newspaper columns: media heads the second column and the story 
 
 test('Section 4: Conditional Image and Media Rendering', () => {
   // The page and its stylesheet (moved out of the page and scoped to .property-news-root).
-  const source = fs.readFileSync(propertyNewsPath, 'utf8') + fs.readFileSync(path.join(root, 'components', 'propertyNews', 'propertyNewsStyles.ts'), 'utf8');
+  const source = fs.readFileSync(propertyNewsPath, 'utf8') + fs.readFileSync(path.join(root, 'components', 'propertyNews', 'propertyNewsStyles.ts'), 'utf8') + ['NewsFrame.tsx', 'ArticleParts.tsx'].map((f) => fs.readFileSync(path.join(root, 'components', 'propertyNews', f), 'utf8')).join('');
 
   // Images come from images[] (strings or objects), image_urls[] and image_url,
   // trimmed and de-duplicated; captions/credits fall back to the article's and
@@ -113,7 +113,7 @@ test('Section 4: Conditional Image and Media Rendering', () => {
 
 test('Section 5: Responsive Design across Desktop, Tablet, and Mobile', () => {
   // The page and its stylesheet (moved out of the page and scoped to .property-news-root).
-  const source = fs.readFileSync(propertyNewsPath, 'utf8') + fs.readFileSync(path.join(root, 'components', 'propertyNews', 'propertyNewsStyles.ts'), 'utf8');
+  const source = fs.readFileSync(propertyNewsPath, 'utf8') + fs.readFileSync(path.join(root, 'components', 'propertyNews', 'propertyNewsStyles.ts'), 'utf8') + ['NewsFrame.tsx', 'ArticleParts.tsx'].map((f) => fs.readFileSync(path.join(root, 'components', 'propertyNews', f), 'utf8')).join('');
 
   // Desktop: two equal columns with a rule between them.
   assert.match(source, /\.article-columns\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*minmax\(0,\s*1fr\)\s*minmax\(0,\s*1fr\)/);
@@ -145,7 +145,7 @@ test('Section 6: Routing and Property News Links to Native TSX Page', () => {
 
 test('Section 7: Fact grid, Source Box, and Clean Editorial Verification', () => {
   // The page and its stylesheet (moved out of the page and scoped to .property-news-root).
-  const source = fs.readFileSync(propertyNewsPath, 'utf8') + fs.readFileSync(path.join(root, 'components', 'propertyNews', 'propertyNewsStyles.ts'), 'utf8');
+  const source = fs.readFileSync(propertyNewsPath, 'utf8') + fs.readFileSync(path.join(root, 'components', 'propertyNews', 'propertyNewsStyles.ts'), 'utf8') + ['NewsFrame.tsx', 'ArticleParts.tsx'].map((f) => fs.readFileSync(path.join(root, 'components', 'propertyNews', f), 'utf8')).join('');
 
   assert.match(source, /className="fact-grid"/);
   assert.match(source, /className="source-box"/);

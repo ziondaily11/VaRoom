@@ -863,6 +863,35 @@ export const PROPERTY_NEWS_STYLES = `
           .property-news-root .more-stories-list li + li { border-left: 0; padding-left: 0; border-top: 1px solid var(--newspaper-rule-light); padding-top: 1.1rem; }
         }
 
+        /* =================== VAROOM GUIDES =================== */
+        .property-news-root .guide-shelf { margin: 0.4rem 0 0; }
+        .property-news-root .newspaper-article-container .guide-shelf { margin-top: 2.4rem; }
+        .property-news-root .guide-list { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 1.6rem 3.2rem; margin: 0 0 1.5rem; padding: 0; list-style: none; }
+        /* Column rules sit in the gap, so every card is the same width. */
+        .property-news-root .guide-list li { position: relative; }
+        .property-news-root .guide-list li + li::before { content: ''; position: absolute; top: 0; bottom: 0; left: -1.6rem; border-left: 1px solid var(--newspaper-rule-light); }
+        .property-news-root .guide-card { display: flex; flex-direction: column; gap: 0.7rem; height: 100%; }
+        .property-news-root .guide-card-image-wrap { display: block; aspect-ratio: 3 / 2; overflow: hidden; border: 1px solid var(--newspaper-border); background: var(--newspaper-soft); }
+        .property-news-root .guide-card-image { display: block; width: 100%; height: 100%; object-fit: cover; }
+        .property-news-root .guide-card-text { display: flex; flex-direction: column; gap: 0.35rem; }
+        .property-news-root .guide-card-kicker { font-size: 0.7rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--newspaper-accent); }
+        .property-news-root .guide-card-title { font-family: var(--font-display); font-size: 1.15rem; font-weight: 700; line-height: 1.25; color: var(--newspaper-ink); transition: color 0.15s ease; }
+        .property-news-root .guide-card-summary { font-family: var(--font-serif-body); font-size: 0.94rem; line-height: 1.5; color: var(--newspaper-body); }
+        @media (hover: hover) { .property-news-root .guide-card:hover .guide-card-title { color: var(--newspaper-accent); } }
+        @media (max-width: 900px) {
+          .property-news-root .guide-list { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+          .property-news-root .guide-list li:nth-child(odd)::before { content: none; }
+        }
+        @media (max-width: 560px) {
+          .property-news-root .guide-list { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+          .property-news-root .guide-list li:nth-child(n)::before { content: none; }
+          .property-news-root .guide-list li + li { border-top: 1px solid var(--newspaper-rule-light); padding-top: 1rem; }
+          .property-news-root .guide-card { flex-direction: row; align-items: flex-start; gap: 0.9rem; }
+          .property-news-root .guide-card-image-wrap { flex: none; width: 104px; }
+          .property-news-root .guide-card-summary { display: none; }
+          .property-news-root .guide-card-title { font-size: 1.05rem; }
+        }
+
         @media (prefers-reduced-motion: reduce) {
           .property-news-root .is-revealing .frontpage-lead-article, .property-news-root .is-revealing .news-card,
           .property-news-root .newspaper-article-container, .property-news-root .newspaper-skeleton-line { animation: none; }

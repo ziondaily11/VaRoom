@@ -90,12 +90,12 @@ test('every page gets the hamburger; detail screens keep only their back arrow',
     'pages/chats.tsx': /<MenuButton \/>Messages<\/span>/,
     'pages/support.tsx': /<header className="topbar">\s*<MenuButton \/>/,
     'pages/pricing.tsx': /<div className="pricing-brand">\s*<MenuButton \/>/,
-    'pages/property-news.tsx': /<div className="masthead-brand-row">\s*<MenuButton \/>/,
+    'components/propertyNews/NewsFrame.tsx': /<div className="masthead-brand-row">\s*<MenuButton \/>/,
   };
   for (const [file, pattern] of Object.entries(placed)) assert.match(read(...file.split('/')), pattern, file);
   // Pages outside the shell bring the drawer with them.
-  for (const [file, name] of [['chats.tsx', 'ChatsPage'], ['support.tsx', 'SupportPage'], ['pricing.tsx', 'PricingPage'], ['property-news.tsx', 'PropertyNewsPage']]) {
-    assert.match(read('pages', file), new RegExp(`^${name}\\.phoneMenu = true;$`, 'm'), file);
+  for (const [file, name] of [['chats.tsx', 'ChatsPage'], ['support.tsx', 'SupportPage'], ['pricing.tsx', 'PricingPage'], ['property-news.tsx', 'PropertyNewsPage'], ['property-news/guides/[slug].tsx', 'GuidePage']]) {
+    assert.match(read('pages', ...file.split('/')), new RegExp(`^${name}\\.phoneMenu = true;$`, 'm'), file);
   }
   for (const file of ['booking.tsx', 'booking-approved.tsx', 'map.tsx', 'chat-settings.tsx']) {
     assert.doesNotMatch(read('pages', file), /MenuButton|phoneMenu/, `${file} keeps its back arrow only`);
