@@ -17,7 +17,11 @@
     options = options || {};
     var usesRedirect = options.usesRedirect === true;
     var key = storageKey(options.flowId || (usesRedirect ? options.storageKey : 'ephemeral'));
+    // PKCE: the callback can only exchange a code this browser started (its
+    // verifier is kept under this flow's key), so tokens in a crafted link
+    // cannot add someone else's account.
     var auth = {
+      flowType: 'pkce',
       persistSession: usesRedirect,
       autoRefreshToken: false,
       detectSessionInUrl: options.isCallback === true,

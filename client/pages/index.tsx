@@ -39,25 +39,21 @@ export default function LandingPage({ spaces, reviews }: LandingPageProps) {
   const router = useRouter();
   const [isAuthOpen, setAuthOpen] = useState(false);
   const [initialAuthView, setInitialAuthView] = useState<'login' | 'signup' | 'recovery'>('login');
-  const [initialRecoveryStep, setInitialRecoveryStep] = useState<'email' | 'password'>('email');
   const [signupRole, setSignupRole] = useState<'host' | 'client'>('client');
   // The control that opened the auth panel: it grows out of it and closes back into it.
   const [authOrigin, setAuthOrigin] = useState<RevealOrigin>(null);
   const closeAuth = useCallback(() => {
-    setInitialRecoveryStep('email');
     setAuthOpen(false);
   }, []);
   const openSignIn = useCallback((trigger?: HTMLElement) => {
     setAuthOrigin(originOf(trigger));
     setInitialAuthView('login');
-    setInitialRecoveryStep('email');
     setSignupRole('client');
     setAuthOpen(true);
   }, []);
   const openSignup = useCallback((trigger?: HTMLElement, role: 'host' | 'client' = 'client') => {
     setAuthOrigin(originOf(trigger));
     setInitialAuthView('signup');
-    setInitialRecoveryStep('email');
     setSignupRole(role);
     setAuthOpen(true);
   }, []);
@@ -85,12 +81,11 @@ export default function LandingPage({ spaces, reviews }: LandingPageProps) {
       const isSignup = router.query.auth === 'signup' || router.query.signup === '1';
       const isRecovery = router.query.auth === 'recovery';
       setInitialAuthView(isRecovery ? 'recovery' : isSignup ? 'signup' : 'login');
-      setInitialRecoveryStep(isRecovery && (router.query.step === 'password' || router.query.mode === 'reset') ? 'password' : 'email');
       setSignupRole(isSignup ? normalizeSignupRole(router.query.role) : 'client');
       setAuthOrigin(null);
       setAuthOpen(true);
     }
-  }, [router.isReady, router.query.auth, router.query.signup, router.query.role, router.query.step, router.query.mode]);
+  }, [router.isReady, router.query.auth, router.query.signup, router.query.role]);
 
   return (
     <>
@@ -431,7 +426,6 @@ export default function LandingPage({ spaces, reviews }: LandingPageProps) {
           origin={authOrigin}
           initialView={initialAuthView}
           initialRole={signupRole}
-          initialRecoveryStep={initialRecoveryStep}
           reviews={reviews}
         />
       </main>

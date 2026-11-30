@@ -72,7 +72,7 @@ test('getSupabaseClient creates exactly one client and exposes legacy globals', 
   assert.equal(created.length, 1);
   assert.equal(first, second);
   assert.equal(window.supabaseClient, first);
-  assert.equal(created[0].options, undefined, 'primary client keeps default auth options and storage key');
+  assert.deepEqual(created[0].options, { auth: { flowType: 'pkce' } }, 'primary client: PKCE, default storage key');
   assert.ok(window.VAROOM_SUPABASE_URL);
   assert.ok(window.VAROOM_SUPABASE_ANON_KEY);
   assert.equal(typeof window.supabase.createClient, 'function');

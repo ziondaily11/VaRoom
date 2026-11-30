@@ -45,7 +45,6 @@ async function run(search, options = {}) {
   const client = options.client || fakeClient();
   const env = {
     search,
-    hash: options.hash || '',
     origin: ORIGIN,
     client,
     createPrimaryClient: () => ({ primary: true }),
@@ -111,11 +110,10 @@ test('redirects to another origin are never followed', async () => {
   }
 });
 
-test('password recovery goes to the new-password step; there is no special account any more', async () => {
-  let r = await run('', { hash: '#type=recovery&access_token=x' });
-  assert.deepEqual(r.log.replaced, ['/?auth=recovery&step=password']);
-  r = await run('?type=recovery');
-  assert.deepEqual(r.log.replaced, ['/?auth=recovery&step=password']);
+test('a crafted ?type=recovery never opens the new-password step; there is no special account any more', async () => {
+  // Recovery is by emailed code only: a link must not let a signed-in browser set a password without it.
+  let r = await run('?type=recovery', { client: fakeClient({ profile: { role: 'host', onboarding_completed: true } }) });
+  assert.deepEqual(r.log.replaced, ['/host-home']);
   const admin = fakeClient({ sessionResult: { data: { session: session({ user: user({ email: 'varoonhq@gmail.com' }) }) }, error: null }, profile: { role: 'host', onboarding_completed: true } });
   r = await run('', { client: admin });
   assert.deepEqual(r.log.replaced, ['/host-home'], 'varoonhq@gmail.com is treated as a normal user');
@@ -232,9 +230,14 @@ test('a failed account add clears only the temporary session and returns to the 
   assert.equal(cb.takeAddAccountNotice(stale, 10 * 60 * 1000), null, 'an old notice is dropped');
 });
 
-test('page: native, no shell, same loading orb; legacy file retired with redirects', () => {
+test('page: native, no shell, the VaRoom wordmark; legacy file retired with redirects; never cached or leaked', () => {
   const page = fs.readFileSync(path.join(root, 'pages', 'auth-callback.tsx'), 'utf8');
-  assert.match(page, /<ThinkingOrb state="searching" size=\{20\} theme="dark"/);
+  assert.match(page, /const WORD = 'VaRoom'\.split\(''\)/);
+  assert.match(page, /role="status" aria-label="Signing you in to VaRoom"/);
+  assert.match(page, /prefers-reduced-motion: reduce/);
+  assert.doesNotMatch(page, /ThinkingOrb/);
+  const callbackHeaders = JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8')).headers.find((rule) => rule.source === '/auth-callback');
+  assert.deepEqual(callbackHeaders.headers, [{ key: 'Cache-Control', value: 'no-store' }, { key: 'Referrer-Policy', value: 'no-referrer' }]);
   assert.match(page, /#090a0f/);
   assert.match(page, /Signing you in — VaRoom/);
   assert.equal(fs.existsSync(path.join(root, 'legacy-pages', 'auth-callback.html')), false);
