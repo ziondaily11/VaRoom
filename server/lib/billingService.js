@@ -104,7 +104,7 @@ async function applyVerifiedTransaction(supabaseAdmin, transaction) {
     Object.keys(subscriptionUpdate).forEach((key) => subscriptionUpdate[key] === undefined && delete subscriptionUpdate[key]);
     const { error: subscriptionError } = await supabaseAdmin.from('host_subscriptions').update(subscriptionUpdate).eq('id', payment.subscription_id);
     if (subscriptionError) throw new Error('Unable to activate host subscription');
-    // The plan's listings stay online through the new period; any that were offline count as posted today.
+    // The plan's listings stay online through the new period; Discover counts from today.
     await extendPlanListings(supabaseAdmin, { hostId: payment.host_id, niche: subscriptionUpdate.niche, until: subscriptionUpdate.current_period_end, since: paidAt, limit: listingAllowanceLimit });
   } else if (kind === 'subscription' && ['failed', 'abandoned', 'refunded'].includes(status)) {
     const { error: subscriptionError } = await supabaseAdmin.from('host_subscriptions').update({ status: 'failed', provider_metadata: transaction }).eq('id', payment.subscription_id).eq('status', 'pending');
@@ -226,7 +226,7 @@ async function applyVerifiedRenewal(supabaseAdmin, transaction) {
     provider_metadata: transaction,
   }).eq('id', subscription.id);
   if (updateError) throw new Error('Unable to renew host subscription');
-  // A renewal keeps the plan's listings online for the new month; those already online keep their posted date.
+  // A renewal keeps the plan's listings online for the new month; Discover counts from the renewal.
   await extendPlanListings(supabaseAdmin, { hostId: subscription.host_id, niche: subscription.niche || plan.niche || 'legacy', until: periodEnd.toISOString(), since: paidAt, limit: listingCap({ billing_plans: plan }) });
   return { payment: { provider_reference: transaction.reference, status: 'succeeded' }, activated: !insertError };
 }
