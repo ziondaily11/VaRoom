@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 
 // The listing-card grid's one size standard (Marketplace and public host
 // profiles): cards aim for CARD_TARGET_WIDTH on every screen, as many whole
@@ -26,12 +26,17 @@ export interface CardGridOptions {
    * crossing it always changes the grid's width, so no window listener is needed.
    */
   singleColumnQuery?: string;
+  /** Told the column count whenever it changes (Marketplace sizes its pages by it). */
+  onColumns?: (columns: number) => void;
 }
 
 // Layout before paint in the browser; a no-op during server rendering.
 const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
-export function useCardGrid(gridRef: RefObject<HTMLElement | null>, { minColumns = MIN_COLUMNS, singleColumnQuery }: CardGridOptions = {}): void {
+export function useCardGrid(gridRef: RefObject<HTMLElement | null>, { minColumns = MIN_COLUMNS, singleColumnQuery, onColumns }: CardGridOptions = {}): void {
+  // The latest callback, without re-creating the observer when it changes.
+  const onColumnsRef = useRef(onColumns);
+  onColumnsRef.current = onColumns;
   useIsomorphicLayoutEffect(() => {
     const grid = gridRef.current;
     if (!grid) return undefined;
@@ -48,6 +53,7 @@ export function useCardGrid(gridRef: RefObject<HTMLElement | null>, { minColumns
         lastColumns = columns;
         grid.style.setProperty('--mkt-cols', String(columns));
         grid.dataset.cols = String(columns);
+        onColumnsRef.current?.(columns);
       }
       const cardWidth = (width - gap * (columns - 1)) / columns;
       grid.style.setProperty('--mkt-card-w', `${Math.floor(cardWidth)}px`);

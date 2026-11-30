@@ -102,10 +102,7 @@ export const MARKETPLACE_STYLES = `
   .marketplace-page .pill-btn:disabled{ opacity:.6; cursor:default; }
   .marketplace-page .pill-btn:not(:disabled):active{ transform:scale(var(--press-scale,.97)); }
   @media (hover:hover){ .marketplace-page .pill-btn:not(.primary):not(:disabled):hover{ background:var(--soft); } }
-  .marketplace-page .mkt-sentinel{ height:1px; }
   .marketplace-page .pagination{ display:flex; justify-content:center; margin-top:20px; min-height:38px; }
-  .marketplace-page .mkt-more-error{ display:flex; align-items:center; gap:12px; font-size:.86rem; color:var(--muted); }
-  .marketplace-page .mkt-end{ font-size:.82rem; color:var(--muted); }
 
   /* Skeleton cards */
   .marketplace-page .skeleton{ background:linear-gradient(90deg, var(--soft) 25%, var(--line) 50%, var(--soft) 75%); background-size:200% 100%; animation:mkt-shimmer 1.4s infinite; }

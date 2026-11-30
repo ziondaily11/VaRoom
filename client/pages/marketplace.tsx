@@ -9,8 +9,9 @@ import { accountRole } from '../lib/types/profile';
 import { toggleBookmark } from '../lib/bookmarks/bookmarks';
 import { useSavedListingIds } from '../lib/bookmarks/useSavedListingIds';
 import {
-  CATEGORIES, CATEGORY_LABELS, emptyMessage, fetchListingPage, getCachedPage, getListSnapshot, orderListings, preferredCategories,
-  searchFromQuery, searchPath, searchSummary, setCachedPage, setListSnapshot, type MarketplaceListing, type MarketplaceSearch,
+  CATEGORIES, CATEGORY_LABELS, emptyMessage, fetchListingPage, getCachedPage, getListScroll, orderListings, pageCount, pageFromQuery, pageSizeFor,
+  PHONE_QUERY, preferredCategories, searchFromQuery, searchPath, searchSummary, setCachedPage, setListScroll, type ListingPage, type MarketplaceListing,
+  type MarketplaceSearch,
 } from '../lib/marketplace/marketplace';
 import { choose, crumbs, currentStep, encodeTrail, pathQuery } from '../lib/marketplace/drilldown';
 import TrailNav, { TRAIL_STYLES } from '../components/marketplace/TrailNav';
@@ -19,6 +20,7 @@ import SegmentedTabs from '../components/ui/SegmentedTabs';
 import MenuButton from '../components/shell/MenuButton';
 import { MARKETPLACE_STYLES } from '../components/marketplace/marketplaceStyles';
 import { useCardGrid } from '../components/marketplace/useCardGrid';
+import Pager, { PAGER_STYLES } from '../components/marketplace/Pager';
 
 // Marketplace (migrated from legacy-pages/marketplace.html): every publicly
 // listed space, searchable and by category, for visitors, clients and
@@ -29,9 +31,11 @@ import { useCardGrid } from '../components/marketplace/useCardGrid';
 //
 // One search box for every width: results follow the typing (after a short
 // pause) and Enter searches at once. A summary line names the search, the
-// category and any guests filter, each removable. More places load as the
-// list nears its end (the button stays as a fallback). Back from a listing
-// shows the same list at the same scroll position.
+// category and any guests filter, each removable. The list is paged for
+// fast scanning (lib/marketplace: three full rows on laptops and desktops,
+// twelve on phones), the page in the address (?page=); the next page loads
+// in the background. Back from a listing shows the same page at the same
+// scroll position.
 //
 // Property, Offices and Shops narrow step by step: choosing one swaps the
 // category tabs for its next step (Property: Buy/Rent → type → bedrooms), and
@@ -46,6 +50,19 @@ const SEARCH_DELAY_MS = 350;
 const REVEAL_MS = 800;
 
 const chipLabel = (category: string) => (category === 'all' ? 'All' : CATEGORY_LABELS[category]);
+
+/** Whether the screen is a phone or tablet (the page size changes there); null before the browser says. */
+function usePhone(): boolean | null {
+  const [phone, setPhone] = useState<boolean | null>(null);
+  useEffect(() => {
+    const query = window.matchMedia(PHONE_QUERY);
+    const update = () => setPhone(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+  return phone;
+}
 
 function SkeletonCard() {
   return (
@@ -91,18 +108,19 @@ export default function MarketplacePage() {
   const [search, setSearch] = useState<MarketplaceSearch | null>(null);
   const [draft, setDraft] = useState('');
   const [listings, setListings] = useState<MarketplaceListing[]>([]);
-  const [hasMore, setHasMore] = useState(false);
-  const [offset, setOffset] = useState(0);
+  const [total, setTotal] = useState(0);
   const [loadState, setLoadState] = useState<LoadState>('loading');
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [moreFailed, setMoreFailed] = useState(false);
   const [revealing, setRevealing] = useState(false);
+  // The page size follows the grid: three rows of its columns, or twelve on phones.
+  const [columns, setColumns] = useState<number | null>(null);
+  const phone = usePhone();
+  const pageSize = columns !== null && phone !== null ? pageSizeFor(columns, phone) : null;
+  const page = router.isReady ? pageFromQuery(router.query.page) : 1;
   // Saved listings for this account, shared with the rest of the app.
   const saved = useSavedListingIds(userId);
   const requestRef = useRef(0);
   const gridRef = useRef<HTMLDivElement>(null);
-  const sentinelRef = useRef<HTMLDivElement>(null);
-  useCardGrid(gridRef);
+  useCardGrid(gridRef, { onColumns: setColumns });
 
   // The search starts from the URL (client home's "Browse as Marketplace", the 404 page, the landing page).
   useEffect(() => {
@@ -140,51 +158,71 @@ export default function MarketplacePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router.isReady, router.asPath]);
 
-  // First page for each search. Coming back: the list as it was left (every
-  // page, the scroll position); else a recent first page renders at once.
+  /** Another page of the same search: a new history entry (Back returns to the page before), or in place. */
+  const goToPage = useCallback((next: number, { replace = false }: { replace?: boolean } = {}) => {
+    const query = { ...router.query };
+    if (next > 1) query.page = String(next); else delete query.page;
+    const go = replace ? router.replace : router.push;
+    void go({ pathname: '/marketplace', query }, undefined, { shallow: true, scroll: false });
+  }, [router]);
+
+  // The screen gained or lost a column: the page size changes, so keep the
+  // first listing that was showing on the page now shown.
+  const sizeRef = useRef<number | null>(null);
+  const remapRef = useRef<number | null>(null);
   useEffect(() => {
-    if (!search) return undefined;
+    const previous = sizeRef.current;
+    sizeRef.current = pageSize;
+    if (!previous || !pageSize || previous === pageSize || page === 1) return;
+    const next = Math.floor(((page - 1) * previous) / pageSize) + 1;
+    if (next === page) return;
+    remapRef.current = next;
+    goToPage(next, { replace: true });
+    // Only a size change moves the page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pageSize]);
+
+  // Coming back from a listing: the page where it was left, scrolled as it was (once, on arrival).
+  const arrivingRef = useRef(true);
+  const placeScroll = useCallback((current: MarketplaceSearch, at: number) => {
+    const top = arrivingRef.current ? getListScroll(current, at) : null;
+    arrivingRef.current = false;
+    scrollTopRef.current = top || 0;
+    window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
+      const scroller = scrollParent(gridRef.current);
+      if (scroller && scroller.scrollTop !== (top || 0)) scroller.scrollTop = top || 0;
+    }));
+  }, []);
+
+  // The page for each search, page number and size: remembered pages at once,
+  // otherwise from the server; then the next page is fetched in the background.
+  useEffect(() => {
+    if (!search || !pageSize) return undefined;
+    if (remapRef.current !== null && remapRef.current !== page) return undefined;
+    remapRef.current = null;
     const client = getSupabaseClient();
     if (!client) return undefined;
     const request = ++requestRef.current;
-    setMoreFailed(false);
-    const snapshot = getListSnapshot(search);
-    if (snapshot) {
-      setListings(snapshot.listings);
-      setHasMore(snapshot.hasMore);
-      setOffset(snapshot.offset);
+    const show = (result: ListingPage) => {
+      const pages = pageCount(result.total, pageSize);
+      // A link to a page past the end (fewer places now): the last page.
+      if (page > pages && result.listings.length === 0) { goToPage(pages, { replace: true }); return; }
+      setListings(result.listings);
+      setTotal(result.total);
       setLoadState('idle');
-      const top = snapshot.scrollTop;
-      scrollTopRef.current = top;
-      if (top > 0) {
-        window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
-          const scroller = scrollParent(gridRef.current);
-          if (scroller) scroller.scrollTop = top;
-        }));
+      placeScroll(search, page);
+      if (page < pages && !getCachedPage(search, page + 1, pageSize)) {
+        fetchListingPage(client, search, page + 1, pageSize)
+          .then((next) => setCachedPage(search, page + 1, pageSize, next), () => { /* Fetched again when opened. */ });
       }
-      return undefined;
-    }
-    // A new search starts at the top of the list (its summary line in view).
-    const scroller = scrollParent(gridRef.current);
-    if (scroller && scroller.scrollTop > 0) scroller.scrollTop = 0;
-    scrollTopRef.current = 0;
-    const cached = getCachedPage(search, 0);
-    if (cached) {
-      setListings(cached.listings);
-      setHasMore(cached.hasMore);
-      setOffset(cached.rows);
-      setLoadState('idle');
-      return undefined;
-    }
-    setListings([]);
+    };
+    const cached = getCachedPage(search, page, pageSize);
+    if (cached) { show(cached); return undefined; }
     setLoadState('loading');
-    fetchListingPage(client, search, 0).then((page) => {
-      setCachedPage(search, 0, page);
+    fetchListingPage(client, search, page, pageSize).then((result) => {
+      setCachedPage(search, page, pageSize, result);
       if (request !== requestRef.current) return;
-      setListings(page.listings);
-      setHasMore(page.hasMore);
-      setOffset(page.rows);
-      setLoadState('idle');
+      show(result);
       setRevealing(true);
     }, (error) => {
       if (request !== requestRef.current) return;
@@ -192,7 +230,7 @@ export default function MarketplacePage() {
       setLoadState('error');
     });
     return undefined;
-  }, [search]);
+  }, [search, page, pageSize, goToPage, placeScroll]);
 
   // The reveal plays once per network load.
   useEffect(() => {
@@ -214,13 +252,12 @@ export default function MarketplacePage() {
     return () => target.removeEventListener('scroll', onScroll);
   }, [loadState, listings.length]);
 
-  // Remember the list (and where it was scrolled) when leaving the page.
-  const latest = useRef({ search, listings, hasMore, offset });
-  latest.current = { search, listings, hasMore, offset };
+  // Remember where the page was scrolled when leaving the Marketplace.
+  const latest = useRef({ search, page });
+  latest.current = { search, page };
   useEffect(() => () => {
-    const { search: left, listings: list, hasMore: more, offset: rows } = latest.current;
-    if (!left || !list.length) return;
-    setListSnapshot(left, { listings: list, hasMore: more, offset: rows, scrollTop: scrollTopRef.current });
+    const { search: left, page: at } = latest.current;
+    if (left) setListScroll(left, at, scrollTopRef.current);
   }, []);
 
   // Typing searches after a short pause.
@@ -232,37 +269,12 @@ export default function MarketplacePage() {
     return () => window.clearTimeout(timer);
   }, [draft, search, runSearch]);
 
-  const loadMore = useCallback(async () => {
-    const client = getSupabaseClient();
-    if (!client || !search || loadingMore || !hasMore) return;
-    const request = requestRef.current;
-    setLoadingMore(true);
-    setMoreFailed(false);
-    try {
-      const page = getCachedPage(search, offset) || await fetchListingPage(client, search, offset);
-      setCachedPage(search, offset, page);
-      if (request !== requestRef.current) return;
-      setListings((current) => [...current, ...page.listings]);
-      setHasMore(page.hasMore);
-      setOffset((current) => current + page.rows);
-    } catch (error) {
-      console.error('Marketplace listings query failed:', error);
-      if (request === requestRef.current) setMoreFailed(true);
-    } finally {
-      setLoadingMore(false);
-    }
-  }, [search, loadingMore, hasMore, offset]);
-
-  // More places load when the end of the list comes near (the button stays as a fallback).
-  useEffect(() => {
-    const sentinel = sentinelRef.current;
-    if (!sentinel || loadState !== 'idle' || !hasMore || moreFailed || typeof IntersectionObserver === 'undefined') return undefined;
-    const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) void loadMore();
-    }, { rootMargin: '600px 0px' });
-    observer.observe(sentinel);
-    return () => observer.disconnect();
-  }, [loadState, hasMore, moreFailed, loadMore]);
+  // A page chosen in the pager: its listings from the top of the results.
+  const choosePage = (next: number) => {
+    const scroller = scrollParent(gridRef.current);
+    if (scroller) scroller.scrollTop = 0;
+    goToPage(next);
+  };
 
   const openListing = (href: string) => {
     // Opened from a category or step, the listing's page shows the trail back.
@@ -300,7 +312,7 @@ export default function MarketplacePage() {
   const isPublic = status === 'signed-out';
 
   let grid: React.ReactNode;
-  if (loadState === 'loading') grid = Array.from({ length: 8 }, (_, i) => <SkeletonCard key={i} />);
+  if (loadState === 'loading') grid = Array.from({ length: pageSize || 9 }, (_, i) => <SkeletonCard key={i} />);
   else if (loadState === 'error') {
     grid = (
       <div className="empty-state is-error" role="alert">
@@ -329,7 +341,7 @@ export default function MarketplacePage() {
       <Head>
         <title>Marketplace · VaRoom</title>
       </Head>
-      <style dangerouslySetInnerHTML={{ __html: MARKETPLACE_STYLES + TRAIL_STYLES }} />
+      <style dangerouslySetInnerHTML={{ __html: MARKETPLACE_STYLES + TRAIL_STYLES + PAGER_STYLES }} />
       <div className={`marketplace-page${isPublic ? ' public-marketplace' : ''}`}>
         {isPublic && (
           <div className="mkt-visitor">
@@ -409,21 +421,11 @@ export default function MarketplacePage() {
             )}
             <div id="grid-view">
               <div className={`grid${revealing ? ' is-revealing' : ''}`} id="results-grid" ref={gridRef} aria-busy={loadState === 'loading'}>{grid}</div>
-              <div ref={sentinelRef} className="mkt-sentinel" aria-hidden="true" />
-              <div className="pagination" id="pagination">
-                {loadState === 'idle' && hasMore && !moreFailed && (
-                  <button type="button" className="pill-btn load-more" disabled={loadingMore} onClick={() => { void loadMore(); }}>
-                    {loadingMore ? 'Loading…' : 'Load more'}
-                  </button>
-                )}
-                {moreFailed && (
-                  <div className="mkt-more-error" role="alert">
-                    <span>More places could not load.</span>
-                    <button type="button" className="pill-btn" onClick={() => { void loadMore(); }}>Try again</button>
-                  </div>
-                )}
-                {loadState === 'idle' && !hasMore && ordered.length > 0 && <p className="mkt-end">You have seen every place.</p>}
-              </div>
+              {loadState === 'idle' && pageSize && (
+                <div className="pagination" id="pagination">
+                  <Pager page={page} pages={pageCount(total, pageSize)} phone={Boolean(phone)} onPage={choosePage} />
+                </div>
+              )}
             </div>
           </main>
         </div>

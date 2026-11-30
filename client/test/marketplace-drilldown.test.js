@@ -61,29 +61,29 @@ test('filters: Buy is sale or both; Rent is rent, both or no purpose; type and b
 
 test('the query narrows the listings themselves (inner join) only when a step filters the details row', async () => {
   const deep = fakeClient({ data: [], error: null });
-  await mkt.fetchListingPage(deep, { q: '', category: 'property', guests: '', path: ['buy', 'apartment', '1'] }, 0);
+  await mkt.fetchListingPage(deep, { q: '', category: 'property', guests: '', path: ['buy', 'apartment', '1'] }, 1, 9);
   assert.match(deep.calls.find((call) => call[0] === 'select')[1], /listing_booking_details!inner\(\*\)/);
   assert.ok(deep.calls.some((call) => call[0] === 'in' && call[1] === 'listing_purpose' && call[2].join() === 'sale,both'));
   assert.ok(deep.calls.some((call) => call[0] === 'eq' && call[1] === 'listing_booking_details.property_type' && call[2] === 'apartment'));
   assert.ok(deep.calls.some((call) => call[0] === 'ilike' && call[1] === 'listing_booking_details.size_or_type' && call[2] === '1 bedroom'));
 
   const rent = fakeClient({ data: [], error: null });
-  await mkt.fetchListingPage(rent, { q: '', category: 'property', guests: '', path: ['rent'] }, 0);
+  await mkt.fetchListingPage(rent, { q: '', category: 'property', guests: '', path: ['rent'] }, 1, 9);
   assert.doesNotMatch(rent.calls.find((call) => call[0] === 'select')[1], /!inner/, 'Buy/Rent is on the listing row: no join');
   assert.ok(rent.calls.some((call) => call[0] === 'or' && call[1] === 'listing_purpose.in.(rent,both),listing_purpose.is.null'));
 
   const none = fakeClient({ data: [], error: null });
-  await mkt.fetchListingPage(none, { q: '', category: 'hotel', guests: '' }, 0);
+  await mkt.fetchListingPage(none, { q: '', category: 'hotel', guests: '' }, 1, 9);
   assert.ok(!none.calls.some((call) => String(call[1]).startsWith('listing_purpose') || String(call[1]).includes('property_type')));
 });
 
 test('each step is its own cached page and list', () => {
   const base = { q: '', category: 'property', guests: '' };
-  assert.notEqual(mkt.pageKey({ ...base, path: ['buy'] }, 0), mkt.pageKey({ ...base, path: ['rent'] }, 0));
-  assert.equal(mkt.pageKey(base, 0), mkt.pageKey({ ...base, path: [] }, 0));
-  mkt.setListSnapshot({ ...base, path: ['buy'] }, { listings: [], hasMore: false, offset: 12, scrollTop: 300 }, 1000);
-  assert.equal(mkt.getListSnapshot({ ...base, path: ['rent'] }, 1000), null);
-  assert.equal(mkt.getListSnapshot({ ...base, path: ['buy'] }, 1000).offset, 12);
+  assert.notEqual(mkt.pageKey({ ...base, path: ['buy'] }, 1, 9), mkt.pageKey({ ...base, path: ['rent'] }, 1, 9));
+  assert.equal(mkt.pageKey(base, 1, 9), mkt.pageKey({ ...base, path: [] }, 1, 9));
+  mkt.setListScroll({ ...base, path: ['buy'] }, 2, 300, 1000);
+  assert.equal(mkt.getListScroll({ ...base, path: ['rent'] }, 2, 1000), null);
+  assert.equal(mkt.getListScroll({ ...base, path: ['buy'] }, 2, 1000), 300);
 });
 
 test('breadcrumb: Marketplace › category › each step, every part linking back with the search words kept', () => {

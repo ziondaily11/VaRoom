@@ -11,7 +11,41 @@ export const CATEGORY_LABELS: Record<string, string> = {
   airbnb: 'Airbnbs', hotel: 'Hotels', venue: 'Event Venues', office: 'Offices', shop: 'Shops', property: 'Property',
 };
 export const CATEGORIES = ['all', ...Object.keys(CATEGORY_LABELS)];
-export const PAGE_SIZE = 12;
+// Marketplace is for fast scanning, so it is paged (Discover is the
+// endless, social feed). Laptops and desktops: three full rows, whatever
+// the columns (9 at three, 12 at four, 18 at six). Phones and tablets, two
+// cards a row: twelve.
+export const DESKTOP_ROWS = 3;
+export const PHONE_PAGE_SIZE = 12;
+export const PHONE_QUERY = '(max-width: 860px)';
+export const pageSizeFor = (columns: number, phone: boolean) => (phone ? PHONE_PAGE_SIZE : DESKTOP_ROWS * Math.max(1, Math.floor(columns) || 1));
+export const pageCount = (total: number, size: number) => Math.max(1, Math.ceil(total / size));
+
+/** The page in the address (?page=3); 1 when missing or not a whole number above 0. */
+export function pageFromQuery(value: unknown): number {
+  const page = typeof value === 'string' && /^\d+$/.test(value) ? parseInt(value, 10) : 1;
+  return page >= 1 ? page : 1;
+}
+
+/**
+ * The pager's buttons: every page when there are few; otherwise the first and
+ * last page, `siblings` either side of the current one, and gaps ("…") between.
+ */
+export function pageItems(current: number, total: number, siblings = 1): Array<number | 'gap'> {
+  if (total <= 2 * siblings + 5) return Array.from({ length: total }, (_, index) => index + 1);
+  const shown = new Set([1, total]);
+  for (let page = current - siblings; page <= current + siblings; page += 1) if (page >= 1 && page <= total) shown.add(page);
+  const pages = Array.from(shown).sort((a, b) => a - b);
+  const items: Array<number | 'gap'> = [];
+  pages.forEach((page, index) => {
+    const before = pages[index - 1];
+    // One page hidden: show it rather than "…".
+    if (before !== undefined && page - before === 2) items.push(page - 1);
+    else if (before !== undefined && page - before > 2) items.push('gap');
+    items.push(page);
+  });
+  return items;
+}
 
 export const MARKETPLACE_SELECT = 'id,title,description,location_text,category,listing_purpose,under_offer,verified,rights_verified,created_at,live_since,tier_rank,host_id,'
   + 'host:profiles!listings_host_id_fkey(full_name,verified,avatar_url,username),'
@@ -204,41 +238,52 @@ export function searchTerm(q: string): string {
 
 export interface ListingPage {
   listings: MarketplaceListing[];
-  /** Rows the server returned (the next page starts after them). */
-  rows: number;
-  hasMore: boolean;
+  /** Every listing the search matches, for the pager. */
+  total: number;
 }
 
 /**
- * One page of publicly listed spaces: active, available and within any paid
- * term. No total is counted (nothing shows it).
+ * One page (`page` from 1, `size` listings) of publicly listed spaces:
+ * active, available and within any paid term, with the total for the pager
+ * counted in the same request.
  */
-export async function fetchListingPage(client: SupabaseClient, search: MarketplaceSearch, offset: number, now: Date = new Date()): Promise<ListingPage> {
+export async function fetchListingPage(client: SupabaseClient, search: MarketplaceSearch, page: number, size: number, now: Date = new Date()): Promise<ListingPage> {
+  const offset = (Math.max(1, page) - 1) * size;
   const filter = pathFilter(search.category, searchPath(search));
   const filtersDetails = Boolean(filter.propertyType || filter.sizeOrType);
-  let query = client
-    .from('listings')
-    // A drill-down step on the details row must narrow the listings themselves, so it joins them (!inner).
-    .select(filtersDetails ? MARKETPLACE_SELECT.replace('listing_booking_details(*)', 'listing_booking_details!inner(*)') : MARKETPLACE_SELECT)
-    .range(offset, offset + PAGE_SIZE - 1)
-    .eq('moderation_status', 'active')
-    .eq('availability_status', 'available')
-    // Online only: within its Silver / Gold term or the host's plan (listings.live_until).
-    .gt('live_until', now.toISOString());
-  if (search.category !== 'all') query = query.eq('category', search.category);
-  if (filter.purposes) {
-    query = filter.includeNoPurpose
-      ? query.or(`listing_purpose.in.(${filter.purposes.join(',')}),listing_purpose.is.null`)
-      : query.in('listing_purpose', filter.purposes);
-  }
-  if (filter.propertyType) query = query.eq('listing_booking_details.property_type', filter.propertyType);
-  if (filter.sizeOrType) query = query.ilike('listing_booking_details.size_or_type', filter.sizeOrType);
-  const term = searchTerm(search.q);
-  if (term) query = query.or(`title.ilike.%${term}%,location_text.ilike.%${term}%,category.ilike.%${term}%`);
   const minGuests = search.guests ? parseInt(search.guests, 10) : null;
-  if (minGuests) query = query.gte('listing_booking_details.max_guests', minGuests);
-  // Gold listings (tier_rank 1) come before Silver and every other listing, newest posted first within each.
-  const { data, error } = await query.order('tier_rank', { ascending: false }).order('live_since', { ascending: false, nullsFirst: false });
+  const rowsFrom = (start: number) => {
+    let query = client
+      .from('listings')
+      // A drill-down step on the details row must narrow the listings themselves, so it joins them (!inner).
+      .select(filtersDetails ? MARKETPLACE_SELECT.replace('listing_booking_details(*)', 'listing_booking_details!inner(*)') : MARKETPLACE_SELECT, { count: 'exact' })
+      .range(start, start + size - 1)
+      .eq('moderation_status', 'active')
+      .eq('availability_status', 'available')
+      // Online only: within its Silver / Gold term or the host's plan (listings.live_until).
+      .gt('live_until', now.toISOString());
+    if (search.category !== 'all') query = query.eq('category', search.category);
+    if (filter.purposes) {
+      query = filter.includeNoPurpose
+        ? query.or(`listing_purpose.in.(${filter.purposes.join(',')}),listing_purpose.is.null`)
+        : query.in('listing_purpose', filter.purposes);
+    }
+    if (filter.propertyType) query = query.eq('listing_booking_details.property_type', filter.propertyType);
+    if (filter.sizeOrType) query = query.ilike('listing_booking_details.size_or_type', filter.sizeOrType);
+    const term = searchTerm(search.q);
+    if (term) query = query.or(`title.ilike.%${term}%,location_text.ilike.%${term}%,category.ilike.%${term}%`);
+    if (minGuests) query = query.gte('listing_booking_details.max_guests', minGuests);
+    // Gold listings (tier_rank 1) come before Silver and every other listing, newest posted first within each.
+    return query.order('tier_rank', { ascending: false }).order('live_since', { ascending: false, nullsFirst: false });
+  };
+  const { data, error, count } = await rowsFrom(offset);
+  // A page past the end (an old link, fewer places now): the server refuses the range,
+  // so the first page says how many there are, and the page moves to the last one.
+  if (error && (error as { code?: string }).code === 'PGRST103' && offset > 0) {
+    const first = await rowsFrom(0);
+    if (first.error) throw first.error;
+    return { listings: [], total: first.count || 0 };
+  }
   if (error) throw error;
   const rows = (data || []) as unknown as MarketplaceListing[];
   // The guests filter applies to the embedded details, so rows are checked too.
@@ -248,47 +293,44 @@ export async function fetchListingPage(client: SupabaseClient, search: Marketpla
       return guests == null || guests >= minGuests;
     })
     : rows;
-  return { listings, rows: rows.length, hasMore: rows.length === PAGE_SIZE };
+  return { listings, total: typeof count === 'number' ? count : offset + rows.length };
 }
 
 // Recent pages per search, for returning to the Marketplace (public data).
 const PAGE_TTL_MS = 2 * 60 * 1000;
 const pages = new Map<string, { page: ListingPage; at: number }>();
 
-export const pageKey = (search: MarketplaceSearch, offset: number) => JSON.stringify([search.q, search.category, search.guests, searchPath(search), offset]);
+export const pageKey = (search: MarketplaceSearch, page: number, size: number) => JSON.stringify([search.q, search.category, search.guests, searchPath(search), page, size]);
 
-export function getCachedPage(search: MarketplaceSearch, offset: number, now: number = Date.now()): ListingPage | null {
-  const entry = pages.get(pageKey(search, offset));
+export function getCachedPage(search: MarketplaceSearch, page: number, size: number, now: number = Date.now()): ListingPage | null {
+  const entry = pages.get(pageKey(search, page, size));
   return entry && now - entry.at < PAGE_TTL_MS ? entry.page : null;
 }
 
-export function setCachedPage(search: MarketplaceSearch, offset: number, page: ListingPage, now: number = Date.now()): void {
-  pages.set(pageKey(search, offset), { page, at: now });
+export function setCachedPage(search: MarketplaceSearch, page: number, size: number, value: ListingPage, now: number = Date.now()): void {
+  pages.set(pageKey(search, page, size), { page: value, at: now });
   if (pages.size > 60) pages.delete(pages.keys().next().value as string);
 }
 
 // ---------- Coming back to the list ----------
 
 /**
- * The list as the guest left it (every page loaded so far and the scroll
- * position), per search, so Back from a listing shows the same places at the
- * same place. In memory only (public data, gone on reload); two minutes, like
- * the pages above.
+ * Where each page was scrolled when the guest left the Marketplace, so Back
+ * from a listing shows the same page at the same place. In memory only; two
+ * minutes, like the pages above.
  */
-export interface ListSnapshot { listings: MarketplaceListing[]; hasMore: boolean; offset: number; scrollTop: number }
+const scrolls = new Map<string, { top: number; at: number }>();
+const scrollKey = (search: MarketplaceSearch, page: number) => JSON.stringify([search.q, search.category, search.guests, searchPath(search), page]);
 
-const snapshots = new Map<string, { snapshot: ListSnapshot; at: number }>();
-const snapshotKey = (search: MarketplaceSearch) => JSON.stringify([search.q, search.category, search.guests, searchPath(search)]);
-
-export function getListSnapshot(search: MarketplaceSearch, now: number = Date.now()): ListSnapshot | null {
-  const entry = snapshots.get(snapshotKey(search));
-  return entry && now - entry.at < PAGE_TTL_MS ? entry.snapshot : null;
+export function getListScroll(search: MarketplaceSearch, page: number, now: number = Date.now()): number | null {
+  const entry = scrolls.get(scrollKey(search, page));
+  return entry && now - entry.at < PAGE_TTL_MS ? entry.top : null;
 }
 
-export function setListSnapshot(search: MarketplaceSearch, snapshot: ListSnapshot, now: number = Date.now()): void {
-  snapshots.delete(snapshotKey(search));
-  snapshots.set(snapshotKey(search), { snapshot, at: now });
-  if (snapshots.size > 20) snapshots.delete(snapshots.keys().next().value as string);
+export function setListScroll(search: MarketplaceSearch, page: number, top: number, now: number = Date.now()): void {
+  scrolls.delete(scrollKey(search, page));
+  scrolls.set(scrollKey(search, page), { top, at: now });
+  if (scrolls.size > 20) scrolls.delete(scrolls.keys().next().value as string);
 }
 
 /**
