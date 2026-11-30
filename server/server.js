@@ -50,6 +50,7 @@ const { resolveChatsRedirect } = require('./lib/chatsRoute');
 const { resolveFrontendRouteRedirect } = require('./lib/frontendRoute');
 const { isRateLimitExempt } = require('./lib/rateLimitKey');
 const { RULES, createRateLimits } = require('./lib/rateLimit');
+const { originLock } = require('./lib/originLock');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -67,6 +68,8 @@ const VIDEO_CLEANUP_INTERVAL_MS = Math.max(
 ) * 60 * 60 * 1000;
 
 app.disable('x-powered-by');
+// Only requests that came through Vercel, once VERCEL_ORIGIN_SECRET is set (lib/originLock.js).
+app.use(originLock());
 app.use((req, res, next) => {
   res.set('X-Content-Type-Options', 'nosniff');
   res.set('X-Frame-Options', 'SAMEORIGIN');

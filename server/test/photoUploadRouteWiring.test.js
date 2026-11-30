@@ -14,9 +14,16 @@ test('the deployed API exposes the signed R2 photo initialization route through 
   assert.match(photoRouteSource, /router\.post\('\/photos\/upload-init'/);
   assert.match(serverSource, /const photoRoutes = require\('\.\/routes\/photoRoutes'\)/);
   assert.match(serverSource, /app\.use\('\/api', photoRoutes\)/);
-  // The /api catch-all (which leaves Next.js's own dynamic routes to Vercel) sends this route to Render.
-  assert.ok(vercelConfig.rewrites.some((rule) => rule.destination === 'https://server-4jlx.onrender.com/api/:path*'
-    && new RegExp(`^${rule.source.replace(':path', '')}$`).test('/api/photos/upload-init')));
+  // client/proxy.ts forwards uploads to Render with the origin secret; the
+  // cached photo-redirect rewrite in vercel.json must not take them.
+  const proxySource = fs.readFileSync(path.join(__dirname, '..', '..', 'client', 'proxy.ts'), 'utf8');
+  const matcher = proxySource.match(/'\/api\/\((.+?)\)'/)[1];
+  assert.ok(new RegExp(`^${matcher}$`).test('photos/upload-init'), 'the proxy forwards uploads');
+  assert.equal(new RegExp(`^${matcher}$`).test('photos/listing-photos/x.jpg'), false, 'photo redirects keep the cached rewrite');
+  const photoRewrite = vercelConfig.rewrites.find((rule) => rule.source.startsWith('/api/photos/'));
+  const rewriteSource = photoRewrite.source.replace('/api/photos/:path', '');
+  assert.equal(new RegExp(`^${rewriteSource}$`).test('upload-init'), false);
+  assert.equal(new RegExp(`^${rewriteSource}$`).test('listing-photos/x.jpg'), true);
 });
 
 test('the mounted photo upload initializer responds instead of falling through as a 404', async () => {
