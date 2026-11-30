@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getSupabaseClient } from '../supabase/client';
 import { browserClearOptions, clearUserData } from '../auth/clearUserData';
 import { isAddAccountCallback, profileStore } from '../auth/session';
+import { useAuth } from '../auth/AuthProvider';
+import type { Profile } from '../types/profile';
 import { clearListingDrafts } from '../listWizard/draftCache';
 
 // One logout and one account switch for the whole app, over the legacy
@@ -22,6 +24,8 @@ export interface LinkedAccount {
   username: string | null;
   avatar_url: string | null;
   role: string | null;
+  /** Only on the signed-in account's row (from its live profile). */
+  verified?: boolean | null;
 }
 
 interface StoredLinkedAccount extends Partial<LinkedAccount> {
@@ -188,9 +192,28 @@ function readLinkedAccounts(): LinkedAccount[] {
   }
 }
 
+/**
+ * The signed-in account's row shows its live profile, exactly as the
+ * sidebar's identity button does, so a name or username changed in
+ * onboarding, Become a Host or Settings shows at once in every account menu.
+ */
+export function withLiveProfile(accounts: LinkedAccount[], profile: Pick<Profile, 'id' | 'full_name' | 'username' | 'avatar_url' | 'role' | 'verified'> | null): LinkedAccount[] {
+  if (!profile) return accounts;
+  return accounts.map((account) => (account.id !== profile.id ? account : {
+    ...account,
+    full_name: profile.full_name,
+    username: profile.username,
+    avatar_url: profile.avatar_url,
+    role: profile.role,
+    verified: profile.verified,
+  }));
+}
+
 /** Linked accounts for the account menu, without their tokens. */
 export function useLinkedAccounts(): LinkedAccount[] {
   const [accounts, setAccounts] = useState<LinkedAccount[]>([]);
+  const { user, profile } = useAuth();
+  const live = profile && user && profile.id === user.id ? profile : null;
 
   useEffect(() => {
     const switcher = window.VaRoomAccountSwitcher;
@@ -222,7 +245,7 @@ export function useLinkedAccounts(): LinkedAccount[] {
     };
   }, []);
 
-  return accounts;
+  return useMemo(() => withLiveProfile(accounts, live), [accounts, live]);
 }
 
 /** The active account from the switcher, without tokens (sidebar placeholder identity). */

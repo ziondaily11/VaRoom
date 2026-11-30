@@ -377,3 +377,27 @@ test('switching while the session watcher reacts to SIGNED_IN does not fail on a
   assert.ok(api.getLinkedAccounts().some((item) => item.id === 'account-b'));
   assert.ok(membershipRequests <= 3, `membership loads for one account are shared (${membershipRequests})`);
 });
+
+test('names come from the server group, never from an older copy saved in this browser', async () => {
+  const storage = new Map();
+  // Saved before the account finished onboarding / became a host.
+  storage.set('varoom_linked_accounts', JSON.stringify([
+    { ...account('account-a', 'access-a', 'refresh-a'), full_name: 'VaRoon Hq', username: 'mentorzion02', avatar_url: 'old.jpg', role: 'client' },
+  ]));
+  const context = createSwitcher(storage, ['account-a', 'account-b']);
+  const client = createMockClient(session('account-a', 'access-a', 'refresh-a'), new Map());
+
+  const members = await context.api.loadLinkedAccounts(client, null, { force: true });
+  const a = members.find((member) => member.id === 'account-a');
+  assert.equal(a.full_name, 'account-a');
+  assert.equal(a.username, 'account-a');
+  assert.equal(a.avatar_url, undefined);
+  assert.equal(a.refresh_token, 'refresh-a', 'the saved sign-in is kept for switching');
+  assert.equal(a.email, 'account-a@example.test');
+
+  // This browser now keeps only what switching needs, also after a token save.
+  await context.api.upsertFromSession(client, session('account-a', 'access-a2', 'refresh-a2'));
+  for (const saved of JSON.parse(storage.get('varoom_linked_accounts'))) {
+    assert.deepEqual(Object.keys(saved).sort(), ['access_token', 'email', 'expires_at', 'id', 'refresh_token']);
+  }
+});

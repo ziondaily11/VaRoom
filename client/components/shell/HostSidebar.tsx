@@ -418,7 +418,7 @@ export default function HostSidebar({ activeNav: explicitActiveNav, rail = false
                     </span>
                     <span className="account-menu-row-info">
                       <span className="account-menu-row-name">
-                        {acct.full_name || 'VaRoom member'}
+                        <MarkedText mark={<VerifiedBadge verified={acct.verified} size={14} />}>{acct.full_name || 'VaRoom member'}</MarkedText>
                       </span>
                       <span className="account-menu-row-username">
                         {acct.username ? `@${acct.username}` : acct.email || ''}
