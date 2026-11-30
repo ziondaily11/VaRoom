@@ -1,7 +1,7 @@
 import { searchTerm } from '../marketplace/marketplace';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { apiFetch } from '../api';
-import { pageAfter, type FeedCursorRow } from '../discover/feedCursor';
+import { pageAfter, postedAt, type FeedCursorRow, type FeedOrder } from '../discover/feedCursor';
 
 // Host home (migrated from legacy-pages/host-home.html): the Discover feed
 // (all available listings, or the host's own), the host's listings at a
@@ -26,6 +26,8 @@ export interface FeedListing {
   rights_verified?: boolean | null;
   availability_status: string | null;
   created_at: string;
+  /** When it last came online after being offline: Discover's posted time and order. */
+  live_since?: string | null;
   host_id: string;
   host: FeedHost | null;
   listing_photos: Array<{ storage_path: string; width?: number | null; height?: number | null }> | null;
@@ -43,7 +45,7 @@ export interface GlanceListing {
 }
 
 // Typed as plain strings so the client's select-string parser stays shallow.
-export const FEED_SELECT: string = 'id,title,description,location_text,category,listing_purpose,supports_stay,supports_table_reservation,under_offer,verified,rights_verified,availability_status,publication_state,live_until,created_at,host_id,host:profiles!listings_host_id_fkey(full_name,verified,avatar_url,username),listing_photos(storage_path,width,height),listing_booking_details(price_amount,price_unit,listing_purpose,units_available)';
+export const FEED_SELECT: string = 'id,title,description,location_text,category,listing_purpose,supports_stay,supports_table_reservation,under_offer,verified,rights_verified,availability_status,publication_state,live_until,live_since,created_at,host_id,host:profiles!listings_host_id_fkey(full_name,verified,avatar_url,username),listing_photos(storage_path,width,height),listing_booking_details(price_amount,price_unit,listing_purpose,units_available)';
 export const GLANCE_SELECT: string = 'id,title,availability_status,paid_listing_until';
 
 export const CATEGORY_TABS: Array<{ value: string; label: string }> = [
@@ -73,6 +75,10 @@ type PageResult = { data?: FeedListing[]; hasMore?: boolean; error?: Error };
 /** One page of the feed; a search (location or @username) returns one page only. */
 export function feedFetcher(client: SupabaseClient, userId: string, onlyMine: boolean, category: string, term: string) {
   const listings = () => client.from('listings').select(FEED_SELECT);
+  // Discover: newest posted first (a listing back after being offline is new). The host's own: newest created.
+  const order: FeedOrder = onlyMine ? 'created_at' : 'live_since';
+  const newest = <Q extends { order: (column: string, options: { ascending: boolean; nullsFirst?: boolean }) => Q }>(query: Q) => query
+    .order(order, { ascending: false, nullsFirst: false }).order('id', { ascending: false });
   // The filters as before: the host's own listings, or every active, available listing.
   const withFilters = (query: ReturnType<typeof listings>) => {
     // Everyone's feed shows online listings only (the host's own offline ones would otherwise appear).
@@ -84,34 +90,33 @@ export function feedFetcher(client: SupabaseClient, userId: string, onlyMine: bo
   return async (offset: number, limit: number, after: FeedCursorRow | null = null): Promise<PageResult> => {
     if (!term) {
       // After the last listing already loaded (offset only without one).
-      const { data, error } = await pageAfter(withFilters(listings())
-        .order('created_at', { ascending: false }).order('id', { ascending: false }), offset, limit, after);
+      const { data, error } = await pageAfter(newest(withFilters(listings())), offset, limit, after, order);
       return error ? { error: new Error(error.message) } : { data: (data || []) as unknown as FeedListing[] };
     }
     if (offset > 0) return { data: [], hasMore: false };
     // Name or area (one filter; characters that would break it are removed), or a host's @username.
     const safeTerm = searchTerm(term.replace(/^@/, ''));
-    const locationQuery = (safeTerm ? withFilters(listings()).or(`title.ilike.%${safeTerm}%,location_text.ilike.%${safeTerm}%`) : withFilters(listings()))
-      .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(limit);
+    const locationQuery = newest(safeTerm ? withFilters(listings()).or(`title.ilike.%${safeTerm}%,location_text.ilike.%${safeTerm}%`) : withFilters(listings())).limit(limit);
     const hosts = await client.from('profiles').select('id').ilike('username', `%${safeTerm || term}%`).limit(100);
     if (hosts.error) return { error: new Error(hosts.error.message) };
     const hostIds = ((hosts.data || []) as Array<{ id: string }>).map((profile) => profile.id);
     const hostQuery = hostIds.length
-      ? withFilters(listings().in('host_id', hostIds)).order('created_at', { ascending: false }).order('id', { ascending: false }).limit(limit)
+      ? newest(withFilters(listings().in('host_id', hostIds))).limit(limit)
       : Promise.resolve({ data: [], error: null });
     const [byLocation, byHost] = await Promise.all([locationQuery, hostQuery]);
     if (byLocation.error) return { error: new Error(byLocation.error.message) };
     if (byHost.error) return { error: new Error(byHost.error.message) };
-    return { data: mergeSearchResults((byLocation.data || []) as unknown as FeedListing[], (byHost.data || []) as unknown as FeedListing[], limit), hasMore: false };
+    return { data: mergeSearchResults((byLocation.data || []) as unknown as FeedListing[], (byHost.data || []) as unknown as FeedListing[], limit, order), hasMore: false };
   };
 }
 
-/** Location and @username matches together: each listing once, newest first. */
-export function mergeSearchResults(byLocation: FeedListing[], byHost: FeedListing[], limit: number): FeedListing[] {
+/** Location and @username matches together: each listing once, newest (posted, or created for the host's own) first. */
+export function mergeSearchResults(byLocation: FeedListing[], byHost: FeedListing[], limit: number, order: FeedOrder = 'live_since'): FeedListing[] {
+  const at = (listing: FeedListing) => new Date(order === 'live_since' ? postedAt(listing) : listing.created_at).getTime();
   const seen = new Set<string>();
   return byLocation.concat(byHost)
     .filter((listing) => (seen.has(listing.id) ? false : (seen.add(listing.id), true)))
-    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime() || String(b.id).localeCompare(String(a.id)))
+    .sort((a, b) => at(b) - at(a) || String(b.id).localeCompare(String(a.id)))
     .slice(0, limit);
 }
 

@@ -15,12 +15,15 @@ const feedWindow = loadTs(path.join(root, 'lib', 'discover', 'feedWindow.ts'));
 
 // ---------- Keyset pages ----------
 
-test('the cursor continues after the last listing shown, newest first, with quoted values', () => {
-  const filter = cursor.feedCursorFilter({ id: 'b7a0-uuid', created_at: '2026-11-01T10:00:00.123+00:00' });
-  assert.equal(filter, 'created_at.lt."2026-11-01T10:00:00.123+00:00",and(created_at.eq."2026-11-01T10:00:00.123+00:00",id.lt."b7a0-uuid")');
+test('the cursor continues after the last listing shown, newest posted first, with quoted values', () => {
+  const row = { id: 'b7a0-uuid', created_at: '2026-01-01T00:00:00+00:00', live_since: '2026-11-01T10:00:00.123+00:00' };
+  assert.equal(cursor.feedCursorFilter(row), 'live_since.lt."2026-11-01T10:00:00.123+00:00",and(live_since.eq."2026-11-01T10:00:00.123+00:00",id.lt."b7a0-uuid")');
+  assert.equal(cursor.feedCursorFilter(row, 'created_at'), 'created_at.lt."2026-01-01T00:00:00+00:00",and(created_at.eq."2026-01-01T00:00:00+00:00",id.lt."b7a0-uuid")', "a host's own listings: by created");
   assert.equal(cursor.feedCursorFilter(null), null);
-  assert.equal(cursor.feedCursorFilter({ id: 'x' }), null, 'no created_at: offset instead');
-  assert.doesNotMatch(cursor.feedCursorFilter({ id: 'a"b', created_at: 't"' }), /a"b|t""/, 'quotes cannot break out of a value');
+  assert.equal(cursor.feedCursorFilter({ id: 'x', created_at: '2026-01-01' }), null, 'no live_since (a page cached before it was read): offset instead');
+  assert.doesNotMatch(cursor.feedCursorFilter({ id: 'a"b', live_since: 't"' }), /a"b|t""/, 'quotes cannot break out of a value');
+  assert.equal(cursor.postedAt(row), row.live_since, 'posted when it last came online');
+  assert.equal(cursor.postedAt({ created_at: '2026-01-01', live_since: null }), '2026-01-01');
 });
 
 function recordingQuery() {
@@ -30,7 +33,7 @@ function recordingQuery() {
 }
 
 test('a page after the first uses the cursor when the previous row is known, the offset otherwise', () => {
-  const after = { id: 'L12', created_at: '2026-11-01T10:00:00+00:00' };
+  const after = { id: 'L12', live_since: '2026-11-01T10:00:00+00:00' };
   let q = recordingQuery();
   cursor.pageAfter(q.query, 12, 12, after);
   assert.deepEqual(q.ops.map(([op]) => op), ['or', 'limit']);
@@ -52,10 +55,22 @@ test('Host home asks for rows after the last loaded listing', async () => {
       return (...args) => { ops.push([prop, ...args]); return chain; };
     },
   });
-  await hh.feedFetcher({ from: () => chain }, 'U1', false, 'all', '')(12, 12, { id: 'L12', created_at: '2026-11-01T10:00:00+00:00' });
-  assert.ok(ops.some(([op, filter]) => op === 'or' && /created_at\.lt\./.test(filter)));
+  const after = { id: 'L12', created_at: '2026-01-01T00:00:00+00:00', live_since: '2026-11-01T10:00:00+00:00' };
+  await hh.feedFetcher({ from: () => chain }, 'U1', false, 'all', '')(12, 12, after);
+  assert.ok(ops.some(([op, filter]) => op === 'or' && /^live_since\.lt\./.test(filter)));
+  assert.deepEqual(ops.filter(([op]) => op === 'order').map(([, column, options]) => [column, options.nullsFirst]), [['live_since', false], ['id', undefined]],
+    'Discover: newest posted first, so a listing back after being offline is at the top');
   assert.ok(ops.some(([op, count]) => op === 'limit' && count === 12));
   assert.ok(!ops.some(([op]) => op === 'range'));
+
+  ops.length = 0;
+  await hh.feedFetcher({ from: () => chain }, 'U1', true, 'all', '')(12, 12, after);
+  assert.ok(ops.some(([op, filter]) => op === 'or' && /^created_at\.lt\./.test(filter)));
+  assert.equal(ops.find(([op]) => op === 'order')[1], 'created_at', "the host's own listings: newest created first");
+
+  ops.length = 0;
+  await hh.feedFetcher({ from: () => chain }, 'U1', false, 'all', 'kilimani')(0, 12, null);
+  assert.ok(ops.filter(([op]) => op === 'order').every(([, column]) => column === 'live_since' || column === 'id'), 'search: newest posted first too');
 });
 
 test('the feed cache hands each page fetcher the last listing of the page before (as the server sent it)', async () => {
@@ -78,8 +93,13 @@ test('the feed cache hands each page fetcher the last listing of the page before
 });
 
 test('both feeds page through the cursor', () => {
-  assert.match(read('pages', 'client-home.tsx'), /pageAfter\(listingQuery\(\)\.order\('created_at', \{ ascending: false \}\)\.order\('id', \{ ascending: false \}\), offset, limit, after\)/);
-  assert.match(read('lib', 'hostHome', 'hostHome.ts'), /pageAfter\(withFilters\(listings\(\)\)/);
+  const clientHome = read('pages', 'client-home.tsx');
+  assert.match(clientHome, /pageAfter\(listingQuery\(\)\.order\('live_since', \{ ascending: false, nullsFirst: false \}\)\.order\('id', \{ ascending: false \}\), offset, limit, after\)/);
+  assert.equal((clientHome.match(/order\('live_since', \{ ascending: false, nullsFirst: false \}\)\s*\.order\('id', \{ ascending: false \}\)/g) || []).length, 3,
+    'Discover, its search and @username matches: newest posted first');
+  assert.match(clientHome, /\{timeAgo\(postedAt\(listing\)\)\}/);
+  assert.match(read('components', 'hostHome', 'FeedCard.tsx'), /<div className="card-time">\{timeAgo\(postedAt\(listing\)\)\}<\/div>/, 'Host Home shows the same posted time');
+  assert.match(read('lib', 'hostHome', 'hostHome.ts'), /pageAfter\(newest\(withFilters\(listings\(\)\)\), offset, limit, after, order\)/);
 });
 
 // ---------- The rendering window ----------

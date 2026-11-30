@@ -6,6 +6,7 @@ import { useVideoPlayer } from '../media/lazyVideoPlayer';
 import { timeAgo, type FeedListing } from '../../lib/hostHome/hostHome';
 import { MOBILE_QUERY, sizeStage } from '../../lib/hostHome/mediaStage';
 import { FEED_PHOTO_SIZES, feedImageHints, feedPhotoSrcSet, isSlideNear } from '../../lib/discover/feedMedia';
+import { postedAt } from '../../lib/discover/feedCursor';
 import type { FeedLikeState } from '../../lib/listings/listingLikes';
 import { hostProfilePath } from '../../lib/profile/usernames';
 import { ICONS, Svg } from './hostHomeIcons';
@@ -264,7 +265,7 @@ export default function FeedCard(props: Props) {
             {' · '}<MapLink target={{ kind: 'listing', id: listing.id }} className="card-map-link">View on Map</MapLink>
           </div>
         </div>
-        <div className="card-time">{timeAgo(listing.created_at)}</div>
+        <div className="card-time">{timeAgo(postedAt(listing))}</div>
         {own ? (
           <HostListingMenu listing={listing} notify={notify} onChange={onChange} onDeleted={onDeleted} />
         ) : (

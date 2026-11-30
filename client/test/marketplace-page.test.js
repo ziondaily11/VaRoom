@@ -108,6 +108,11 @@ test('newest first; a looking-soon client sees their categories first only in th
   assert.deepEqual(mkt.orderListings(homes, all, ['rent']).map((l) => l.id), ['rent', 'both', 'hotel', 'sale']);
   assert.deepEqual(mkt.orderListings(homes, all, ['property']).map((l) => l.id), ['rent', 'both', 'sale', 'hotel'], 'an older property pick matches all property');
   assert.match(mkt.MARKETPLACE_SELECT, /,listing_purpose,/);
+  // A listing paid for again after its 30 days (or relisted) is newest by when it was posted again.
+  const back = listing({ id: 'back', category: 'property', created_at: '2026-01-01T00:00:00Z', live_since: '2026-10-05T00:00:00Z' });
+  assert.deepEqual(mkt.orderListings([...homes, back], { q: 'x', category: 'all', guests: '' }, []).map((l) => l.id)[0], 'back');
+  assert.match(mkt.MARKETPLACE_SELECT, /,live_since,/);
+  assert.match(read('lib', 'marketplace', 'marketplace.ts'), /\.order\('tier_rank', \{ ascending: false \}\)\.order\('live_since', \{ ascending: false, nullsFirst: false \}\)/);
 });
 
 test('recent pages are reused for two minutes', () => {

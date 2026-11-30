@@ -47,7 +47,7 @@ test('all Discover feed branches require active moderation and available status'
   assert.match(listingQueryBlock, /\.eq\('moderation_status', 'active'\)/);
   assert.match(listingQueryBlock, /\.eq\('availability_status', 'available'\)/);
   // Pages continue after the last loaded listing, by offset only without one (client/lib/discover/feedCursor.ts).
-  assert.match(discoverPage, /pageAfter\(listingQuery\(\)\.order\('created_at', \{ ascending: false \}\)\.order\('id', \{ ascending: false \}\), offset, limit, after\)/);
+  assert.match(discoverPage, /pageAfter\(listingQuery\(\)\.order\('live_since', \{ ascending: false, nullsFirst: false \}\)\.order\('id', \{ ascending: false \}\), offset, limit, after\)/);
   // Saved listings moved to Profile → Saved (lib/bookmarks): they come through the listings read policy,
   // which shows other people only published, active listings of active hosts.
   const bookmarks = fs.readFileSync(path.join(repositoryRoot, 'client', 'lib', 'bookmarks', 'bookmarks.ts'), 'utf8');

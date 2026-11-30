@@ -54,7 +54,7 @@ interface LikeSummary { listing_id: string; like_count: number | string | null; 
 import { fetchClientHomeVideoMetadata, resolveClientHomePlayback } from '../lib/clientHomeVideoMetadataCache';
 import { startListingChat } from '../lib/chat/startChat';
 import { useFeedScrollRoot, useFeedWindow, useLoadMore } from '../lib/discover/feedWindow';
-import { pageAfter, type FeedCursorRow } from '../lib/discover/feedCursor';
+import { pageAfter, postedAt, type FeedCursorRow } from '../lib/discover/feedCursor';
 import { feedImageHints, feedPhotoSrcSet, isSlideNear, previewPhotoUrl } from '../lib/discover/feedMedia';
 import { afterFeedSettles } from '../lib/discover/deferredWork';
 import { MapLink } from '../components/maps/LocationCard';
@@ -593,7 +593,7 @@ function ListingCard({
               <MapLink target={{ kind: 'listing', id: listing.id }} className={styles.mapLink}>View on Map</MapLink>
             </div>
           </div>
-          <time className={styles.time}>{timeAgo(listing.live_since || listing.created_at)}</time>
+          <time className={styles.time}>{timeAgo(postedAt(listing))}</time>
           {!ownListing && (
             <div className={styles.menuWrap} ref={menuRef}>
               <button
@@ -988,7 +988,7 @@ export default function ClientHome() {
 
     if (!term) {
       // After the last listing already loaded (offset only without one).
-      const page = await pageAfter(listingQuery().order('created_at', { ascending: false }).order('id', { ascending: false }), offset, limit, after)
+      const page = await pageAfter(listingQuery().order('live_since', { ascending: false, nullsFirst: false }).order('id', { ascending: false }), offset, limit, after)
         .overrideTypes<Listing[], { merge: false }>();
       return page.error ? { error: page.error } : { data: page.data || [] };
     }
@@ -998,14 +998,14 @@ export default function ClientHome() {
     const safeTerm = searchTerm(term.replace(/^@/, ''));
     const [locationResult, hostsResult] = await Promise.all([
       (safeTerm ? listingQuery().or(`title.ilike.%${safeTerm}%,location_text.ilike.%${safeTerm}%`) : listingQuery())
-        .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(limit),
+        .order('live_since', { ascending: false, nullsFirst: false }).order('id', { ascending: false }).limit(limit),
       client.from('profiles').select('id').ilike('username', `%${safeTerm || term}%`).limit(100),
     ]);
     if (locationResult.error) return { error: locationResult.error };
     if (hostsResult.error) return { error: hostsResult.error };
     const hostIds = ((hostsResult.data || []) as Array<{ id: string }>).map((profile) => profile.id);
     const hostResult = hostIds.length > 0
-      ? await listingQuery().in('host_id', hostIds).order('created_at', { ascending: false })
+      ? await listingQuery().in('host_id', hostIds).order('live_since', { ascending: false, nullsFirst: false })
         .order('id', { ascending: false }).limit(limit)
       : { data: [], error: null };
     if (hostResult.error) return { error: hostResult.error };
