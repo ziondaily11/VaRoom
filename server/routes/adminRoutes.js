@@ -18,6 +18,10 @@ const { scheduleVariants } = require('../lib/photoVariants');
 
 const SESSION_COOKIE = 'varoom_admin_session';
 const SESSION_TTL_SECONDS = 60 * 60 * 8;
+const TEMP_PASSWORD_HOURS = 24;
+const MIN_PASSWORD_LENGTH = 12;
+// What a session that must set a new password first may reach.
+const PASSWORD_CHANGE_PATHS = new Set(['/session', '/logout', '/me/password']);
 const SUPPORT_FROM = process.env.RESEND_FROM_EMAIL || 'VaRoom Support <support@varoom.co.ke>';
 
 // Escapes all five HTML-special characters to prevent XSS in generated email HTML.
@@ -61,6 +65,13 @@ function encodeSession(adminId) {
   return `${payload}.${signature}`;
 }
 
+/** A random password without look-alike characters, in groups of five: "rK7YM-b4JUB-gdiES-wfNVW". */
+function temporaryPassword() {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+  return Array.from(crypto.randomBytes(20), (byte) => alphabet[byte % alphabet.length]).join('').match(/.{5}/g).join('-');
+}
+
+/** Returns { adminId, issuedAt } (seconds) for a valid session, or null. */
 function decodeSession(value) {
   const secret = process.env.ADMIN_SESSION_SECRET;
   if (!secret) return null; // Admin panel is not configured — reject all sessions.
@@ -69,8 +80,10 @@ function decodeSession(value) {
   const payload = `${adminId}.${expires}`;
   const expected = crypto.createHmac('sha256', secret).update(payload).digest('hex');
   if (signature.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) return null;
-  return adminId;
+  return { adminId, issuedAt: Number(expires) - SESSION_TTL_SECONDS };
 }
+
+const sessionCookie = (adminId) => `${SESSION_COOKIE}=${encodeURIComponent(encodeSession(adminId))}; HttpOnly; SameSite=Lax;${process.env.NODE_ENV === 'production' ? ' Secure;' : ''} Max-Age=${SESSION_TTL_SECONDS}; Path=/`;
 
 function requireAdmin(supabaseAdmin) {
   return async (req, res, next) => {
@@ -78,11 +91,19 @@ function requireAdmin(supabaseAdmin) {
       const separator = part.indexOf('=');
       return [part.slice(0, separator).trim(), decodeURIComponent(part.slice(separator + 1).trim())];
     }));
-    const adminId = decodeSession(cookies[SESSION_COOKIE] || req.headers['x-admin-session']);
-    if (!adminId) return res.status(401).json({ error: 'Admin authentication required' });
-    const { data: admin, error } = await supabaseAdmin.from('admins')
-      .select('id,name,email,role,last_login_at,totp_enabled_at,photo_key').eq('id', adminId).maybeSingle();
-    if (error || !admin) return res.status(401).json({ error: 'Invalid admin session' });
+    const session = decodeSession(cookies[SESSION_COOKIE] || req.headers['x-admin-session']);
+    if (!session) return res.status(401).json({ error: 'Admin authentication required' });
+    const { data: row, error } = await supabaseAdmin.from('admins')
+      .select('id,name,email,role,last_login_at,totp_enabled_at,photo_key,password_set_at,must_change_password').eq('id', session.adminId).maybeSingle();
+    if (error || !row) return res.status(401).json({ error: 'Invalid admin session' });
+    // A password changed (or a temporary one given) after sign-in ends the session.
+    const { password_set_at: passwordSetAt, ...admin } = row;
+    if (passwordSetAt && session.issuedAt < Math.floor(new Date(passwordSetAt).getTime() / 1000)) {
+      return res.status(401).json({ error: 'Your password changed. Please sign in again.' });
+    }
+    if (admin.must_change_password && !PASSWORD_CHANGE_PATHS.has(req.path)) {
+      return res.status(403).json({ error: 'Set a new password first', password_change_required: true });
+    }
     req.admin = admin;
     return next();
   };
@@ -274,11 +295,22 @@ function createAdminRoutes(supabaseAdmin) {
       if (!valid) return fail('That code is not right. Check your authenticator app and try again.', { code_required: true });
     }
 
+    // A temporary password works once, within its time: it is replaced by an
+    // unusable one now, and this session can only set a new password.
+    const update = { last_login_at: new Date().toISOString(), failed_logins: 0, locked_until: null };
+    if (admin.must_change_password) {
+      if (!admin.temp_password_expires_at || new Date(admin.temp_password_expires_at).getTime() < now) {
+        return res.status(401).json({ error: 'This temporary password has expired. Ask a super admin for a new one.' });
+      }
+      Object.assign(update, { password_hash: await hashPassword(crypto.randomBytes(32).toString('hex')), temp_password_expires_at: null });
+    }
+
     // Success — clear the failure record and issue a session.
     loginFailTracker.delete(email);
-    await supabaseAdmin.from('admins').update({ last_login_at: new Date().toISOString(), failed_logins: 0, locked_until: null }).eq('id', admin.id);
-    res.set('Set-Cookie', `${SESSION_COOKIE}=${encodeURIComponent(encodeSession(admin.id))}; HttpOnly; SameSite=Lax;${process.env.NODE_ENV === 'production' ? ' Secure;' : ''} Max-Age=${SESSION_TTL_SECONDS}; Path=/`);
-    return res.json({ admin: { id: admin.id, name: admin.name, email: admin.email, role: admin.role, totp_enabled: Boolean(admin.totp_enabled_at) } });
+    const { error: updateError } = await supabaseAdmin.from('admins').update(update).eq('id', admin.id);
+    if (updateError) return res.status(502).json({ error: 'Unable to sign in right now' });
+    res.set('Set-Cookie', sessionCookie(admin.id));
+    return res.json({ admin: { id: admin.id, name: admin.name, email: admin.email, role: admin.role, totp_enabled: Boolean(admin.totp_enabled_at), must_change_password: Boolean(admin.must_change_password) } });
   });
 
   router.post('/logout', adminAuth, (req, res) => {
@@ -288,8 +320,29 @@ function createAdminRoutes(supabaseAdmin) {
 
   router.get('/session', adminAuth, (req, res) => {
     const { totp_enabled_at: totpEnabledAt, ...admin } = req.admin;
-    return res.json({ admin: { ...admin, totp_enabled: Boolean(totpEnabledAt) } });
+    return res.json({ admin: { ...admin, totp_enabled: Boolean(totpEnabledAt), must_change_password: Boolean(admin.must_change_password) } });
   });
+
+  // The signed-in admin sets a new password: with the current one, or after
+  // signing in with a temporary password. Other sessions end; this one goes on.
+  router.post('/me/password', adminAuth, caught(async (req, res) => {
+    const current = String(req.body && req.body.currentPassword || '');
+    const next = String(req.body && req.body.newPassword || '');
+    if (next.length < MIN_PASSWORD_LENGTH) return res.status(400).json({ error: `Use at least ${MIN_PASSWORD_LENGTH} characters.` });
+    if (!req.admin.must_change_password) {
+      const { data, error } = await supabaseAdmin.from('admins').select('password_hash').eq('id', req.admin.id).maybeSingle();
+      if (error) throw error;
+      if (!data || !(await verifyPassword(current, data.password_hash))) return res.status(400).json({ error: 'Your current password is not right.' });
+      if (current === next) return res.status(400).json({ error: 'Choose a password different from the current one.' });
+    }
+    const { error } = await supabaseAdmin.from('admins').update({
+      password_hash: await hashPassword(next), password_set_at: new Date().toISOString(), must_change_password: false, temp_password_expires_at: null,
+    }).eq('id', req.admin.id);
+    if (error) throw error;
+    await logActivity(req.admin, 'admin_password_changed', 'admin', req.admin.id, null);
+    res.set('Set-Cookie', sessionCookie(req.admin.id));
+    return res.json({ changed: true });
+  }));
 
   // Two-step sign-in for the signed-in admin: set up (a new secret, shown
   // once), confirm with a first code to turn it on, or turn it off with a code.
@@ -1242,6 +1295,24 @@ function createAdminRoutes(supabaseAdmin) {
     await logActivity(req.admin, 'admin_two_step_reset', 'admin', data.id, null, { email: data.email });
     return res.json({ reset: true });
   });
+
+  // For an admin who cannot sign in: a temporary password, shown once to the
+  // super admin who passes it on. It works for one sign-in within 24 hours;
+  // the admin's current password and sessions stop working now.
+  router.post('/admins/:id/temporary-password', ...superAdmin, caught(async (req, res) => {
+    if (req.params.id === req.admin.id) return res.status(400).json({ error: 'Change your own password from the Admins page' });
+    const password = temporaryPassword();
+    const expiresAt = new Date(Date.now() + TEMP_PASSWORD_HOURS * 3600000).toISOString();
+    const { data, error } = await supabaseAdmin.from('admins').update({
+      password_hash: await hashPassword(password), password_set_at: new Date().toISOString(), must_change_password: true, temp_password_expires_at: expiresAt,
+      failed_logins: 0, locked_until: null, invite_token_hash: null, invite_expires_at: null,
+    }).eq('id', req.params.id).select('id,email').maybeSingle();
+    if (error) throw error;
+    if (!data) return res.status(404).json({ error: 'Admin not found' });
+    await logActivity(req.admin, 'admin_temporary_password', 'admin', data.id, String(req.body && req.body.reason || '').trim() || null, { email: maskEmail(data.email) });
+    res.set('Cache-Control', 'private, no-store');
+    return res.json({ password, expiresAt });
+  }));
 
   router.post('/admins', ...superAdmin, async (req, res) => {
     const { name, email, role } = req.body || {};

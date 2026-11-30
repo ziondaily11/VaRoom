@@ -122,6 +122,8 @@ const ACTION_LABELS: Record<string, string> = {
   admin_two_step_enabled: 'turned on two-step sign-in',
   admin_two_step_disabled: 'turned off two-step sign-in',
   admin_two_step_reset: "reset an admin's two-step sign-in",
+  admin_temporary_password: "gave an admin a temporary password",
+  admin_password_changed: "changed their password",
 };
 
 export const actionLabel = (action: string) => ACTION_LABELS[action] || humanize(action).toLowerCase();
