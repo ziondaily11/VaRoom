@@ -230,10 +230,8 @@ test('photo GETs are not counted; everything else still is', () => {
   assert.equal(isRateLimitExempt(request({}, { path: '/chat/photos/x' })), false);
 });
 
-test('server.js keys the /api limit on the visitor and skips photo requests', () => {
+test('server.js counts every /api request per account or visitor, and skips photo requests', () => {
   const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
-  const limiter = server.slice(server.indexOf('const apiRequestTracker = new Map();'), server.indexOf("ERROR_CODES.RATE_LIMITED);"));
-  assert.match(limiter, /if \(isRateLimitExempt\(req\)\) return next\(\);/);
-  assert.match(limiter, /const key = visitorIp\(req\);/);
-  assert.doesNotMatch(limiter, /const key = req\.ip/);
+  assert.ok(server.includes("app.use('/api', rateLimits.perRequester(RULES.apiVisitor, RULES.apiAccount, isRateLimitExempt));"));
+  assert.doesNotMatch(server, /apiRequestTracker|req\.ip\b/);
 });

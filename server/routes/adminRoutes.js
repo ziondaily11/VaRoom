@@ -13,6 +13,7 @@ const { healthReport, attentionCounts, accountCounts } = require('../lib/adminHe
 const { signedDocumentUrl } = require('../lib/listingDocumentAccess');
 const hostVerification = require('../lib/hostVerification');
 const holds = require('../lib/verificationHolds');
+const { RULES: RATE_RULES, createLimiter } = require('../lib/rateLimit');
 const mediaStorageService = require('../lib/mediaStorageService');
 const { scheduleVariants } = require('../lib/photoVariants');
 
@@ -164,12 +165,12 @@ function createAdminRoutes(supabaseAdmin) {
   const propertyNewsUrl = (process.env.PROPERTY_NEWS_API_URL || '').replace(/\/$/, '');
   const propertyNewsAdminApiKey = (process.env.PROPERTY_NEWS_ADMIN_API_KEY || '').trim();
 
-  // Per-email brute-force protection for the admin login endpoint.
-  // Addresses that are not admins are throttled here; an admin's own row
-  // carries its lockout (lib/adminSecurity.js), shared by every instance.
-  const loginFailTracker = new Map(); // email -> { count, lockedUntil }
-  const LOGIN_MAX_ATTEMPTS = 5;
-  const LOGIN_LOCKOUT_MS = 15 * 60 * 1000; // 15 minutes
+  // Per-email brute-force protection for the admin login endpoint: emails
+  // that are not admins get 5 failures per 15 minutes here; an admin's own
+  // row carries its lockout (lib/adminSecurity.js). Each address also has
+  // 20 attempts per 15 minutes (server.js, lib/rateLimit.js).
+  const loginFailures = createLimiter();
+  setInterval(() => loginFailures.prune(), 5 * 60 * 1000).unref();
 
   async function propertyNewsRequest(path, options = {}) {
     if (!propertyNewsUrl || !propertyNewsAdminApiKey) {
@@ -261,9 +262,8 @@ function createAdminRoutes(supabaseAdmin) {
 
     // Brute-force protection: check lockout before touching the database.
     const now = Date.now();
-    const attempt = loginFailTracker.get(email) || { count: 0, lockedUntil: 0 };
-    if (attempt.lockedUntil > now) {
-      const waitSeconds = Math.ceil((attempt.lockedUntil - now) / 1000);
+    const waitSeconds = loginFailures.check(RATE_RULES.adminLoginEmail, email);
+    if (waitSeconds) {
       res.set('Retry-After', String(waitSeconds));
       return res.status(429).json({ error: `Too many failed attempts. Try again in ${waitSeconds}s.` });
     }
@@ -279,8 +279,7 @@ function createAdminRoutes(supabaseAdmin) {
       if (admin) {
         await supabaseAdmin.from('admins').update(security.failedAttempt(admin)).eq('id', admin.id);
       } else {
-        const newCount = attempt.count + 1;
-        loginFailTracker.set(email, { count: newCount, lockedUntil: newCount >= LOGIN_MAX_ATTEMPTS ? now + LOGIN_LOCKOUT_MS : attempt.lockedUntil });
+        loginFailures.take(RATE_RULES.adminLoginEmail, email);
       }
       return res.status(401).json({ error: message, ...extra });
     };
@@ -305,8 +304,7 @@ function createAdminRoutes(supabaseAdmin) {
       Object.assign(update, { password_hash: await hashPassword(crypto.randomBytes(32).toString('hex')), temp_password_expires_at: null });
     }
 
-    // Success — clear the failure record and issue a session.
-    loginFailTracker.delete(email);
+    // Success: issue a session.
     const { error: updateError } = await supabaseAdmin.from('admins').update(update).eq('id', admin.id);
     if (updateError) return res.status(502).json({ error: 'Unable to sign in right now' });
     res.set('Set-Cookie', sessionCookie(admin.id));
