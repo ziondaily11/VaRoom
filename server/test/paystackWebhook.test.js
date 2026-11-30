@@ -383,23 +383,18 @@ test('subscription upgrades cancel the replaced Paystack subscription without pe
   assert.equal(Object.hasOwn(persisted.provider_payload.replaces_subscription, 'token'), false);
 });
 
-test('a confirmed plan payment keeps the host\'s listings online through the paid month; only those that were offline count as posted that day', async () => {
+test('a confirmed plan payment keeps the host\'s listings online through the paid month and counts them as posted that day', async () => {
   listingUpdates.length = 0;
   const db = paymentSupabase();
   await applyVerifiedTransaction(db, { id: 10, reference: 'ref', status: 'success', amount: 130000, currency: 'KES', paid_at: '2026-11-26T09:00:00.000Z', metadata: { host_id: 'host-1', plan_id: 'growth' } });
   const subscription = db.updates.find((entry) => entry.table === 'host_subscriptions').value;
-  assert.equal(listingUpdates.length, 2);
-  const [posted, online] = listingUpdates;
-  // A legacy (Growth) plan covers Airbnb, Hotel and Venue listings.
-  const covered = { host_id: 'host-1', category: ['airbnb', 'hotel', 'venue'], publication_state: 'published', paid_listing_until: null };
-  // First, while live_until still says which were offline: those count as posted on the payment day.
-  assert.deepEqual(posted.value, { live_since: '2026-11-26T09:00:00.000Z' });
-  assert.deepEqual(posted.filters, covered);
-  assert.equal(posted.or, 'live_until.is.null,live_until.lte."2026-11-25T09:00:00.000Z"',
-    'offline for more than a day before the payment: posted that day; online through the renewal (or a charge landing just after the period end): keep their date');
-  assert.deepEqual(online.value, { live_until: subscription.current_period_end });
-  assert.deepEqual(online.filters, covered, 'only this host\'s published plan listings; a Silver / Gold term is never shortened');
-  assert.equal(online.or, undefined, 'every covered listing stays online');
+  assert.equal(listingUpdates.length, 1);
+  const [update] = listingUpdates;
+  // A legacy (Growth) plan covers Airbnb, Hotel and Venue listings; each paid month starts Discover's count again.
+  assert.deepEqual(update.value, { live_until: subscription.current_period_end, live_since: '2026-11-26T09:00:00.000Z' });
+  assert.deepEqual(update.filters, { host_id: 'host-1', category: ['airbnb', 'hotel', 'venue'], publication_state: 'published', paid_listing_until: null },
+    'only this host\'s published plan listings; a Silver / Gold term is never shortened');
+  assert.equal(update.or, undefined, 'every covered listing, online through the renewal or not');
 
   listingUpdates.length = 0;
   const failed = paymentSupabase();
@@ -414,11 +409,10 @@ test('a plan with a listing cap keeps only that many listings online: the ones o
   const db = { from: () => { const table = listingsTable(); const select = table.select; table.select = () => { picks.push(true); return select(); }; return table; } };
   await extendPlanListings(db, { hostId: 'host-1', niche: 'airbnb', until: '2026-12-27T00:00:00.000Z', since: '2026-11-27T00:00:00.000Z', limit: 2 });
   assert.equal(picks.length, 1);
-  assert.equal(listingUpdates.length, 2);
-  for (const update of listingUpdates) {
-    assert.deepEqual(update.filters.id, ['listing-new', 'listing-mid']);
-    assert.deepEqual(update.filters.category, ['airbnb']);
-  }
+  assert.equal(listingUpdates.length, 1);
+  const [update] = listingUpdates;
+  assert.deepEqual(update.filters.id, ['listing-new', 'listing-mid']);
+  assert.deepEqual(update.filters.category, ['airbnb']);
   const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'lib', 'listingLive.js'), 'utf8');
   assert.match(source, /\.eq\('availability_status', 'available'\)\s*\.order\('live_until', \{ ascending: false, nullsFirst: false \}\)\.order\('created_at', \{ ascending: false \}\)\.limit\(limit\)/,
     'paused listings never take a place');
@@ -428,6 +422,28 @@ test('a plan with a listing cap keeps only that many listings online: the ones o
   await extendPlanListings(db, { hostId: 'host-1', niche: 'hotel', until: '2026-12-27T00:00:00.000Z', since: '2026-11-27T00:00:00.000Z', limit: null });
   assert.equal(picks.length, 0, 'no cap (Hotel, older plans): every published listing');
   assert.equal(listingUpdates[0].filters.id, undefined);
+});
+
+test('no listing online looks older than 30 days: an older posted date counts as now, hourly', async () => {
+  const { refreshPostedDates, POSTED_MAX_MS } = require('../lib/listingLive');
+  assert.equal(POSTED_MAX_MS, 30 * 24 * 60 * 60 * 1000);
+  let call;
+  const query = {
+    gt: (column, value) => { call.gt = [column, value]; return query; },
+    or: (filter) => { call.or = filter; return query; },
+    select: async (columns) => { call.select = columns; return { data: [{ id: 'a' }, { id: 'b' }], error: null }; },
+  };
+  const db = { from: (table) => ({ update: (value) => { call = { table, value }; return query; } }) };
+  const now = new Date('2026-12-31T12:00:00.000Z');
+  assert.equal(await refreshPostedDates(db, now), 2);
+  assert.deepEqual(call, {
+    table: 'listings', value: { live_since: '2026-12-31T12:00:00.000Z' },
+    gt: ['live_until', '2026-12-31T12:00:00.000Z'], or: 'live_since.is.null,live_since.lt."2026-12-01T12:00:00.000Z"', select: 'id',
+  }, 'only listings still online whose posted date is over 30 days old (a long free plan)');
+  const failing = { from: () => ({ update: () => ({ gt: () => ({ or: () => ({ select: async () => ({ data: null, error: { message: 'x' } }) }) }) }) }) };
+  await assert.rejects(refreshPostedDates(failing, now), /Unable to refresh the posted dates/);
+  const server = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'server.js'), 'utf8');
+  assert.match(server, /scheduleJob\('Posted dates', \{ first: 6 \* 60 \* 1000, every: 60 \* 60 \* 1000 \},\s*\(\) => refreshPostedDates\(supabaseAdmin\)/);
 });
 
 test('a monthly renewal keeps the plan\'s listings online for the new month, counting from the renewal', () => {

@@ -29,6 +29,7 @@ const createSupportInboundRoutes = require('./routes/supportInboundRoutes');
 const supportInbox = require('./lib/supportInbox');
 const adminMoney = require('./lib/adminMoney');
 const { scheduleJob } = require('./lib/jobHealth');
+const { refreshPostedDates } = require('./lib/listingLive');
 const { runFullCleanup } = require('./lib/videoCleanup');
 const { MAX_JSON_BYTES, validateJsonPayload, ValidationError, uuid, text, number } = require('./lib/inputValidation');
 const { ERROR_CODES, sendError } = require('./lib/apiResponse');
@@ -863,6 +864,12 @@ scheduleJob('Ended suspensions', { first: 75 * 1000, every: 10 * 60 * 1000 },
 // Support tickets answered with no word back for 7 days are closed (hourly).
 scheduleJob('Quiet support tickets', { first: 4 * 60 * 1000, every: 60 * 60 * 1000 },
   () => supportInbox.closeStaleTickets(supabaseAdmin), (count) => (count ? `Closed ${count} quiet support ticket(s).` : null));
+
+// No listing online looks older than 30 days on Discover: one still online
+// after 30 days on the same posted date (a long free plan) counts as posted
+// now (hourly; lib/listingLive.js).
+scheduleJob('Posted dates', { first: 6 * 60 * 1000, every: 60 * 60 * 1000 },
+  () => refreshPostedDates(supabaseAdmin), (count) => (count ? `Refreshed ${count} listing posted date(s).` : null));
 
 // Free plans from VaRoom end when their time is up, so the host can pay for one (hourly).
 scheduleJob('Free plans', { first: 5 * 60 * 1000, every: 60 * 60 * 1000 },
