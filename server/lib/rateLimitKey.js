@@ -39,4 +39,4 @@ function isRateLimitExempt(req) {
   return (req.method === 'GET' || req.method === 'HEAD') && req.path.startsWith('/photos/');
 }
 
-module.exports = { visitorIp, isRateLimitExempt, ORIGIN_SECRET_HEADER };
+module.exports = { visitorIp, isRateLimitExempt, secretMatches, ORIGIN_SECRET_HEADER };
