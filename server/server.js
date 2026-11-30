@@ -48,7 +48,8 @@ const { resolveClientHomeRedirect } = require('./lib/clientHomeRoute');
 const { resolveNotificationsRedirect } = require('./lib/notificationsRoute');
 const { resolveChatsRedirect } = require('./lib/chatsRoute');
 const { resolveFrontendRouteRedirect } = require('./lib/frontendRoute');
-const { visitorIp, isRateLimitExempt } = require('./lib/rateLimitKey');
+const { isRateLimitExempt } = require('./lib/rateLimitKey');
+const { RULES, createRateLimits } = require('./lib/rateLimit');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -88,18 +89,17 @@ app.use((req, res, next) => {
   }
   return next();
 });
-const apiRequestTracker = new Map();
-// Per visitor (not per proxy), and photo redirects are not counted (lib/rateLimitKey.js).
-app.use('/api', (req, res, next) => {
-  if (isRateLimitExempt(req)) return next();
-  const key = visitorIp(req);
-  const now = Date.now();
-  const recent = (apiRequestTracker.get(key) || []).filter((timestamp) => now - timestamp < 60000);
-  if (recent.length >= 120) return sendError(res, 429, 'Too many requests', ERROR_CODES.RATE_LIMITED);
-  recent.push(now);
-  apiRequestTracker.set(key, recent);
-  return next();
-});
+// Rate limits (lib/rateLimit.js). Every /api request counts against the
+// signed-in account, or the visitor's address (photo redirects are not
+// counted); what sends email or creates records has its own, stricter limit,
+// and so does the admin page.
+const rateLimits = createRateLimits();
+app.use('/api', rateLimits.perRequester(RULES.apiVisitor, RULES.apiAccount, isRateLimitExempt));
+app.post(['/api/auth/forgot-password', '/api/auth/sign-up', '/api/auth/resend-confirmation'], rateLimits.perAddress(RULES.authAddress));
+app.post(['/support/tickets', '/api/support/tickets'], rateLimits.perRequester(RULES.supportTicket));
+app.post(['/api/listing-reports', '/api/chat/reports', '/api/bookings/:bookingId/review'], rateLimits.perRequester(RULES.report));
+app.use('/admin', rateLimits.perAddress(RULES.adminAddress));
+app.post('/admin/login', rateLimits.perAddress(RULES.adminLogin));
 
 app.use(['/api/chat', '/api/billing', '/api/vcoins', '/admin'], (_req, res, next) => {
   res.set('Cache-Control', 'no-store');
@@ -623,9 +623,6 @@ app.get('/u/:username', (req, res) => {
   return res.status(redirect.status).send(redirect.message);
 });
 
-const otpRequestTracker = new Map();
-const confirmationRequestTracker = new Map();
-const AUTH_EMAIL_COOLDOWN_MS = 60000;
 const hasEmailProvider = () => Boolean(process.env.RESEND_API_KEY);
 function authRedirectUrl(redirect) {
   const baseUrl = `${(process.env.PUBLIC_BASE_URL || `http://localhost:${PORT}`).replace(/\/$/, '')}/auth-callback`;
@@ -636,15 +633,14 @@ function authRedirectUrl(redirect) {
     : baseUrl;
 }
 
-function isThrottled(tracker, key) {
-  const elapsed = Date.now() - (tracker.get(key) || 0);
-  return elapsed < AUTH_EMAIL_COOLDOWN_MS ? Math.ceil((AUTH_EMAIL_COOLDOWN_MS - elapsed) / 1000) : 0;
-}
+// One email a minute per address, counted only when it was sent.
+const emailWait = (rule, email) => rateLimits.limiter.check(rule, email);
+const emailSent = (rule, email) => rateLimits.limiter.take(rule, email);
 
 app.post('/api/auth/forgot-password', async (req, res) => {
   const normalizedEmail = String((req.body || {}).email || '').trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) return sendError(res, 400, 'Please enter a valid email address');
-  const waitSeconds = isThrottled(otpRequestTracker, normalizedEmail);
+  const waitSeconds = emailWait(RULES.resetEmail, normalizedEmail);
   if (waitSeconds) return sendError(res, 429, `Please wait ${waitSeconds}s before requesting another code.`, ERROR_CODES.RATE_LIMITED);
   if (!hasEmailProvider()) {
     console.error('Password-reset delivery is not configured: RESEND_API_KEY is required.');
@@ -654,7 +650,7 @@ app.post('/api/auth/forgot-password', async (req, res) => {
     const { data, error } = await supabaseAdmin.auth.admin.generateLink({ type: 'recovery', email: normalizedEmail });
     if (error) return res.json({ success: true, message: "If an account exists for this email, we've sent you a verification code." });
     await sendRecoveryOtp(normalizedEmail, data.properties && data.properties.email_otp);
-    otpRequestTracker.set(normalizedEmail, Date.now());
+    emailSent(RULES.resetEmail, normalizedEmail);
     return res.json({ success: true, message: "If an account exists for this email, we've sent you a verification code." });
   } catch (error) {
     console.error('Forgot-password email failed:', error.message);
@@ -691,10 +687,10 @@ app.post('/api/auth/sign-up', async (req, res) => {
   const name = role === 'client' ? String(fullName || '').trim() : '';
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail) || !strongPassword || (role === 'client' && name.length < 2) || !['client', 'host'].includes(role)) return sendError(res, 400, 'Please provide a valid email address, a password with at least 8 characters, an uppercase letter, and a number or special character, and your name for a client account.');
   if (!hasEmailProvider()) return sendError(res, 503, 'Email delivery is temporarily unavailable. Please try again later.');
-  if (isThrottled(confirmationRequestTracker, normalizedEmail)) return sendError(res, 429, 'Please wait before requesting another verification code.', ERROR_CODES.RATE_LIMITED);
+  if (emailWait(RULES.authEmail, normalizedEmail)) return sendError(res, 429, 'Please wait before requesting another verification code.', ERROR_CODES.RATE_LIMITED);
   try {
     await createSignupConfirmation({ email: normalizedEmail, password, fullName: name, role, redirect });
-    confirmationRequestTracker.set(normalizedEmail, Date.now());
+    emailSent(RULES.authEmail, normalizedEmail);
     return res.status(201).json({ success: true });
   } catch (error) {
     console.error('Account signup or verification-code email failed:', error.message);
@@ -707,7 +703,7 @@ app.post('/api/auth/resend-confirmation', async (req, res) => {
   const normalizedEmail = String((req.body || {}).email || '').trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) return sendError(res, 400, 'Please enter a valid email address.');
   if (!hasEmailProvider()) return sendError(res, 503, 'Email delivery is temporarily unavailable. Please try again later.');
-  if (isThrottled(confirmationRequestTracker, normalizedEmail)) return sendError(res, 429, 'Please wait before requesting another verification code.', ERROR_CODES.RATE_LIMITED);
+  if (emailWait(RULES.authEmail, normalizedEmail)) return sendError(res, 429, 'Please wait before requesting another verification code.', ERROR_CODES.RATE_LIMITED);
   try {
     // Supabase refreshes the confirmation code for an existing unconfirmed
     // account without requiring its password, preserving the original account.
@@ -716,7 +712,7 @@ app.post('/api/auth/resend-confirmation', async (req, res) => {
     });
     if (error) throw error;
     await sendConfirmationOtp(normalizedEmail, data.properties && data.properties.email_otp);
-    confirmationRequestTracker.set(normalizedEmail, Date.now());
+    emailSent(RULES.authEmail, normalizedEmail);
   } catch (error) {
     // Keep account existence private, but do not claim delivery succeeded when
     // the configured mail provider itself rejected the message.
@@ -898,21 +894,6 @@ scheduleJob('Verification holds', { first: 7 * 60 * 1000, every: 60 * 60 * 1000 
 
 // Unused video and media cleanup: once at start, then every VIDEO_CLEANUP_INTERVAL_HOURS.
 scheduleJob('Media cleanup', { first: 0, every: VIDEO_CLEANUP_INTERVAL_MS }, () => runFullCleanup());
-
-// Prune stale entries from in-memory rate-limiter Maps every 5 minutes so they
-// cannot grow unboundedly when the server receives traffic from many distinct IPs.
-setInterval(() => {
-  const now = Date.now();
-  for (const [key, timestamps] of apiRequestTracker) {
-    if (timestamps.every((ts) => now - ts >= 60000)) apiRequestTracker.delete(key);
-  }
-  for (const [key, ts] of otpRequestTracker) {
-    if (now - ts >= AUTH_EMAIL_COOLDOWN_MS) otpRequestTracker.delete(key);
-  }
-  for (const [key, ts] of confirmationRequestTracker) {
-    if (now - ts >= AUTH_EMAIL_COOLDOWN_MS) confirmationRequestTracker.delete(key);
-  }
-}, 5 * 60 * 1000).unref();
 
 app.listen(PORT, () => {
   console.log(`VaRoom server listening on port ${PORT}`);
