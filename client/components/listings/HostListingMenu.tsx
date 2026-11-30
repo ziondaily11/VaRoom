@@ -3,17 +3,21 @@ import { createPortal } from 'react-dom';
 import { useRouter } from 'next/router';
 import { useAuth } from '../../lib/auth/AuthProvider';
 import {
-  changeListingStatus, deleteConfirmText, deleteLabel, deleteListing, duplicateListing, editHref, editLabel, invalidateListingFeeds,
-  isDraft, isStatusPending, ListingActionError, listingShareUrl, markListing, publishListingDeleted, publishListingUpdate, relistListing, requestsLabel,
-  setUnderOffer, sharesWithSheet, statusControls, undoOutcome, unitsPatch, type ListingPatch, type ListingStatus, type MenuListing, type ToastAction,
+  backOnlineText, changeListingStatus, deleteConfirmText, deleteLabel, deleteListing, duplicateListing, editHref, editLabel, invalidateListingFeeds,
+  isDraft, isStatusPending, ListingActionError, listingShareUrl, markListing, PAYMENT_REQUIRED, paysPerListing, publishListingDeleted, publishListingUpdate,
+  relistListing, requestsLabel, savedPatch, setListingStatus, setUnderOffer, sharesWithSheet, statusControls, undoOutcome, unitsPatch,
+  type ListingPatch, type ListingStatus, type MenuListing, type SavedStatus, type ToastAction,
 } from '../../lib/listings/hostListingActions';
 import { isMarkedStatus, unitsLeft, type ListingOutcome } from '../../lib/listings/listingAction';
+import RenewListing from './RenewListing';
 
 // The ⋮ menu on a host's own listing card (it replaced
 // public/js/host-listing-controls.js). Every niche can edit, pause or make
 // available, share, view its requests and analytics, duplicate and delete.
 // Property, offices and shops are also marked sold / rented / leased (some
-// units, or the whole listing), relisted, and a sale put under offer. The
+// units, or the whole listing), relisted, and a sale put under offer; when
+// their Silver / Gold term is over, Bring back online (also offered when Make
+// available or Relist needs a payment) pays for the next 30 days here. The
 // dropdown opens over the page (fixed, kept inside the viewport, above the
 // button when there is more room there).
 
@@ -73,6 +77,8 @@ const OUTCOME_COPY: Record<ListingOutcome, { verb: string; price: string }> = {
 };
 
 type Dialog = { kind: 'delete' } | { kind: 'mark'; outcome: ListingOutcome } | { kind: 'relist' };
+/** Paying for the next 30 days: what puts it online after the payment, and what else changes then (a relist's units). */
+type Renewal = { activate: (token: string | null) => Promise<SavedStatus>; patch?: ListingPatch };
 
 export interface HostListingMenuProps {
   listing: MenuListing;
@@ -100,6 +106,7 @@ export default function HostListingMenu({ listing, notify, onChange, onDeleted, 
   const [dialogError, setDialogError] = useState('');
   const [units, setUnits] = useState('1');
   const [amount, setAmount] = useState('');
+  const [renewal, setRenewal] = useState<Renewal | null>(null);
   const confirmRef = useRef<HTMLButtonElement | null>(null);
 
   const close = useCallback(() => { setOpen(false); setPosition(null); }, []);
@@ -147,6 +154,11 @@ export default function HostListingMenu({ listing, notify, onChange, onDeleted, 
   // Analytics counts what was sold, rented or leased: drop this account's cached figures.
   const refreshAnalytics = () => { if (user) void import('../../lib/analytics/analyticsCache').then((cache) => cache.invalidateAnalytics(user.id)); };
 
+  // Its paid term is over and no paid listing is left to use: Silver or Gold, here.
+  const needsPayment = (code: string | null) => code === PAYMENT_REQUIRED && paysPerListing(listing);
+  const closeRenewal = useCallback(() => setRenewal(null), []);
+
+  // Also Bring back online: the server uses a paid listing the host has, else asks for one.
   const setStatus = async (status: ListingStatus) => {
     if (isStatusPending(listing.id)) return;
     setSaving(status);
@@ -154,8 +166,10 @@ export default function HostListingMenu({ listing, notify, onChange, onDeleted, 
     const result = await changeListingStatus(token, listing, status);
     setSaving(null);
     if (!result) return;
-    onChange?.(listing.id, { availability_status: result.status });
-    if (result.error) notify(result.error);
+    onChange?.(listing.id, savedPatch(result));
+    if (needsPayment(result.code)) setRenewal({ activate: (fresh) => setListingStatus(fresh, listing.id, 'available') });
+    else if (result.error) notify(result.error);
+    else if (status === 'available' && paysPerListing(listing)) notify(backOnlineText(result));
   };
 
   const toggleOffer = async () => {
@@ -217,12 +231,18 @@ export default function HostListingMenu({ listing, notify, onChange, onDeleted, 
     setBusy(true);
     setDialogError('');
     try {
-      const status = await relistListing(token, listing.id, listing.category === 'property' ? count : null);
-      apply({ availability_status: status, ...(listing.category === 'property' ? unitsPatch(listing, count) : {}) });
+      const saved = await relistListing(token, listing.id, listing.category === 'property' ? count : null);
+      apply({ ...savedPatch(saved), ...(listing.category === 'property' ? unitsPatch(listing, count) : {}) });
       refreshAnalytics();
       setDialog(null);
       notify('Back on the marketplace');
     } catch (error) {
+      if (error instanceof ListingActionError && needsPayment(error.code)) {
+        setDialog(null);
+        const relistUnits = listing.category === 'property' ? count : null;
+        setRenewal({ activate: (fresh) => relistListing(fresh, listing.id, relistUnits), patch: relistUnits ? unitsPatch(listing, relistUnits) : {} });
+        return;
+      }
       setDialogError((error as Error).message);
     } finally {
       setBusy(false);
@@ -355,6 +375,7 @@ export default function HostListingMenu({ listing, notify, onChange, onDeleted, 
               {control.kind === 'mark' && item(control.label, () => openDialog({ kind: 'mark', outcome: control.outcome }))}
               {control.kind === 'offer' && item(saving === 'offer' ? 'Saving...' : control.label, () => { void toggleOffer(); }, { disabled: Boolean(saving), busy: saving === 'offer' })}
               {control.kind === 'relist' && item(control.label, () => openDialog({ kind: 'relist' }))}
+              {control.kind === 'renew' && item(saving === 'available' ? 'Checking...' : control.label, () => { void setStatus('available'); }, { disabled: Boolean(saving), busy: saving === 'available' })}
             </React.Fragment>
           ))}
           {item('Share listing', () => { void share(); })}
@@ -373,6 +394,11 @@ export default function HostListingMenu({ listing, notify, onChange, onDeleted, 
           </div>
         </div>,
         document.body,
+      )}
+      {renewal && (
+        <RenewListing listingId={listing.id} title={listing.title} activate={renewal.activate} onClose={closeRenewal}
+          onRenewed={(saved) => { setRenewal(null); apply({ ...savedPatch(saved), ...renewal.patch }); if (renewal.patch) refreshAnalytics(); notify(backOnlineText(saved)); }}
+          onFailed={(message) => { setRenewal(null); notify(message); }} />
       )}
     </div>
   );

@@ -55,6 +55,35 @@ test('the menu: Pause / Make available, the niche\'s Mark as…, Under offer for
   for (const gone of ['Mark booked', 'Mark unavailable', 'Save as draft', 'Copy listing link']) assert.ok(!source.includes(gone), gone);
 });
 
+test('Bring back online: a published Property / Shops & Offices listing set to available whose paid term is over', () => {
+  const past = '2026-11-01T00:00:00Z';
+  const future = new Date(Date.now() + 86400000).toISOString();
+  const offline = (extra = {}) => property('rent', 1, { publication_state: 'published', live_until: past, ...extra });
+  assert.deepEqual(labels(offline()), ['Bring back online…', 'Pause listing', 'Mark as rented…']);
+  assert.deepEqual(labels(offline({ live_until: null })), ['Bring back online…', 'Pause listing', 'Mark as rented…'], 'never paid a term');
+  assert.deepEqual(labels({ id: 'O', category: 'office', availability_status: 'available', publication_state: 'published', live_until: past })[0], 'Bring back online…');
+  assert.equal(labels(offline({ live_until: future }))[0], 'Pause listing', 'still online');
+  assert.equal(labels(property('rent', 1, { publication_state: 'published' }))[0], 'Pause listing', 'the page did not read live_until');
+  assert.equal(labels(offline({ availability_status: 'paused' }))[0], 'Make available', 'paused: Make available asks for a payment when needed');
+  assert.equal(labels(offline({ publication_state: 'draft' }))[0], 'Pause listing', 'never published');
+  assert.deepEqual(labels({ id: 'A', category: 'airbnb', availability_status: 'available', publication_state: 'published', live_until: past }), ['Pause listing'], 'monthly-plan niches renew their plan');
+
+  const m = menu();
+  assert.match(m.backOnlineText({ status: 'available', liveUntil: '2026-12-30T10:00:00Z' }), /^Back online until 30 Dec/);
+  assert.equal(m.backOnlineText({ status: 'available' }), 'Back online');
+  assert.deepEqual({ ...m.savedPatch({ status: 'available', liveUntil: future }) }, { availability_status: 'available', live_until: future });
+  assert.deepEqual({ ...m.savedPatch({ status: 'paused' }) }, { availability_status: 'paused' });
+
+  // A payment needed opens Silver / Gold over the page (Make available, Bring back online, Relist); paid, it goes online.
+  const source = read('components', 'listings', 'HostListingMenu.tsx');
+  assert.match(source, /if \(needsPayment\(result\.code\)\) setRenewal\(\{ activate: \(fresh\) => setListingStatus\(fresh, listing\.id, 'available'\) \}\);/);
+  assert.match(source, /error instanceof ListingActionError && needsPayment\(error\.code\)/);
+  const renew = read('components', 'listings', 'RenewListing.tsx');
+  assert.match(renew, /startListingTierCheckout\(signedIn\(\), \(card as PlanCard\)\.id as ListingTier, payment, \{ edit: listingId \}\)/);
+  assert.match(renew, /onRenewed\(await activate\(token\)\)/);
+  assert.match(renew, /<ListingTierChoice cards=\{LISTING_TIER_CARDS\}/);
+});
+
 test('units: the patch keeps the shape the listing was read in', () => {
   const m = menu();
   assert.deepEqual(JSON.parse(JSON.stringify(m.unitsPatch(property('rent', 5), 3))), { listing_booking_details: [{ units_available: 3 }] });
@@ -77,7 +106,7 @@ test('mark, undo, relist and under offer call the listings API', async () => {
   await m.markListing('t', 'L1', { outcome: 'sold', units: 2, agreedAmount: 12000000 }, fetchFn);
   await m.markListing('t', 'L1', { outcome: 'rented', bookingId: 'b1' }, fetchFn);
   await m.undoOutcome('t', 'L1', 'o1', fetchFn);
-  assert.equal(await m.relistListing('t', 'L1', 3, fetchFn), 'available');
+  assert.deepEqual({ ...(await m.relistListing('t', 'L1', 3, fetchFn)) }, { status: 'available' });
   await m.relistListing('t', 'L2', null, fetchFn);
   assert.equal(await m.setUnderOffer('t', 'L1', true, fetchFn), true);
   assert.deepEqual(sent, [

@@ -113,6 +113,9 @@ test('server activation keeps subscription limits and verified listing-payment e
   assert.match(activationMigration, /max_active_listings/);
   assert.match(activationMigration, /LISTING_LIMIT_REACHED/);
   assert.match(listingRoutes, /activate_listing_with_entitlement/);
+  // The host's card shows at once until when a (re)activated listing is online.
+  assert.match(listingRoutes, /select\('live_until'\)\.eq\('id', req\.params\.id\)\.maybeSingle\(\);\s*return res\.json\(\{ listing: \{ \.\.\.result\.listing, live_until:/);
+  assert.match(listingRoutes, /\.select\('id,availability_status,publication_state,live_until'\)\.maybeSingle\(\)/);
   assert.match(allowanceTransitionMigration, /listing_allowance_limit/);
   assert.match(allowanceTransitionMigration, /pg_advisory_xact_lock/);
   assert.match(allowanceTransitionMigration, /v_subscription.listing_allowance_limit/);

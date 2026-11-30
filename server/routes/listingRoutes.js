@@ -545,7 +545,9 @@ async function applyListingStatus(req, res, user, listing, status) {
     if (result && result.code === 'LISTING_MEDIA_NOT_READY') return res.status(409).json({ error: result.error, code: result.code });
     if (result && result.code === 'LISTING_INVALID') return res.status(422).json({ error: result.error, code: result.code });
     if (!result || !result.listing) return res.status(404).json({ error: 'Listing not found or could not be activated' });
-    return res.json({ listing: result.listing });
+    // Until when it is online (its new 30 days), so the host's card can show it at once.
+    const { data: online } = await supabaseAdmin.from('listings').select('live_until').eq('id', req.params.id).maybeSingle();
+    return res.json({ listing: { ...result.listing, live_until: online ? online.live_until : undefined } });
   }
   const changes = { availability_status: status };
   if (status === 'available') {
@@ -603,7 +605,7 @@ async function applyListingStatus(req, res, user, listing, status) {
   const { data, error } = await supabaseAdmin.from('listings')
     .update(changes).eq('id', req.params.id).eq('host_id', user.id)
     .not('publication_state', 'in', '("discarded","cleanup_pending","expired")')
-    .select('id,availability_status,publication_state').maybeSingle();
+    .select('id,availability_status,publication_state,live_until').maybeSingle();
   if (error) {
     if (error.message && error.message.includes('availability_status')) {
       return res.status(503).json({ error: 'Listing status controls are not enabled yet. Apply the listing-controls migration.' });

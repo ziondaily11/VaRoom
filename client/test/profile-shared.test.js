@@ -106,7 +106,7 @@ test('listing status: optimistic, confirmed by the server, rolled back with its 
   const { actions, events, cacheCalls } = actionsWithDocument();
   let sent;
   const ok = await actions.changeListingStatus('tok', { id: 'L1', availability_status: 'available' }, 'paused', async (url, init) => { sent = { url, init }; return json(200, { listing: { availability_status: 'paused' } }); });
-  assert.deepEqual({ ...ok }, { status: 'paused', error: null });
+  assert.deepEqual({ ...ok }, { status: 'paused', error: null, code: null });
   assert.equal(sent.url, '/api/listings/L1/status');
   assert.deepEqual([sent.init.method, JSON.parse(sent.init.body), sent.init.headers.Authorization], ['PATCH', { status: 'paused' }, 'Bearer tok']);
   assert.deepEqual(events.map((e) => e[1].patch.availability_status), ['paused', 'paused']);
@@ -114,8 +114,13 @@ test('listing status: optimistic, confirmed by the server, rolled back with its 
 
   events.length = 0;
   const refused = await actions.changeListingStatus('tok', { id: 'L1', availability_status: 'paused' }, 'available', async () => json(402, { error: 'Pay to publish this listing', code: 'LISTING_PAYMENT_REQUIRED' }));
-  assert.deepEqual({ ...refused }, { status: 'paused', error: 'Could not save listing status: Pay to publish this listing' });
+  assert.deepEqual({ ...refused }, { status: 'paused', error: 'Could not save listing status: Pay to publish this listing', code: 'LISTING_PAYMENT_REQUIRED' });
   assert.deepEqual(events.map((e) => e[1].patch.availability_status), ['available', 'paused'], 'shown, then rolled back');
+
+  events.length = 0;
+  const online = await actions.changeListingStatus('tok', { id: 'L1', availability_status: 'available' }, 'available', async () => json(200, { listing: { availability_status: 'available', live_until: '2026-12-30T00:00:00Z' } }));
+  assert.deepEqual({ ...online }, { status: 'available', liveUntil: '2026-12-30T00:00:00Z', error: null, code: null });
+  assert.deepEqual({ ...events.at(-1)[1].patch }, { availability_status: 'available', live_until: '2026-12-30T00:00:00Z' }, 'the card shows until when it is online');
 
   let release;
   const slow = actions.changeListingStatus('tok', { id: 'L2' }, 'booked', () => new Promise((resolve) => { release = () => resolve(json(200, {})); }));
