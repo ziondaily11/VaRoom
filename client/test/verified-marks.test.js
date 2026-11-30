@@ -64,3 +64,23 @@ test('every place a host is named or their listing shown uses the shared marks w
   }
   assert.match(read('lib', 'listingFeedCache.ts'), /const ENTRY_VERSION = 5;/);
 });
+
+test('a long title or name is cut with "…" while its mark stays visible after it (MarkedText)', () => {
+  const roof = React.createElement(marks.VerifiedListingMark, { verified: true, size: 14 });
+  const out = html(marks.MarkedText, { mark: roof, children: 'Modern Two-Bedroom Apartment with a very long title' });
+  // Only the text is cut; the mark sits outside the cut and never shrinks.
+  assert.match(out, /^<span style="display:flex;align-items:center;min-width:0;max-width:100%" data-marked-text=""><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="Modern Two-Bedroom Apartment with a very long title">Modern Two-Bedroom Apartment with a very long title<\/span><svg /);
+  assert.match(out, /<\/span><svg[^>]*style="display:inline-block;flex:none;/);
+  assert.doesNotMatch(html(marks.MarkedText, { mark: null, children: React.createElement('b', null, 'x') }), /title=/, 'hover text only for plain text');
+
+  // Every element that cuts its text with an ellipsis puts the mark outside the cut.
+  const uses = {
+    'components/marketplace/MarketplaceCard.tsx': '<div className="card-title"><MarkedText mark={<VerifiedListingMark verified={listing.host?.verified && listing.rights_verified} size={14} />}>{title}</MarkedText></div>',
+    'components/bookings/BookingDetail.tsx': '<h3 className="booking-detail-property-title"><MarkedText mark={<VerifiedListingMark verified={host.verified && listing.rights_verified} size={16} />}>{title}</MarkedText></h3>',
+    'components/shell/HostSidebar.tsx': '<span className="account-menu-row-name"><MarkedText mark={<VerifiedBadge verified={user?.verified} size={14} />}>{displayName}</MarkedText></span>',
+  };
+  for (const [file, use] of Object.entries(uses)) assert.ok(read(file).includes(use), file);
+  assert.ok(read('components/bookings/BookingDetail.tsx').includes('<div className="booking-detail-host-name"><MarkedText mark={<VerifiedBadge verified={host.verified} size={15} />}>{hostName}</MarkedText></div>'));
+  assert.match(read('components/shell/HostSidebar.tsx'), /<span className="account-identity-name" id="acct-name-collapsed">\s*<MarkedText mark=\{<VerifiedBadge verified=\{user\?\.verified\} size=\{14\} \/>\}>\{displayName\}<\/MarkedText>/);
+  assert.match(read('pages/chats.tsx'), /<div className="contact-name"><MarkedText mark=/);
+});

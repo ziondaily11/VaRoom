@@ -226,3 +226,17 @@ test('upgrade: one debounced search, removable summary, return to the same place
   }
   assert.doesNotMatch(own, /:root|font-size:\s*0\.625rem|☷/);
 });
+
+test('Gold comes before Silver and the rest, after the client\'s preferred categories; newest posted within each', () => {
+  const at = (day) => `2026-11-${String(day).padStart(2, '0')}T00:00:00Z`;
+  const gold = listing({ id: 'gold-old', category: 'property', listing_purpose: 'rent', tier_rank: 1, live_since: at(1) });
+  const silverNew = listing({ id: 'silver-new', category: 'property', listing_purpose: 'rent', tier_rank: 0, live_since: at(20) });
+  const goldNew = listing({ id: 'gold-new', category: 'property', listing_purpose: 'rent', tier_rank: 1, live_since: at(10) });
+  const hotel = listing({ id: 'hotel', category: 'hotel', tier_rank: 0, live_since: at(25) });
+  const all = { q: '', category: 'all', guests: '' };
+  assert.deepEqual(mkt.orderListings([silverNew, gold, hotel, goldNew], all, []).map((l) => l.id), ['gold-new', 'gold-old', 'hotel', 'silver-new']);
+  assert.deepEqual(mkt.orderListings([silverNew, gold, goldNew], { ...all, category: 'property' }, ['hotel']).map((l) => l.id), ['gold-new', 'gold-old', 'silver-new'], 'Property: Gold above Silver');
+  assert.deepEqual(mkt.orderListings([silverNew, gold, hotel, goldNew], all, ['hotel']).map((l) => l.id), ['hotel', 'gold-new', 'gold-old', 'silver-new'], 'preferred first, then Gold');
+  assert.deepEqual(mkt.orderListings([silverNew, gold], { ...all, q: 'x' }, []).map((l) => l.id), ['gold-old', 'silver-new'], 'a search keeps Gold first');
+  assert.match(mkt.MARKETPLACE_SELECT, /,tier_rank,/);
+});

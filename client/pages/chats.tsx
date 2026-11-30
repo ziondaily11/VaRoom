@@ -79,7 +79,7 @@ import { isModifiedClick } from '../lib/navigation/clicks';
 import { useChatViewport } from '../components/chat/useChatViewport';
 import { keepsKeyboardOpen } from '../lib/chat/chatViewport';
 import { ApiError } from '../lib/api';
-import { VerifiedBadge } from '../components/ui/VerifiedMarks';
+import { MarkedText, VerifiedBadge } from '../components/ui/VerifiedMarks';
 import { discardElieSavedDraft, elieHostDenial, loadElieSavedDraft, requestElieDraft } from '../lib/elieHost';
 
 const { chatsCssHref } = require('../lib/chatsCssAssets');
@@ -91,7 +91,7 @@ function chatsStylesheetApplied(): boolean {
 
 const ELIE_ID = 'elie';
 /** "Your guest" / "Your host" after a name that is in the inbox twice (lib/chat/inbox.ts directionTag). */
-const DIRECTION_TAG_STYLE: React.CSSProperties = { marginLeft: 6, fontSize: '0.6875rem', fontWeight: 600, color: 'var(--text-gray)' };
+const DIRECTION_TAG_STYLE: React.CSSProperties = { flex: 'none', whiteSpace: 'nowrap', marginLeft: 6, fontSize: '0.6875rem', fontWeight: 600, color: 'var(--text-gray)' };
 
 const noSubscription = () => () => undefined;
 /**
@@ -1653,7 +1653,7 @@ function ChatsView({ initialConversationId }: { initialConversationId?: string }
                     </div>
                     <div className="contact-body">
                       <div className="contact-top">
-                        <div className="contact-name">{name}<VerifiedBadge verified={participant?.verified} size={14} />{tag && <span style={DIRECTION_TAG_STYLE}>{tag}</span>}</div>
+                        <div className="contact-name"><MarkedText mark={<><VerifiedBadge verified={participant?.verified} size={14} />{tag && <span style={DIRECTION_TAG_STYLE}>{tag}</span>}</>}>{name}</MarkedText></div>
                         <div className="contact-time">{timeStr}</div>
                       </div>
                       <div className="contact-bottom">
@@ -1726,9 +1726,11 @@ function ChatsView({ initialConversationId }: { initialConversationId?: string }
               </div>
               <div>
                 <div className="chat-header-name" id="chatName">
-                  {isElie ? 'Elie' : activeConversation?.participant?.full_name || activeConversation?.participant?.username || 'Select a conversation'}
-                  {!isElie && <VerifiedBadge verified={activeConversation?.participant?.verified} size={15} />}
-                  {!isElie && activeTag && <span style={DIRECTION_TAG_STYLE}>{activeTag}</span>}
+                  {isElie ? 'Elie' : (
+                    <MarkedText mark={<><VerifiedBadge verified={activeConversation?.participant?.verified} size={15} />{activeTag && <span style={DIRECTION_TAG_STYLE}>{activeTag}</span>}</>}>
+                      {activeConversation?.participant?.full_name || activeConversation?.participant?.username || 'Select a conversation'}
+                    </MarkedText>
+                  )}
                 </div>
                 <div className="chat-header-status">
                   <span className={`dot ${isCurrentOnline ? 'online' : ''}`} id="statusDot" style={{ background: isCurrentOnline ? '#4ec1a0' : '#c7cbd1' }} />

@@ -17,7 +17,7 @@ import ConfirmSheet from './ConfirmSheet';
 import { usePresence } from '../../lib/motion/usePresence';
 import { DURATION, exitMs } from '../../lib/motion/tokens';
 import { MapLink } from '../maps/LocationCard';
-import { VerifiedBadge, VerifiedListingMark } from '../ui/VerifiedMarks';
+import { MarkedText, VerifiedBadge, VerifiedListingMark } from '../ui/VerifiedMarks';
 
 // A client's booking, whatever its status: a header that says where it stands
 // (approved, waiting for the host, declined, cancelled, expired, complete),
@@ -210,7 +210,7 @@ export default function BookingDetail({ booking, viewerName, reviewed, actions }
         <div className="booking-detail-property">
           <div className="booking-detail-photo">{photoUrl && <img src={photoUrl} alt={title} />}</div>
           <div className="booking-detail-property-info">
-            <h3 className="booking-detail-property-title" title={title}>{title}<VerifiedListingMark verified={host.verified && listing.rights_verified} size={16} /></h3>
+            <h3 className="booking-detail-property-title"><MarkedText mark={<VerifiedListingMark verified={host.verified && listing.rights_verified} size={16} />}>{title}</MarkedText></h3>
             <div className="booking-detail-location">
               <span>{listing.location_text || 'Location not available'}</span>
               {stayed && <MapLink className="booking-detail-map" target={{ kind: 'booking', id: booking.id }}>View on map</MapLink>}
@@ -219,7 +219,7 @@ export default function BookingDetail({ booking, viewerName, reviewed, actions }
               <div className="booking-detail-host-avatar">{avatarUrl ? <img src={avatarUrl} alt="" /> : initial(host.full_name)}</div>
               <div>
                 <div className="booking-detail-host-label">Hosted by</div>
-                <div className="booking-detail-host-name" title={hostName}>{hostName}<VerifiedBadge verified={host.verified} size={15} /></div>
+                <div className="booking-detail-host-name"><MarkedText mark={<VerifiedBadge verified={host.verified} size={15} />}>{hostName}</MarkedText></div>
               </div>
             </div>
           </div>

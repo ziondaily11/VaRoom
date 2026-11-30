@@ -124,6 +124,8 @@ test('someone who is both your guest and your host has two chats, tagged "Your g
   assert.equal(directionTag([asHost, other], other), null);
   assert.equal(directionTag([{ ...asHost, role: undefined }, asGuest], asGuest), null, 'a cached inbox from before roles: no tag');
   assert.equal(directionTag([asHost], null), null);
-  assert.match(source, /<div className="contact-name">\{name\}<VerifiedBadge verified=\{participant\?\.verified\} size=\{14\} \/>\{tag && <span style=\{DIRECTION_TAG_STYLE\}>\{tag\}<\/span>\}<\/div>/);
-  assert.match(source, /\{!isElie && activeTag && <span style=\{DIRECTION_TAG_STYLE\}>\{activeTag\}<\/span>\}/);
+  // The name is cut with "…" when long; the seal and the tag stay visible after it (MarkedText).
+  assert.match(source, /<div className="contact-name"><MarkedText mark=\{<><VerifiedBadge verified=\{participant\?\.verified\} size=\{14\} \/>\{tag && <span style=\{DIRECTION_TAG_STYLE\}>\{tag\}<\/span>\}<\/>\}>\{name\}<\/MarkedText><\/div>/);
+  assert.match(source, /\{isElie \? 'Elie' : \(\s*<MarkedText mark=\{<><VerifiedBadge verified=\{activeConversation\?\.participant\?\.verified\} size=\{15\} \/>\{activeTag && <span style=\{DIRECTION_TAG_STYLE\}>\{activeTag\}<\/span>\}<\/>\}>/);
+  assert.match(source, /const DIRECTION_TAG_STYLE: React\.CSSProperties = \{ flex: 'none', whiteSpace: 'nowrap',/);
 });

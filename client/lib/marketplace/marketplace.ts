@@ -13,7 +13,7 @@ export const CATEGORY_LABELS: Record<string, string> = {
 export const CATEGORIES = ['all', ...Object.keys(CATEGORY_LABELS)];
 export const PAGE_SIZE = 12;
 
-export const MARKETPLACE_SELECT = 'id,title,description,location_text,category,listing_purpose,under_offer,verified,rights_verified,created_at,live_since,host_id,'
+export const MARKETPLACE_SELECT = 'id,title,description,location_text,category,listing_purpose,under_offer,verified,rights_verified,created_at,live_since,tier_rank,host_id,'
   + 'host:profiles!listings_host_id_fkey(full_name,verified,avatar_url,username),'
   + 'listing_photos(storage_path),listing_booking_details(*)';
 
@@ -48,6 +48,8 @@ export interface MarketplaceListing {
   created_at: string;
   /** When it last came online after being offline (paid again, relisted): newest posted first. */
   live_since?: string | null;
+  /** 1 for a Gold listing, else 0: Gold comes before Silver and the rest. */
+  tier_rank?: number | null;
   host_id: string;
   /** VaRoom checked the host may list it (step 2): with a verified host, the roof mark. */
   rights_verified?: boolean | null;
@@ -175,7 +177,7 @@ export function isPreferred(listing: MarketplaceListing, preferred: string[]): b
   return listingMatchesInterests({ category: listing.category, purpose: listing.listing_purpose || (details && details.listing_purpose) || null }, preferred);
 }
 
-/** Newest first; preferred categories first while browsing all without a search. */
+/** Preferred categories first while browsing all without a search, then Gold before Silver and the rest, then newest posted. */
 export function orderListings(listings: MarketplaceListing[], search: MarketplaceSearch, preferred: string[]): MarketplaceListing[] {
   const seen = new Set<string>();
   const unique = listings.filter((listing) => {
@@ -190,7 +192,8 @@ export function orderListings(listings: MarketplaceListing[], search: Marketplac
       const bp = isPreferred(b, preferred);
       if (ap !== bp) return ap ? -1 : 1;
     }
-    return new Date(postedAt(b)).getTime() - new Date(postedAt(a)).getTime();
+    return (Number(b.tier_rank) || 0) - (Number(a.tier_rank) || 0)
+      || new Date(postedAt(b)).getTime() - new Date(postedAt(a)).getTime();
   });
 }
 
