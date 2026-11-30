@@ -279,10 +279,7 @@ export const LIST_WIZARD_STYLES = `
     animation:lw-fade-in var(--motion-quick,200ms) var(--ease-out,ease) both; }
   #listing-page .tier-choice-overlay .pricing-page{ min-height:100%; }
   #listing-page .tier-choice-overlay .pricing-wrap{ padding-top:2.2em; }
-  #listing-page .tier-choice-title{ position:relative; z-index:1; text-align:center; font-size:2.3em; font-weight:700; letter-spacing:-.02em; line-height:1.15; }
-  #listing-page .tier-choice-sub{ position:relative; z-index:1; max-width:56ch; margin:.5em auto 1.6em; text-align:center; font-size:1.1em; line-height:1.5; color:var(--muted); }
-  #listing-page .tier-choice-back{ position:relative; z-index:1; display:block; width:max-content; margin:1.6em auto 0; color:var(--muted); font-size:1em; font-weight:600; text-decoration:underline; text-underline-offset:3px; }
-  #listing-page .tier-choice-back:focus-visible{ outline:3px solid rgba(196,30,58,.45); outline-offset:2px; }
+  /* Its title, line and Not now: ListingTierChoice's own styles. */
   /* Four plans (Hotel) in a card narrower than the screen: two rows. */
   @container (max-width:1000px){ #listing-page .tier-choice-overlay .plans.plans--four{ grid-template-columns:repeat(2, minmax(0,1fr)); } }
   /* Phones: the step card is only as tall as its form, so the plans cover the screen. */

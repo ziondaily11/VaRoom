@@ -106,6 +106,13 @@ test('the plan choice is the pricing page over the step card: no eyebrow or Pric
   assert.deepEqual([...hotel.matchAll(/class="plan-name" id="[\w-]+">([\w ]+)</g)].map((match) => match[1]), ['Dining', 'Boutique', 'Hotel', 'Hotel Plus']);
   assert.equal((hotel.match(/\/month</g) || []).length, 4);
 
+  // Bring back online (a listing's ⋮ menu): its own words, over the whole page, and Not now closes it.
+  const renew = renderToStaticMarkup(React.createElement(ListingTierChoice, { cards: pricingCards.LISTING_TIER_CARDS, onChoose: noop, onClose: noop, title: 'Bring it back online', sub: 'Pay again.' }));
+  assert.match(renew, /<div class="tier-choice-overlay is-screen" role="dialog"/);
+  assert.match(renew, /<h2 class="tier-choice-title" id="tier-choice-title">Bring it back online<\/h2><p class="tier-choice-sub" id="tier-choice-sub">Pay again\.<\/p>/);
+  assert.match(renew, /<button type="button" class="tier-choice-back">Not now<\/button>/);
+  assert.doesNotMatch(renew, /href="\/host-home"/);
+
   // The pricing page's own cards and styles, so the two never drift apart.
   const source = fs.readFileSync(path.join(root, 'components', 'listWizard', 'ListingTierChoice.tsx'), 'utf8');
   assert.match(source, /import \{ PlanCards \} from '\.\.\/pricing\/PlanCards'/);

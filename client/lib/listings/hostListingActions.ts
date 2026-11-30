@@ -19,6 +19,9 @@ export interface MenuListing extends ActionListing {
   availability_status?: string | null;
   listing_draft_id?: string | null;
   under_offer?: boolean | null;
+  publication_state?: string | null;
+  /** When it goes offline (its Silver / Gold term or the host's plan); undefined when the page did not read it. */
+  live_until?: string | null;
 }
 
 /** What changed on a listing, for the feed cache and the page showing it. */
@@ -26,7 +29,25 @@ export interface ListingPatch {
   availability_status?: string;
   under_offer?: boolean;
   listing_booking_details?: unknown;
+  live_until?: string | null;
 }
+
+/** What the server saved: the status and, when it says, until when the listing is online. */
+export interface SavedStatus { status: string; liveUntil?: string | null }
+
+export const savedPatch = (saved: SavedStatus): ListingPatch => ({
+  availability_status: saved.status, ...(saved.liveUntil !== undefined ? { live_until: saved.liveUntil } : {}),
+});
+
+/** The server's answer when a Property or Shops & Offices listing has no paid Silver / Gold term left. */
+export const PAYMENT_REQUIRED = 'LISTING_PAYMENT_REQUIRED';
+const PAID_CATEGORIES = new Set(['property', 'shop', 'office']);
+export const paysPerListing = (listing: MenuListing) => PAID_CATEGORIES.has(listing.category || '');
+
+/** Published, set to available, but its Silver / Gold 30 days are over: nobody else can see it until it is paid again. */
+export const needsRenewal = (listing: MenuListing, now: number = Date.now()) => paysPerListing(listing)
+  && listing.availability_status === 'available' && listing.publication_state === 'published'
+  && listing.live_until !== undefined && !(listing.live_until && Date.parse(listing.live_until) > now);
 
 /** A button in the page's toast (Undo). */
 export interface ToastAction { label: string; run: () => void }
@@ -53,6 +74,12 @@ export function requestsLabel(listing: MenuListing): string | null {
   return action === 'Rent' || action === 'Rent or buy' ? 'View rental requests' : 'View bookings';
 }
 
+/** The toast once a paid listing is online again: until when, when the server said. */
+export function backOnlineText(saved: SavedStatus): string {
+  const until = saved.liveUntil ? new Date(saved.liveUntil) : null;
+  return until && !Number.isNaN(until.getTime()) ? `Back online until ${until.toLocaleDateString('en-KE', { day: 'numeric', month: 'short' })}` : 'Back online';
+}
+
 /** Under offer applies to a property for sale that is still on the market. */
 export const canBeUnderOffer = (listing: MenuListing) => listingOutcomes(listing).includes('sold');
 
@@ -61,16 +88,19 @@ export type StatusControl =
   | { kind: 'status'; status: ListingStatus; label: string }
   | { kind: 'mark'; outcome: ListingOutcome; label: string }
   | { kind: 'offer'; label: string }
-  | { kind: 'relist'; label: string };
+  | { kind: 'relist'; label: string }
+  | { kind: 'renew'; label: string };
 
 /**
- * Marked sold / rented / leased: only Relist. Otherwise Pause / Make available,
- * then (on the market) its niche's Mark as… items, "units" when a property has
- * several, and Under offer for a sale.
+ * Marked sold / rented / leased: only Relist. Otherwise Bring back online when
+ * its paid term is over, Pause / Make available, then (on the market) its
+ * niche's Mark as… items, "units" when a property has several, and Under
+ * offer for a sale.
  */
 export function statusControls(listing: MenuListing): StatusControl[] {
   if (isMarkedStatus(listing.availability_status)) return [{ kind: 'relist', label: 'Relist…' }];
-  const controls: StatusControl[] = [{ kind: 'status', ...statusToggle(listing) }];
+  const controls: StatusControl[] = needsRenewal(listing) ? [{ kind: 'renew', label: 'Bring back online…' }] : [];
+  controls.push({ kind: 'status', ...statusToggle(listing) });
   if (isDraft(listing)) return controls;
   const several = unitsLeft(listing) > 1;
   listingOutcomes(listing).forEach((outcome) => controls.push({ kind: 'mark', outcome, label: several ? `Mark units as ${outcome}…` : `Mark as ${outcome}…` }));
@@ -100,11 +130,14 @@ async function request(fetchFn: FetchFn, token: string | null, path: string, ini
   return body;
 }
 
-/** The status the server saved. */
-export async function setListingStatus(token: string | null, id: string, status: ListingStatus, fetchFn: FetchFn = fetch): Promise<string> {
-  const body = await request(fetchFn, token, `/listings/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: JSON.stringify({ status }) });
-  const listing = body.listing as { availability_status?: string } | undefined;
-  return listing && listing.availability_status ? listing.availability_status : status;
+function saved(body: Record<string, unknown>, fallback: string): SavedStatus {
+  const listing = body.listing as { availability_status?: string; live_until?: string | null } | undefined;
+  return { status: (listing && listing.availability_status) || fallback, ...(listing && listing.live_until !== undefined ? { liveUntil: listing.live_until } : {}) };
+}
+
+/** The status the server saved (and until when it is online). */
+export async function setListingStatus(token: string | null, id: string, status: ListingStatus, fetchFn: FetchFn = fetch): Promise<SavedStatus> {
+  return saved(await request(fetchFn, token, `/listings/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }), status);
 }
 
 export interface OutcomeResult {
@@ -127,10 +160,8 @@ export async function undoOutcome(token: string | null, listingId: string, outco
 }
 
 /** Back on the market: a property with the units available again, then online as Make available. */
-export async function relistListing(token: string | null, id: string, units: number | null, fetchFn: FetchFn = fetch): Promise<string> {
-  const body = await request(fetchFn, token, `/listings/${encodeURIComponent(id)}/relist`, { method: 'POST', body: JSON.stringify(units ? { units } : {}) });
-  const listing = body.listing as { availability_status?: string } | undefined;
-  return (listing && listing.availability_status) || 'available';
+export async function relistListing(token: string | null, id: string, units: number | null, fetchFn: FetchFn = fetch): Promise<SavedStatus> {
+  return saved(await request(fetchFn, token, `/listings/${encodeURIComponent(id)}/relist`, { method: 'POST', body: JSON.stringify(units ? { units } : {}) }), 'available');
 }
 
 export async function setUnderOffer(token: string | null, id: string, underOffer: boolean, fetchFn: FetchFn = fetch): Promise<boolean> {
@@ -206,18 +237,18 @@ const pending = new Set<string>();
  */
 export async function changeListingStatus(
   token: string | null, listing: MenuListing, status: ListingStatus, fetchFn: FetchFn = fetch,
-): Promise<{ status: string; error: string | null } | null> {
+): Promise<(SavedStatus & { error: string | null; code: string | null }) | null> {
   if (pending.has(listing.id)) return null;
   const previous = listing.availability_status || 'available';
   pending.add(listing.id);
   publishListingUpdate(listing.id, { availability_status: status });
   try {
-    const saved = await setListingStatus(token, listing.id, status, fetchFn);
-    publishListingUpdate(listing.id, { availability_status: saved });
-    return { status: saved, error: null };
+    const result = await setListingStatus(token, listing.id, status, fetchFn);
+    publishListingUpdate(listing.id, savedPatch(result));
+    return { ...result, error: null, code: null };
   } catch (error) {
     publishListingUpdate(listing.id, { availability_status: previous });
-    return { status: previous, error: `Could not save listing status: ${(error as Error).message}` };
+    return { status: previous, error: `Could not save listing status: ${(error as Error).message}`, code: error instanceof ListingActionError ? error.code : null };
   } finally {
     pending.delete(listing.id);
   }
