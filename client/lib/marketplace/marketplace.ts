@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { listingMatchesInterests, normalizeInterests } from '../clientInterests';
 import { pathFilter, pathFromQuery, type StepKey } from './drilldown';
+import { postedAt } from '../discover/feedCursor';
 
 // Marketplace listings (migrated from legacy-pages/marketplace.html): what is
 // publicly listed, the search, the card display rules and the ordering.
@@ -12,7 +13,7 @@ export const CATEGORY_LABELS: Record<string, string> = {
 export const CATEGORIES = ['all', ...Object.keys(CATEGORY_LABELS)];
 export const PAGE_SIZE = 12;
 
-export const MARKETPLACE_SELECT = 'id,title,description,location_text,category,listing_purpose,under_offer,verified,rights_verified,created_at,host_id,'
+export const MARKETPLACE_SELECT = 'id,title,description,location_text,category,listing_purpose,under_offer,verified,rights_verified,created_at,live_since,host_id,'
   + 'host:profiles!listings_host_id_fkey(full_name,verified,avatar_url,username),'
   + 'listing_photos(storage_path),listing_booking_details(*)';
 
@@ -45,6 +46,8 @@ export interface MarketplaceListing {
   under_offer?: boolean | null;
   verified: boolean | null;
   created_at: string;
+  /** When it last came online after being offline (paid again, relisted): newest posted first. */
+  live_since?: string | null;
   host_id: string;
   /** VaRoom checked the host may list it (step 2): with a verified host, the roof mark. */
   rights_verified?: boolean | null;
@@ -187,7 +190,7 @@ export function orderListings(listings: MarketplaceListing[], search: Marketplac
       const bp = isPreferred(b, preferred);
       if (ap !== bp) return ap ? -1 : 1;
     }
-    return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+    return new Date(postedAt(b)).getTime() - new Date(postedAt(a)).getTime();
   });
 }
 
@@ -231,8 +234,8 @@ export async function fetchListingPage(client: SupabaseClient, search: Marketpla
   if (term) query = query.or(`title.ilike.%${term}%,location_text.ilike.%${term}%,category.ilike.%${term}%`);
   const minGuests = search.guests ? parseInt(search.guests, 10) : null;
   if (minGuests) query = query.gte('listing_booking_details.max_guests', minGuests);
-  // Gold listings (tier_rank 1) come before Silver and every other listing, newest first within each.
-  const { data, error } = await query.order('tier_rank', { ascending: false }).order('created_at', { ascending: false });
+  // Gold listings (tier_rank 1) come before Silver and every other listing, newest posted first within each.
+  const { data, error } = await query.order('tier_rank', { ascending: false }).order('live_since', { ascending: false, nullsFirst: false });
   if (error) throw error;
   const rows = (data || []) as unknown as MarketplaceListing[];
   // The guests filter applies to the embedded details, so rows are checked too.

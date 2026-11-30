@@ -39,6 +39,7 @@ function listingsTable() {
     eq: (column, value) => { update.filters[column] = value; return query; },
     in: (column, values) => { update.filters[column] = values; return query; },
     is: (column, value) => { update.filters[column] = value; return query; },
+    or: (filter) => { update.or = filter; return query; },
     order: () => query,
     limit: (count) => { update.limit = count; return query; },
     // A select (the listings a capped plan keeps online) returns the host's newest first.
@@ -382,17 +383,23 @@ test('subscription upgrades cancel the replaced Paystack subscription without pe
   assert.equal(Object.hasOwn(persisted.provider_payload.replaces_subscription, 'token'), false);
 });
 
-test('a confirmed plan payment keeps the host\'s listings online through the paid month and restarts Discover\'s count', async () => {
+test('a confirmed plan payment keeps the host\'s listings online through the paid month; only those that were offline count as posted that day', async () => {
   listingUpdates.length = 0;
   const db = paymentSupabase();
   await applyVerifiedTransaction(db, { id: 10, reference: 'ref', status: 'success', amount: 130000, currency: 'KES', paid_at: '2026-11-26T09:00:00.000Z', metadata: { host_id: 'host-1', plan_id: 'growth' } });
   const subscription = db.updates.find((entry) => entry.table === 'host_subscriptions').value;
-  assert.equal(listingUpdates.length, 1);
-  const [update] = listingUpdates;
+  assert.equal(listingUpdates.length, 2);
+  const [posted, online] = listingUpdates;
   // A legacy (Growth) plan covers Airbnb, Hotel and Venue listings.
-  assert.deepEqual(update.value, { live_until: subscription.current_period_end, live_since: '2026-11-26T09:00:00.000Z' });
-  assert.deepEqual(update.filters, { host_id: 'host-1', category: ['airbnb', 'hotel', 'venue'], publication_state: 'published', paid_listing_until: null },
-    'only this host\'s published plan listings; a Silver / Gold term is never shortened');
+  const covered = { host_id: 'host-1', category: ['airbnb', 'hotel', 'venue'], publication_state: 'published', paid_listing_until: null };
+  // First, while live_until still says which were offline: those count as posted on the payment day.
+  assert.deepEqual(posted.value, { live_since: '2026-11-26T09:00:00.000Z' });
+  assert.deepEqual(posted.filters, covered);
+  assert.equal(posted.or, 'live_until.is.null,live_until.lte."2026-11-25T09:00:00.000Z"',
+    'offline for more than a day before the payment: posted that day; online through the renewal (or a charge landing just after the period end): keep their date');
+  assert.deepEqual(online.value, { live_until: subscription.current_period_end });
+  assert.deepEqual(online.filters, covered, 'only this host\'s published plan listings; a Silver / Gold term is never shortened');
+  assert.equal(online.or, undefined, 'every covered listing stays online');
 
   listingUpdates.length = 0;
   const failed = paymentSupabase();
@@ -407,11 +414,13 @@ test('a plan with a listing cap keeps only that many listings online: the ones o
   const db = { from: () => { const table = listingsTable(); const select = table.select; table.select = () => { picks.push(true); return select(); }; return table; } };
   await extendPlanListings(db, { hostId: 'host-1', niche: 'airbnb', until: '2026-12-27T00:00:00.000Z', since: '2026-11-27T00:00:00.000Z', limit: 2 });
   assert.equal(picks.length, 1);
-  const [update] = listingUpdates;
-  assert.deepEqual(update.filters.id, ['listing-new', 'listing-mid']);
-  assert.deepEqual(update.filters.category, ['airbnb']);
+  assert.equal(listingUpdates.length, 2);
+  for (const update of listingUpdates) {
+    assert.deepEqual(update.filters.id, ['listing-new', 'listing-mid']);
+    assert.deepEqual(update.filters.category, ['airbnb']);
+  }
   const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'lib', 'listingLive.js'), 'utf8');
-  assert.match(source, /\.eq\('availability_status', 'available'\)\s*\.is\('paid_listing_until', null\)\.order\('live_until', \{ ascending: false, nullsFirst: false \}\)\.order\('created_at', \{ ascending: false \}\)\.limit\(limit\)/,
+  assert.match(source, /\.eq\('availability_status', 'available'\)\s*\.order\('live_until', \{ ascending: false, nullsFirst: false \}\)\.order\('created_at', \{ ascending: false \}\)\.limit\(limit\)/,
     'paused listings never take a place');
 
   listingUpdates.length = 0;

@@ -4,7 +4,8 @@
 // policies hide it after that). Property, Shops & Offices: Silver / Gold's 30
 // days, set by activate_listing_with_entitlement. Airbnb, Hotel, Venue: until
 // the host's plan period ends; a confirmed plan payment moves the host's
-// listings to the new period end and restarts Discover's count (live_since).
+// listings to the new period end. live_since is when a listing last came
+// online after being offline: Discover shows it as posted then and sorts by it.
 
 const PLAN_CATEGORIES = new Set(['airbnb', 'hotel', 'venue']);
 const LIVE_STATUSES = ['active', 'past_due', 'cancel_requested'];
@@ -60,25 +61,37 @@ async function planAllowance(supabaseAdmin, hostId, category, { exceptId = null,
   return { planId: plan.plan_id, planName: plan.billing_plans && plan.billing_plans.display_name || 'current', end: plan.current_period_end, limit, used };
 }
 
+// Paystack charges a renewal around the moment the period ends, so it may
+// land a little after the listings' live_until: up to a day offline still
+// counts as the same stretch online.
+const RENEWAL_GRACE_MS = 24 * 60 * 60 * 1000;
+
 /**
- * A confirmed plan payment: the host's published listings the plan covers
- * stay online until `until`, and Discover counts their days from `since`.
- * With a cap, only that many: the ones online now first, then the newest.
- * Listings on their own Silver / Gold term keep it.
+ * A confirmed plan payment (paid at `since`): the host's published listings
+ * the plan covers stay online until `until`. Those that were offline for more
+ * than a day before it (a lapsed plan, never online) count as posted on
+ * `since` on Discover; those online through a renewal keep their date. With a
+ * cap, only that many: the ones online now first, then the newest. Listings
+ * on their own Silver / Gold term keep it.
  */
 async function extendPlanListings(supabaseAdmin, { hostId, niche, until, since, limit = null }) {
   const categories = categoriesCovered(niche);
   if (!hostId || !categories.length || !until) return;
-  const update = supabaseAdmin.from('listings').update({ live_until: until, live_since: since })
-    .eq('host_id', hostId).in('category', categories).eq('publication_state', 'published').is('paid_listing_until', null);
+  const covered = (query) => query.eq('host_id', hostId).in('category', categories).eq('publication_state', 'published').is('paid_listing_until', null);
+  let kept = null;
   if (Number.isInteger(limit) && limit > 0) {
-    const { data: kept, error: pickError } = await supabaseAdmin.from('listings').select('id')
-      .eq('host_id', hostId).in('category', categories).eq('publication_state', 'published').eq('availability_status', 'available')
-      .is('paid_listing_until', null).order('live_until', { ascending: false, nullsFirst: false }).order('created_at', { ascending: false }).limit(limit);
+    const { data, error: pickError } = await covered(supabaseAdmin.from('listings').select('id')).eq('availability_status', 'available')
+      .order('live_until', { ascending: false, nullsFirst: false }).order('created_at', { ascending: false }).limit(limit);
     if (pickError) throw new Error('Unable to keep the plan listings online');
-    update.in('id', (kept || []).map((row) => row.id));
+    kept = (data || []).map((row) => row.id);
   }
-  const { error } = await update;
+  const target = (query) => (kept ? covered(query).in('id', kept) : covered(query));
+  // Before live_until moves: which ones were offline (measured from the payment, so a retried webhook decides the same).
+  const offlineBefore = new Date(Date.parse(since) - RENEWAL_GRACE_MS).toISOString();
+  const { error: sinceError } = await target(supabaseAdmin.from('listings').update({ live_since: since }))
+    .or(`live_until.is.null,live_until.lte."${offlineBefore}"`);
+  if (sinceError) throw new Error('Unable to keep the plan listings online');
+  const { error } = await target(supabaseAdmin.from('listings').update({ live_until: until }));
   if (error) throw new Error('Unable to keep the plan listings online');
 }
 
@@ -90,4 +103,4 @@ function billingNicheFor(hostNiche) {
   return 'legacy';
 }
 
-module.exports = { PLAN_CATEGORIES, plansCovering, categoriesCovered, listingCap, planAllowance, extendPlanListings, billingNicheFor };
+module.exports = { RENEWAL_GRACE_MS, PLAN_CATEGORIES, plansCovering, categoriesCovered, listingCap, planAllowance, extendPlanListings, billingNicheFor };

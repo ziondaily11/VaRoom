@@ -25,6 +25,10 @@ test('search: location and @username matches merge once each, newest first', () 
   const c = { id: 'c', created_at: '2026-11-02T00:00:00Z' };
   assert.deepEqual(hh.mergeSearchResults([a, b], [b, c], 12).map((listing) => listing.id), ['b', 'c', 'a']);
   assert.deepEqual(hh.mergeSearchResults([a, b], [c], 2).map((listing) => listing.id), ['b', 'c']);
+  // A listing brought back after being offline is newest by when it was posted again; the host's own list stays by created.
+  const back = { ...a, live_since: '2099-01-01T00:00:00Z' };
+  assert.deepEqual(hh.mergeSearchResults([back, b], [c], 12).map((listing) => listing.id), ['a', 'b', 'c']);
+  assert.deepEqual(hh.mergeSearchResults([back, b], [c], 12, 'created_at').map((listing) => listing.id), ['b', 'c', 'a']);
 });
 
 test('feed queries: own listings, or active and available ones; the category filter', async () => {
