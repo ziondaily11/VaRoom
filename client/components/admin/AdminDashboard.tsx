@@ -41,6 +41,7 @@ import { Verifications } from "./VerificationsSection";
 import { SearchBox } from "./SearchBox";
 import { Health } from "./HealthSection";
 import { LoginScreen } from "./LoginScreen";
+import { PasswordForm } from "./PasswordForm";
 import { Avatar } from "./AdminUi";
 
 // The VaRoom admin dashboard (/admin). Overview loads at sign-in; every other
@@ -186,12 +187,14 @@ export default function AdminDashboard() {
   }, []);
 
   // Overview (the menu's badges) and the open section's data, each once.
+  // Nothing loads until a temporary password has been replaced.
+  const mustChangePassword = Boolean(me?.must_change_password);
   useEffect(() => {
-    if (!loggedIn) return;
+    if (!loggedIn || mustChangePassword) return;
     for (const key of ["overview", ...SECTION_RESOURCES[active]] as ResourceKey[]) {
       if (!requested.current.has(key)) void reload(key);
     }
-  }, [loggedIn, active, reload]);
+  }, [loggedIn, mustChangePassword, active, reload]);
 
   useEffect(() => { setActionError(""); setMenuOpen(false); }, [active]);
 
@@ -308,6 +311,16 @@ export default function AdminDashboard() {
       setResource("admins", (prev) => prev && prev.filter((a) => a.id !== id));
       refreshActivity();
     }),
+    changePassword: (currentPassword: string, newPassword: string) => run(async () => {
+      await api.changePassword(currentPassword, newPassword);
+      setMe((current) => current && { ...current, must_change_password: false });
+      refreshActivity();
+    }),
+    giveTemporaryPassword: async (id: string, reason: string) => {
+      let issued: { password: string; expiresAt: string } | null = null;
+      await run(async () => { issued = await api.giveTemporaryPassword(id, reason); refreshActivity(); });
+      return issued;
+    },
     resetTwoStep: (id: string) => run(async () => {
       await api.resetAdminTwoStep(id);
       setResource("admins", (prev) => prev && prev.map((a) => (a.id === id ? { ...a, totp_enabled: false } : a)));
@@ -488,6 +501,23 @@ export default function AdminDashboard() {
 
   if (!loggedIn) {
     return <LoginScreen onLogin={(email, password, code) => { void login(email, password, code); }} error={loginError} failures={loginFailures} codeRequired={codeRequired} />;
+  }
+
+  // Signed in with a temporary password: it no longer works, and a new password comes first.
+  if (mustChangePassword) {
+    return (
+      <div className="admin-login">
+        <div className="adm-login-card">
+          <div>
+            <h1 className="adm-title" style={{ fontSize: "1.5rem" }}>Set your password</h1>
+            <p className="adm-subtitle">You signed in with a temporary password, which has now stopped working. Choose your own password to open the admin page.</p>
+          </div>
+          <PasswordForm current={false} submitLabel="Save and continue" onSave={(_current, next) => adminControls.changePassword("", next)} />
+          {actionError && <div className="adm-error" role="alert">{actionError}</div>}
+          <button type="button" className="adm-btn" onClick={() => { void logout(); }}>Sign out</button>
+        </div>
+      </div>
+    );
   }
 
   const overview = data.overview || EMPTY_OVERVIEW;

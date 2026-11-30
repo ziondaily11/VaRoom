@@ -1,11 +1,14 @@
 import React, { useState } from "react";
-import { Plus, ShieldCheck, ShieldAlert } from "lucide-react";
+import { KeyRound, Plus, ShieldCheck, ShieldAlert } from "lucide-react";
 import type { Admin, AdminRole, NewAdmin, SessionAdmin } from "../../lib/admin/adminApi";
 import { timeAgo } from "../../lib/admin/format";
 import { ActionMenu, Card, Person, Pill, SectionHeader, Table } from "./AdminUi";
+import { PasswordForm } from "./PasswordForm";
 
-/** Admin management: roles, removal and two-step resets (super admins, never on themselves). */
+/** Admin management: roles, removal, two-step resets and temporary passwords (super admins, never on themselves); and the admin's own password and two-step sign-in. */
 export interface AdminControls {
+  changePassword: (currentPassword: string, newPassword: string) => Promise<boolean>;
+  giveTemporaryPassword: (id: string, reason: string) => Promise<{ password: string; expiresAt: string } | null>;
   setRole: (id: string, role: AdminRole) => Promise<boolean>;
   remove: (id: string) => Promise<boolean>;
   resetTwoStep: (id: string) => Promise<boolean>;
@@ -51,12 +54,30 @@ function TwoStep({ me, controls }: { me: SessionAdmin; controls: AdminControls }
   );
 }
 
+/** A temporary password just given: shown once, for the super admin to pass on. */
+function IssuedPassword({ issued, onDone }: { issued: { name: string; password: string; expiresAt: string }; onDone: () => void }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <Card title={<span className="adm-inline"><KeyRound size={18} aria-hidden="true" />Temporary password for {issued.name}</span>}>
+      <div className="adm-stack">
+        <div className="adm-mono" style={{ fontSize: "1.125rem", padding: "10px 12px", borderRadius: 12, background: "var(--adm-sunken)", letterSpacing: "0.04em" }}>{issued.password}</div>
+        <p className="adm-muted" style={{ margin: 0 }}>Send it to {issued.name} privately. It works for one sign-in until {new Date(issued.expiresAt).toLocaleString()}, then they choose their own password. Their old password no longer works. This is the only time it is shown.</p>
+        <div className="adm-inline">
+          <button type="button" className="adm-btn" onClick={() => { void navigator.clipboard?.writeText(issued.password).then(() => setCopied(true), () => {}); }}>{copied ? "Copied" : "Copy"}</button>
+          <button type="button" className="adm-btn adm-btn--primary" onClick={onDone}>Done</button>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
 export function Admins({ admins, addAdmin, me, controls }: { admins: Admin[]; addAdmin: (admin: NewAdmin) => Promise<boolean>; me: SessionAdmin | null; controls: AdminControls }) {
   const canManage = me?.role === "super_admin";
   const [showForm, setShowForm] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<AdminRole>("support");
+  const [issued, setIssued] = useState<{ name: string; password: string; expiresAt: string } | null>(null);
 
   const handleAdd = async () => {
     if (!name || !email) return;
@@ -72,7 +93,16 @@ export function Admins({ admins, addAdmin, me, controls }: { admins: Admin[]; ad
       <SectionHeader title="Admins" description="Who can open this page. There's no public sign-up: an admin invites each one by email."
         actions={canManage && !showForm ? <button type="button" className="adm-btn adm-btn--primary" onClick={() => setShowForm(true)}><Plus size={16} aria-hidden="true" />Invite admin</button> : undefined} />
 
+      {issued && <IssuedPassword issued={issued} onDone={() => setIssued(null)} />}
+
       {me && <TwoStep me={me} controls={controls} />}
+
+      {me && (
+        <Card title={<span className="adm-inline"><KeyRound size={18} aria-hidden="true" />Your password</span>}>
+          <p className="adm-muted" style={{ marginTop: 0 }}>Changing it signs you out everywhere else. If an admin forgets theirs, a super admin gives them a temporary password from the list below.</p>
+          <PasswordForm current submitLabel="Change password" onSave={controls.changePassword} />
+        </Card>
+      )}
 
       {showForm && (
         <Card title="Invite an admin">
@@ -119,8 +149,12 @@ export function Admins({ admins, addAdmin, me, controls }: { admins: Admin[]; ad
               <td style={{ whiteSpace: "nowrap" }}>{a.lastLogin && a.lastLogin !== "Never" ? timeAgo(a.lastLogin) : "Never"}</td>
               <td className="adm-cell-actions">
                 {canManage && !self && <ActionMenu label={`Actions for ${a.name}`} actions={[
+                  { label: "Give a temporary password", onConfirm: async (reason: string) => {
+                    const result = await controls.giveTemporaryPassword(a.id, reason);
+                    if (result) setIssued({ name: a.name, ...result });
+                  } },
                   ...(a.totp_enabled ? [{ label: "Reset two-step sign-in", onConfirm: () => controls.resetTwoStep(a.id) }] : []),
-                  { label: "Remove admin", danger: true, separatorBefore: Boolean(a.totp_enabled), onConfirm: () => controls.remove(a.id) },
+                  { label: "Remove admin", danger: true, separatorBefore: true, onConfirm: () => controls.remove(a.id) },
                 ]} />}
               </td>
             </tr>

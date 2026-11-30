@@ -281,8 +281,8 @@ export interface ActivityEntry {
 export type AdminRole = 'support' | 'read_only' | 'super_admin';
 export interface Admin { id: string; name: string; email: string; role: string; lastLogin: string; totp_enabled?: boolean }
 
-/** The signed-in admin. */
-export interface SessionAdmin { id: string; name: string; email: string; role: AdminRole; totp_enabled: boolean }
+/** The signed-in admin; must_change_password after signing in with a temporary password. */
+export interface SessionAdmin { id: string; name: string; email: string; role: AdminRole; totp_enabled: boolean; must_change_password?: boolean }
 
 /** A guest's review of a listing. */
 export interface ListingReview {
@@ -420,6 +420,11 @@ export const setHostVerified = (userId: string, verified: boolean, reason: strin
   adminRequest<{ verified: boolean }>(`/admin/users/${userId}/verified`, json('POST', { verified, reason }));
 export const setAdminRole = (id: string, role: AdminRole) => adminRequest<{ admin: Omit<Admin, 'lastLogin'> }>(`/admin/admins/${id}`, json('PATCH', { role }));
 export const removeAdmin = (id: string) => adminRequest<null>(`/admin/admins/${id}`, { method: 'DELETE' });
+export const changePassword = (currentPassword: string, newPassword: string) =>
+  adminRequest<{ changed: boolean }>('/admin/me/password', json('POST', { currentPassword, newPassword }));
+/** A temporary password for another admin (super admins): shown once, one sign-in within 24 hours. */
+export const giveTemporaryPassword = (id: string, reason: string) =>
+  adminRequest<{ password: string; expiresAt: string }>(`/admin/admins/${id}/temporary-password`, json('POST', { reason }));
 export const resetAdminTwoStep = (id: string) => adminRequest<{ reset: boolean }>(`/admin/admins/${id}/totp/reset`, json('POST', {}));
 export const setupTwoStep = () => adminRequest<{ secret: string; uri: string }>('/admin/me/totp/setup', json('POST', {}));
 export const enableTwoStep = (code: string) => adminRequest<{ enabled: boolean }>('/admin/me/totp/enable', json('POST', { code }));

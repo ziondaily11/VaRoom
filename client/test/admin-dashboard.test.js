@@ -269,3 +269,25 @@ test('motion follows animation.md: tokens, enter and exit, press, hover-capable 
   assert.match(css, /\[data-theme-switching\] \.admin-dashboard \*[^{]*\{ transition: none !important; \}/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.admin-dashboard \*, \.admin-login \* \{ animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important;/);
 });
+
+test('admin passwords: change your own, give a temporary one, and a temporary sign-in sets a password first', async () => {
+  const { calls, api } = withFetch([{ status: 200, body: { changed: true } }, { status: 200, body: { password: 'abcde-fghij-kmnpq-rstuv', expiresAt: '2026-12-01T10:00:00Z' } }]);
+  await api.changePassword('old-password', 'new-password-12');
+  assert.deepEqual([calls[0].url, calls[0].method, JSON.parse(calls[0].body)], ['/admin/me/password', 'POST', { currentPassword: 'old-password', newPassword: 'new-password-12' }]);
+  assert.deepEqual(await api.giveTemporaryPassword('A2', 'Forgot it'), { password: 'abcde-fghij-kmnpq-rstuv', expiresAt: '2026-12-01T10:00:00Z' });
+  assert.deepEqual([calls[1].url, JSON.parse(calls[1].body)], ['/admin/admins/A2/temporary-password', { reason: 'Forgot it' }]);
+
+  const React = require('react');
+  const { renderToStaticMarkup } = require('react-dom/server');
+  const { PasswordForm } = loadTs(path.join(root, 'components', 'admin', 'PasswordForm.tsx'));
+  const form = (current) => renderToStaticMarkup(React.createElement(PasswordForm, { current, submitLabel: 'Save', onSave: async () => true }));
+  assert.match(form(true), /Current password.*New password \(at least 12 characters\).*New password again.*disabled="">Save/s);
+  assert.doesNotMatch(form(false), /Current password/, 'not asked after a temporary password');
+
+  const dashboard = read('components', 'admin', 'AdminDashboard.tsx');
+  assert.match(dashboard, /if \(!loggedIn \|\| mustChangePassword\) return;/, 'nothing loads before the new password');
+  assert.match(dashboard, /if \(mustChangePassword\) \{[\s\S]*Set your password[\s\S]*<PasswordForm current=\{false\}/);
+  const admins = read('components', 'admin', 'AdminsSection.tsx');
+  assert.match(admins, /label: "Give a temporary password"/);
+  assert.match(admins, /<PasswordForm current submitLabel="Change password" onSave=\{controls\.changePassword\} \/>/);
+});
