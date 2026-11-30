@@ -35,9 +35,6 @@ declare global {
       clearTemporarySession(flowId: string): void;
     };
     VaRoomDataCache?: DataCacheApi;
-    VaRoomNotificationAPI?: {
-      create(payload: Record<string, unknown>): Promise<Record<string, unknown> | null>;
-    };
     VaRoomProfileStore?: LegacyProfileStoreApi;
     VaRoomAccountSwitcher?: AccountSwitcher;
     VaRoomCounts?: LegacyCountsApi;

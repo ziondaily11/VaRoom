@@ -55,25 +55,6 @@ function installDataCacheInvalidation(client: SupabaseClient): void {
   });
 }
 
-function installNotificationApi(client: SupabaseClient): void {
-  if (window.VaRoomNotificationAPI) return;
-  window.VaRoomNotificationAPI = {
-    async create(payload) {
-      const { data } = await client.auth.getSession();
-      const token = data.session?.access_token;
-      if (!token) throw new Error('Authentication is required to create notifications.');
-      const response = await fetch('/api/notifications', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-        body: JSON.stringify(payload || {}),
-      });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || 'Unable to create notification.');
-      return result.notification || null;
-    },
-  };
-}
-
 export function getSupabaseClient(): VaRoomSupabaseClient | null {
   if (typeof window === 'undefined') return null;
 
@@ -91,7 +72,6 @@ export function getSupabaseClient(): VaRoomSupabaseClient | null {
 
   installR2PhotoStorage(client);
   installDataCacheInvalidation(client);
-  installNotificationApi(client);
 
   if (created) window.dispatchEvent(new Event('varoom_supabase_ready'));
   return client;

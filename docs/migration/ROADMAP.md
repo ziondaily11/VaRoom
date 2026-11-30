@@ -109,8 +109,8 @@ The detailed plan and findings are in `docs/migration/stage-a-foundation.md`.
 - With the `_app` DOM patch gone (E1), a browser extension that rewrites the page (Google Translate) can make React throw on `removeChild`. Watch production errors; a narrow logged guard is the fallback.
 - `/profile` makes a `bookings` query that returns 400 for client accounts, in production too.
 - The production API rate limit (120 requests/min per IP) is easy to hit: browsing 2–3 legacy pages quickly triggers 429s on chat and media endpoints.
-- Server: `POST /api/notifications` lets any user notify anyone with arbitrary text.
-- Server: `trust proxy` is unset, so the rate limit is shared across users behind the proxy.
+- Fixed 2026-11-30 (migration 000107): any signed-in user could notify anyone with any text, through `POST /api/notifications` (removed, it had no callers) and directly through the table's insert policies (dropped). Users now only read, mark read and delete their own notifications.
+- The `/api` rate limit counts per visitor since `d278d6a` (`lib/rateLimitKey.js`, from Vercel's `x-real-ip`). Open: someone calling the Render server directly can fake `x-real-ip` to dodge the limit until `VERCEL_ORIGIN_SECRET` is set on Render and Vercel sends it as `x-origin-secret`.
 - Linked accounts' refresh tokens are stored in plaintext `localStorage`.
 - `auth-callback.html` upserts `profiles.role` from the client. Verify RLS.
 - The CSP allows `'unsafe-inline'` scripts.

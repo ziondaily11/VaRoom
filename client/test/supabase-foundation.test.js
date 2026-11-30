@@ -76,7 +76,7 @@ test('getSupabaseClient creates exactly one client and exposes legacy globals', 
   assert.ok(window.VAROOM_SUPABASE_URL);
   assert.ok(window.VAROOM_SUPABASE_ANON_KEY);
   assert.equal(typeof window.supabase.createClient, 'function');
-  assert.equal(typeof window.VaRoomNotificationAPI.create, 'function');
+  assert.equal(window.VaRoomNotificationAPI, undefined, 'notifications are created only by the server');
   assert.deepEqual(events, ['varoom_supabase_ready']);
 });
 
