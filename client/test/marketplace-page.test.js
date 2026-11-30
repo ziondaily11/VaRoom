@@ -35,13 +35,13 @@ test('the search starts from the URL; unknown categories fall back to all', () =
 });
 
 test('only publicly listed spaces: active, available, online; search and category filter the query', async () => {
-  const client = fakeClient({ data: [listing()], error: null });
+  const client = fakeClient({ data: [listing()], error: null, count: 40 });
   const now = new Date('2026-11-03T12:00:00Z');
-  const page = await mkt.fetchListingPage(client, { q: 'Rose (Ave), 50%', category: 'hotel', guests: '' }, 12, now);
+  const page = await mkt.fetchListingPage(client, { q: 'Rose (Ave), 50%', category: 'hotel', guests: '' }, 3, 12, now);
   assert.equal(page.listings.length, 1);
-  assert.equal(page.hasMore, false);
+  assert.equal(page.total, 40, 'the total for the pager comes with the page');
   const calls = client.calls;
-  assert.deepEqual(calls.find((c) => c[0] === 'range'), ['range', 12, 23]);
+  assert.deepEqual(calls.find((c) => c[0] === 'range'), ['range', 24, 35], 'page 3 of twelve');
   assert.ok(calls.some((c) => c[0] === 'eq' && c[1] === 'moderation_status' && c[2] === 'active'));
   assert.ok(calls.some((c) => c[0] === 'eq' && c[1] === 'availability_status' && c[2] === 'available'));
   // Online only: within its Silver / Gold term or the host's plan (listings.live_until).
@@ -49,17 +49,17 @@ test('only publicly listed spaces: active, available, online; search and categor
   assert.ok(calls.some((c) => c[0] === 'eq' && c[1] === 'category' && c[2] === 'hotel'));
   const search = calls.filter((c) => c[0] === 'or')[0][1];
   assert.equal(search, 'title.ilike.%Rose  Ave   50%,location_text.ilike.%Rose  Ave   50%,category.ilike.%Rose  Ave   50%', 'characters that break the filter are removed');
-  assert.deepEqual(calls.find((c) => c[0] === 'select'), ['select', mkt.MARKETPLACE_SELECT], 'no exact count is requested');
+  assert.deepEqual(JSON.parse(JSON.stringify(calls.find((c) => c[0] === 'select'))), ['select', mkt.MARKETPLACE_SELECT, { count: 'exact' }], 'counted in the same request');
 });
 
 test('guests from a link filter the embedded details and the rows', async () => {
   const rows = [listing({ id: 'a', listing_booking_details: [{ max_guests: 2 }] }), listing({ id: 'b', listing_booking_details: [{ max_guests: 6 }] }), listing({ id: 'c', listing_booking_details: [{}] })];
   const client = fakeClient({ data: rows, error: null });
-  const page = await mkt.fetchListingPage(client, { q: '', category: 'all', guests: '4' }, 0);
+  const page = await mkt.fetchListingPage(client, { q: '', category: 'all', guests: '4' }, 1, 9);
   assert.deepEqual(page.listings.map((l) => l.id), ['b', 'c']);
-  assert.equal(page.rows, 3, 'the next page starts after every returned row');
+  assert.equal(page.total, 3, 'no count from the server: the rows up to this page');
   assert.ok(client.calls.some((c) => c[0] === 'gte' && c[1] === 'listing_booking_details.max_guests' && c[2] === 4));
-  await assert.rejects(mkt.fetchListingPage(fakeClient({ data: null, error: { message: 'down' } }), { q: '', category: 'all', guests: '' }, 0));
+  await assert.rejects(mkt.fetchListingPage(fakeClient({ data: null, error: { message: 'down' } }), { q: '', category: 'all', guests: '' }, 1, 9));
 });
 
 test('card rules: price, sale price, title and location clean-up, category tag', () => {
@@ -117,11 +117,12 @@ test('newest first; a looking-soon client sees their categories first only in th
 
 test('recent pages are reused for two minutes', () => {
   const search = { q: '', category: 'all', guests: '' };
-  const page = { listings: [listing()], rows: 1, hasMore: false };
-  mkt.setCachedPage(search, 0, page, 1000);
-  assert.equal(mkt.getCachedPage(search, 0, 1000 + 119000), page);
-  assert.equal(mkt.getCachedPage(search, 0, 1000 + 121000), null);
-  assert.equal(mkt.getCachedPage({ ...search, category: 'hotel' }, 0, 1000), null);
+  const page = { listings: [listing()], total: 1 };
+  mkt.setCachedPage(search, 2, 9, page, 1000);
+  assert.equal(mkt.getCachedPage(search, 2, 9, 1000 + 119000), page);
+  assert.equal(mkt.getCachedPage(search, 2, 9, 1000 + 121000), null);
+  assert.equal(mkt.getCachedPage({ ...search, category: 'hotel' }, 2, 9, 1000), null);
+  assert.equal(mkt.getCachedPage(search, 2, 12, 1000), null, 'another page size is another page');
 });
 
 test('bookmarks: loaded once per account, shared, optimistic with rollback, cleared on sign-out', async () => {
@@ -180,7 +181,7 @@ test('listing videos: one request per listing, kept under the 5-minute URL lifet
 
 test('page: wording; the shared shell sidebar; the shared shell sidebar; the hidden filters are gone; legacy file retired', () => {
   const page = read('pages', 'marketplace.tsx');
-  for (const text of ['Search by area, city or name', 'Listings could not load', 'Load more', 'Marketplace · VaRoom', 'More places could not load.']) {
+  for (const text of ['Search by area, city or name', 'Listings could not load', 'Marketplace · VaRoom']) {
     assert.ok(page.includes(text), text);
   }
   assert.match(page, /router\.push\(userId \? target : loginUrl\(target\)\)/, 'visitors sign in first, then return to the listing (with its trail)');
@@ -203,17 +204,16 @@ test('upgrade: one debounced search, removable summary, return to the same place
   assert.equal(mk.emptyMessage({ q: 'zebra', category: 'all', guests: '' }).title, 'No places found');
   assert.doesNotMatch(JSON.stringify(mk.emptyMessage({ q: '', category: 'hotel', guests: '' })), /price/i, 'there is no price filter to widen');
   const search = { q: 'a', category: 'all', guests: '' };
-  mk.setListSnapshot(search, { listings: [], hasMore: true, offset: 24, scrollTop: 900 }, 1000);
-  assert.equal(mk.getListSnapshot(search, 1000 + 60 * 1000).offset, 24);
-  assert.equal(mk.getListSnapshot(search, 1000 + 3 * 60 * 1000), null, 'two minutes');
+  mk.setListScroll(search, 3, 900, 1000);
+  assert.equal(mk.getListScroll(search, 3, 1000 + 60 * 1000), 900);
+  assert.equal(mk.getListScroll(search, 2, 1000 + 60 * 1000), null, 'per page');
+  assert.equal(mk.getListScroll(search, 3, 1000 + 3 * 60 * 1000), null, 'two minutes');
 
   const page = read('pages', 'marketplace.tsx');
   assert.equal((page.match(/<input\b/g) || []).length, 1, 'one search box for every width');
   assert.match(page, /window\.setTimeout\(\(\) => runSearch\(\{ \.\.\.search, q \}\), SEARCH_DELAY_MS\)/);
   assert.match(page, /aria-label="Clear search"/);
-  assert.match(page, /new IntersectionObserver/);
-  assert.match(page, /observer\.disconnect\(\)/);
-  assert.match(page, /setListSnapshot\(left, \{ listings: list, hasMore: more, offset: rows, scrollTop/);
+  assert.match(page, /if \(left\) setListScroll\(left, at, scrollTopRef\.current\);/);
   assert.match(page, /<Link href=\{loginUrl\('\/marketplace'\)\} className="pill-btn">Log in<\/Link>/);
   assert.match(page, /<SegmentedTabs label="Property categories"/);
   assert.doesNotMatch(page, /fonts\.googleapis|mobile-search|mode-switch/);
@@ -239,4 +239,66 @@ test('Gold comes before Silver and the rest, after the client\'s preferred categ
   assert.deepEqual(mkt.orderListings([silverNew, gold, hotel, goldNew], all, ['hotel']).map((l) => l.id), ['hotel', 'gold-new', 'gold-old', 'silver-new'], 'preferred first, then Gold');
   assert.deepEqual(mkt.orderListings([silverNew, gold], { ...all, q: 'x' }, []).map((l) => l.id), ['gold-old', 'silver-new'], 'a search keeps Gold first');
   assert.match(mkt.MARKETPLACE_SELECT, /,tier_rank,/);
+});
+
+test('paged for fast scanning: three full rows on laptops and desktops, twelve on phones; the page in the address', () => {
+  assert.deepEqual([2, 3, 4, 6].map((columns) => mkt.pageSizeFor(columns, false)), [6, 9, 12, 18], 'three full rows of the 280px cards');
+  assert.deepEqual([2, 3].map((columns) => mkt.pageSizeFor(columns, true)), [12, 12], 'phones and tablets: twelve');
+  assert.equal(mkt.PHONE_QUERY, '(max-width: 860px)');
+  assert.deepEqual([0, 9, 10, 27, 28].map((total) => mkt.pageCount(total, 9)), [1, 1, 2, 3, 4]);
+  assert.deepEqual(['3', '1', undefined, '0', '-2', '2x', ['4']].map(mkt.pageFromQuery), [3, 1, 1, 1, 1, 1, 1]);
+  // The first and last page, those around the current one, "…" between (one hidden page is shown instead).
+  assert.deepEqual([...mkt.pageItems(1, 1)], [1]);
+  assert.deepEqual([...mkt.pageItems(1, 5, 1)], [1, 2, 3, 4, 5], 'few pages: all of them');
+  assert.deepEqual([...mkt.pageItems(4, 7, 1)], [1, 2, 3, 4, 5, 6, 7]);
+  assert.deepEqual([...mkt.pageItems(1, 8, 1)], [1, 2, 'gap', 8]);
+  assert.deepEqual([...mkt.pageItems(3, 8, 1)], [1, 2, 3, 4, 'gap', 8], 'one hidden page is shown instead of "…"');
+  assert.deepEqual([...mkt.pageItems(5, 20, 1)], [1, 'gap', 4, 5, 6, 'gap', 20]);
+  assert.deepEqual([...mkt.pageItems(5, 20, 2)], [1, 2, 3, 4, 5, 6, 7, 'gap', 20]);
+  assert.deepEqual([...mkt.pageItems(20, 20, 1)], [1, 'gap', 19, 20]);
+
+  const page = read('pages', 'marketplace.tsx');
+  assert.doesNotMatch(page, /IntersectionObserver|loadMore|Load more|You have seen every place/, 'no endless list');
+  assert.match(page, /useCardGrid\(gridRef, \{ onColumns: setColumns \}\)/);
+  assert.match(page, /const pageSize = columns !== null && phone !== null \? pageSizeFor\(columns, phone\) : null;/);
+  assert.match(page, /const page = router\.isReady \? pageFromQuery\(router\.query\.page\) : 1;/);
+  // The next page waits in the cache, so Next is instant.
+  assert.match(page, /if \(page < pages && !getCachedPage\(search, page \+ 1, pageSize\)\) \{\s*fetchListingPage\(client, search, page \+ 1, pageSize\)/);
+  // A column more or fewer keeps the first listing that was showing.
+  assert.match(page, /const next = Math\.floor\(\(\(page - 1\) \* previous\) \/ pageSize\) \+ 1;/);
+  assert.match(page, /if \(page > pages && result\.listings\.length === 0\) \{ goToPage\(pages, \{ replace: true \}\); return; \}/, 'past the end: the last page');
+  assert.match(page, /<Pager page=\{page\} pages=\{pageCount\(total, pageSize\)\} phone=\{Boolean\(phone\)\} onPage=\{choosePage\} \/>/);
+  assert.match(read('components', 'marketplace', 'useCardGrid.ts'), /onColumnsRef\.current\?\.\(columns\);/);
+});
+
+test('the pager: Previous, the numbers with the current page marked, Next; nothing for a single page', () => {
+  const React = require('react');
+  const { renderToStaticMarkup } = require('react-dom/server');
+  const Pager = loadTs(path.join(root, 'components', 'marketplace', 'Pager.tsx')).default;
+  const html = (props) => renderToStaticMarkup(React.createElement(Pager, { onPage: () => {}, ...props }));
+  assert.equal(html({ page: 1, pages: 1, phone: false }), '');
+  const desk = html({ page: 5, pages: 20, phone: false });
+  assert.match(desk, /^<nav class="mkt-pager" aria-label="Pages"><button type="button" class="mkt-pager-step" aria-label="Previous page">/);
+  assert.deepEqual([...desk.matchAll(/aria-label="Page (\d+)"/g)].map((m) => Number(m[1])), [1, 2, 3, 4, 5, 6, 7, 20]);
+  assert.match(desk, /aria-label="Page 5" aria-current="page">5</);
+  assert.equal((desk.match(/mkt-pager-gap/g) || []).length, 1);
+  const phone = html({ page: 5, pages: 20, phone: true });
+  assert.deepEqual([...phone.matchAll(/aria-label="Page (\d+)"/g)].map((m) => Number(m[1])), [1, 4, 5, 6, 20], 'phones: one either side');
+  assert.match(html({ page: 1, pages: 3, phone: false }), /class="mkt-pager-step" disabled="" aria-label="Previous page"/);
+  assert.match(html({ page: 3, pages: 3, phone: false }), /class="mkt-pager-step" disabled="" aria-label="Next page"/);
+});
+
+test('a page past the end (an old link): the server refuses the range, so the first page gives the total and the page moves to the last one', async () => {
+  const results = [{ data: null, error: { code: 'PGRST103', message: 'Requested range not satisfiable' }, count: null }, { data: [listing()], error: null, count: 10 }];
+  const ranges = [];
+  const builder = new Proxy({}, {
+    get(_, prop) {
+      if (prop === 'then') return (resolve) => resolve(results.shift());
+      return (...args) => { if (prop === 'range') ranges.push(args); return builder; };
+    },
+  });
+  const page = await mkt.fetchListingPage({ from: () => builder }, { q: '', category: 'all', guests: '' }, 9, 9);
+  assert.deepEqual({ ...page, listings: [...page.listings] }, { listings: [], total: 10 });
+  assert.deepEqual(ranges, [[72, 80], [0, 8]]);
+  assert.match(read('pages', 'marketplace.tsx'), /if \(page > pages && result\.listings\.length === 0\) \{ goToPage\(pages, \{ replace: true \}\); return; \}/);
 });

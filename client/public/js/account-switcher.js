@@ -24,6 +24,17 @@
     return membershipLoaded ? linkedAccounts.slice() : [];
   }
 
+  // What this browser keeps for each linked account: only what switching
+  // needs. Names, usernames, photos and roles always come from the server's
+  // group answer, so a profile changed later (onboarding, Become a Host,
+  // Settings) never shows an old name from this browser.
+  var SESSION_FIELDS = ['id', 'email', 'access_token', 'refresh_token', 'expires_at'];
+  function sessionEntry(account) {
+    var entry = {};
+    SESSION_FIELDS.forEach(function (field) { if (account && account[field] !== undefined) entry[field] = account[field]; });
+    return entry;
+  }
+
   function saveLinkedAccounts(list) {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
@@ -48,9 +59,9 @@
         // its newer rotating token pair with a stale event from this tab.
         return true;
       }
-      cachedList[idx] = Object.assign({}, existing, account);
+      cachedList[idx] = sessionEntry(Object.assign({}, existing, account));
     }
-    else if (cachedList.length < MAX_LINKED_ACCOUNTS) cachedList.push(account);
+    else if (cachedList.length < MAX_LINKED_ACCOUNTS) cachedList.push(sessionEntry(account));
     else return false;
     var saved = saveLinkedAccounts(cachedList);
     if (saved) {
@@ -103,11 +114,15 @@
 
     var memberIds = new Set(members.map(function (member) { return member.id; }));
     var cached = readCachedAccounts();
-    var allowedCache = cached.filter(function (account) { return memberIds.has(account.id); });
+    // Entries saved before only sign-in data was kept are trimmed here too.
+    var allowedCache = cached.filter(function (account) { return memberIds.has(account.id); }).map(sessionEntry);
     var removedLegacyEntries = cached.length - allowedCache.length;
     var nextLinkedAccounts = members.map(function (member) {
       var localSession = allowedCache.find(function (account) { return account.id === member.id; });
-      return Object.assign({}, member, localSession || {});
+      var saved = localSession || {};
+      // The server's profile wins; this browser adds only the sign-in, and the
+      // email when the server does not send it (other members' emails).
+      return Object.assign({}, saved, member, { email: member.email || saved.email || '' });
     });
     // Old browser-wide associations are deliberately not imported. Keep only
     // local sessions whose IDs the authenticated backend confirms are members.

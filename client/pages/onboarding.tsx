@@ -11,6 +11,7 @@ import {
   phoneForInput, phoneValid, readListingDraft, roleHome, saveAvatar, writeListingDraft,
   type Category, type HostExtras, type Interest,
 } from '../lib/onboarding/onboarding';
+import { HomeBackdrop } from '../components/onboarding/HomeBackdrop';
 import { OnboardingLayout, type PhotoState, type StepDirection } from '../components/onboarding/OnboardingParts';
 import {
   ClientStep, HostListingStep, HostProfileStep, PhotoUploadNotice, type PhotoUpload, type ProfileDraft,
@@ -170,7 +171,7 @@ export default function OnboardingPage() {
     return (
       <>
         {head}{styles}
-        <div className="onb"><div className="onb-loading" role="status" aria-label="Loading"><span className="onb-spinner" /></div></div>
+        <div className={`onb${role ? ' has-home' : ''}`}>{role && <HomeBackdrop role={role} />}<div className="onb-loading" role="status" aria-label="Loading"><span className="onb-spinner" /></div></div>
       </>
     );
   }
@@ -180,6 +181,7 @@ export default function OnboardingPage() {
       <>
         {head}{styles}
         <OnboardingLayout
+          home="client"
           progress={(1 + (clientDraft.length ? 1 : 0)) / 2}
           stageKey="client"
           direction={null}
@@ -206,6 +208,7 @@ export default function OnboardingPage() {
     <>
       {head}{styles}
       <OnboardingLayout
+        home="host"
         progress={hostProgress}
         onBack={step === 2 ? () => goToStep(1) : undefined}
         backLabel="Back to profile setup"

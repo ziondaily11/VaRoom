@@ -223,7 +223,24 @@ test('no side panel on any step: one centred column for hosts and clients', () =
   assert.doesNotMatch(parts, /onb-panel|PanelInfo|StepInfo|is-placeholder/);
   assert.doesNotMatch(steps, /HostPreview|ClientPreview/);
   assert.doesNotMatch(styles, /onb-panel|onb-card-|onb-mobile-title|onb-steps|is-solo/);
-  assert.match(styles, /\.onb-main\{ flex:1; min-width:0; min-height:100vh; min-height:100dvh; display:flex; justify-content:center; align-items:center;/);
+  assert.match(styles, /\.onb-main\{ position:relative; z-index:1; flex:1; min-width:0; min-height:100vh; min-height:100dvh; display:flex; justify-content:center; align-items:center;/);
+});
+
+test('the card sits over a blurred outline of the account home; Become a Host keeps its plain page', () => {
+  const page = read('pages', 'onboarding.tsx');
+  const parts = read('components', 'onboarding', 'OnboardingParts.tsx');
+  const backdrop = read('components', 'onboarding', 'HomeBackdrop.tsx');
+  const styles = read('components', 'onboarding', 'onboardingStyles.ts');
+  assert.match(page, /<OnboardingLayout\s+home="client"/);
+  assert.match(page, /<OnboardingLayout\s+home="host"/);
+  assert.match(parts, /\{home && <HomeBackdrop role=\{home\} \/>\}/);
+  assert.match(backdrop, /aria-hidden="true"/);
+  assert.match(backdrop, /role === 'host' && <div className="onb-home-cta" \/>/);
+  assert.doesNotMatch(backdrop, /<img|<a |<button|fetch|useEffect/, 'markup only: nothing loads, nothing to focus');
+  assert.match(styles, /\.onb-home\{ position:fixed; inset:0; z-index:0; overflow:hidden; pointer-events:none;/);
+  assert.match(styles, /filter:blur\(14px\)/);
+  assert.match(styles, /\.onb\.has-home \.onb-main, html\[data-theme="dark"\] \.onb\.has-home \.onb-main\{ background:transparent !important; \}/);
+  assert.doesNotMatch(read('components', 'becomeHost', 'BecomeHostOverlay.tsx'), /home=/);
 });
 
 test('profile photo: a large circle, the camera on its edge; Change or Remove once there is a photo', async () => {

@@ -9,7 +9,7 @@ const root = path.join(__dirname, '..');
 function loadActions() {
   return loadTs(path.join(root, 'lib', 'account', 'accountActions.ts'), {
     mocks: {
-      react: { useEffect() {}, useState: (value) => [value, () => {}] },
+      react: { useEffect() {}, useState: (value) => [value, () => {}], useMemo: (fn) => fn(), useCallback: (fn) => fn, useRef: (current) => ({ current }), useContext() {}, createContext: () => ({ Provider() {} }) },
       '@supabase/supabase-js': { createClient() { throw new Error('not used'); } },
     },
     globals: { window: undefined },
@@ -98,6 +98,20 @@ test('linked accounts reach React without their tokens', () => {
   });
   assert.deepEqual(safe, { id: 'user-b', email: 'b@example.com', full_name: 'B', username: 'bee', avatar_url: null, role: 'client' });
   assert.equal(toLinkedAccount(null), null);
+});
+
+test('the signed-in account row shows its live profile; the others keep the server values', () => {
+  const { withLiveProfile } = loadActions();
+  // Saved before onboarding / Become a Host: the old name and the email-based username.
+  const accounts = [
+    { id: 'me', email: 'me@example.com', full_name: 'VaRoon Hq', username: 'mentorzion02', avatar_url: null, role: 'client' },
+    { id: 'other', email: '', full_name: 'Other', username: 'other', avatar_url: 'o.jpg', role: 'host' },
+  ];
+  const live = { id: 'me', full_name: 'Divine Venues', username: 'divinevenues', avatar_url: 'me.jpg', role: 'host', verified: true };
+  const [me, other] = withLiveProfile(accounts, live);
+  assert.deepEqual(me, { id: 'me', email: 'me@example.com', full_name: 'Divine Venues', username: 'divinevenues', avatar_url: 'me.jpg', role: 'host', verified: true });
+  assert.equal(other, accounts[1]);
+  assert.equal(withLiveProfile(accounts, null), accounts, 'no profile yet: unchanged');
 });
 
 test('logout also removes the host\'s on-device listing drafts, after the account data, even if that fails', async () => {

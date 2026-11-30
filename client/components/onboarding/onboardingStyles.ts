@@ -1,5 +1,5 @@
 // Onboarding: one light column centred on the page (no side panel), light in
-// every theme. Each step sits under a back arrow and a progress bar; what people list or
+// every theme, over a blurred outline of the account's home (HomeBackdrop). Each step sits under a back arrow and a progress bar; what people list or
 // look for is picked from photo tiles. Motion follows animation.md (C4 step
 // slides, B9 progress, B4 press, B3 stagger) with a reduced-motion fallback.
 
@@ -8,9 +8,45 @@ export const ONBOARDING_STYLES = `
     min-height:100vh; min-height:100dvh; display:flex; font-family:Inter, system-ui, -apple-system, 'Segoe UI', sans-serif; color:var(--ink); background:var(--paper); color-scheme:light; }
   .onb *, .onb *::before, .onb *::after{ box-sizing:border-box; }
 
-  .onb-main{ flex:1; min-width:0; min-height:100vh; min-height:100dvh; display:flex; justify-content:center; align-items:center; padding:48px 32px; background:var(--paper); }
+  .onb-main{ position:relative; z-index:1; flex:1; min-width:0; min-height:100vh; min-height:100dvh; display:flex; justify-content:center; align-items:center; padding:48px 32px; background:var(--paper); }
   /* The app's dark theme paints every <main> black; the form side stays light. */
   html[data-theme="dark"] .onb .onb-main{ background:var(--paper) !important; color:var(--ink); }
+  /* Onboarding: the blurred home shows through instead. */
+  .onb.has-home .onb-main, html[data-theme="dark"] .onb.has-home .onb-main{ background:transparent !important; }
+  .onb.has-home .onb-actions{ background:none; }
+
+  /* The blurred home behind the card, under a light veil so the text stays readable. */
+  .onb-home{ position:fixed; inset:0; z-index:0; overflow:hidden; pointer-events:none; background:var(--paper); }
+  .onb-home::after{ content:''; position:absolute; inset:0; background:rgba(251,250,248,.5); }
+  .onb-home-frame{ position:absolute; inset:-32px; display:grid; grid-template-columns:250px minmax(0,1fr) 330px; gap:32px; padding:40px; filter:blur(14px); }
+  .onb-home b{ display:block; height:10px; border-radius:6px; background:#DDD8CF; }
+  .onb-home-nav{ display:flex; flex-direction:column; gap:18px; padding:8px 18px 24px 8px; border-right:1px solid var(--line); }
+  .onb-home-logo{ font:900 1.5rem Fraunces, Georgia, serif; color:var(--ink); margin-bottom:8px; }
+  .onb-home-logo span{ color:var(--red); }
+  .onb-home-cta{ height:44px; border-radius:999px; background:var(--red); }
+  .onb-home-navrow{ display:flex; align-items:center; gap:14px; }
+  .onb-home-navrow i{ width:22px; height:22px; border-radius:7px; background:#CFC9BF; flex-shrink:0; }
+  .onb-home-navrow b{ width:60%; }
+  .onb-home-navrow.is-identity{ margin-top:auto; }
+  .onb-home-navrow.is-identity i{ width:44px; height:44px; border-radius:50%; }
+  .onb-home-feed{ display:flex; flex-direction:column; align-items:center; gap:28px; }
+  .onb-home-tabs{ display:flex; gap:12px; width:min(620px, 100%); }
+  .onb-home-tabs b{ width:90px; height:34px; border-radius:999px; }
+  .onb-home-card{ display:flex; flex-direction:column; gap:10px; width:min(620px, 100%); }
+  .onb-home-card b{ width:55%; }
+  .onb-home-card b + b{ width:35%; }
+  .onb-home-media{ aspect-ratio:16/10; border-radius:22px; }
+  .onb-home.is-client .onb-home-card{ width:min(420px, 100%); }
+  .onb-home.is-client .onb-home-media{ aspect-ratio:9/14; }
+  .onb-home-media.tone-0{ background:linear-gradient(140deg, #d9b48f, #8c5b3f 55%, #3d2b22); }
+  .onb-home-media.tone-1{ background:linear-gradient(140deg, #a9c3d3, #4f6f82 55%, #26323b); }
+  .onb-home-media.tone-2{ background:linear-gradient(140deg, #e3c7b5, #b06d55 55%, #5a3328); }
+  .onb-home-rail{ display:flex; flex-direction:column; gap:20px; }
+  .onb-home-railcard{ display:flex; flex-direction:column; gap:14px; padding:22px; border-radius:20px; background:var(--card); border:1px solid var(--line); }
+  .onb-home-railcard b:first-child{ width:50%; height:14px; background:#CFC9BF; }
+  .onb-home-railcard b:nth-child(odd):not(:first-child){ width:80%; }
+  @media (max-width: 1180px){ .onb-home-frame{ grid-template-columns:230px minmax(0,1fr); } .onb-home-rail{ display:none; } }
+  @media (max-width: 900px){ .onb-home-frame{ grid-template-columns:minmax(0,1fr); padding:24px; } .onb-home-nav{ display:none; } }
   .onb-flow{ width:min(480px, 100%); display:flex; flex-direction:column; gap:22px; }
   .onb-flow.is-wide{ width:min(640px, 100%); }
   .onb-topbar{ display:flex; align-items:center; gap:14px; }

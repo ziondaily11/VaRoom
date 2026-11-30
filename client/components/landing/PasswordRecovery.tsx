@@ -8,14 +8,13 @@ type RecoveryStep = 'email' | 'otp' | 'password' | 'success';
 type RecoveryAlert = { type: 'error' | 'success'; message: string };
 
 interface PasswordRecoveryProps {
-  initialStep: 'email' | 'password';
   onSwitchToLogin: () => void;
 }
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export const PasswordRecovery: React.FC<PasswordRecoveryProps> = ({ initialStep, onSwitchToLogin }) => {
-  const [step, setStep] = useState<RecoveryStep>(initialStep);
+export const PasswordRecovery: React.FC<PasswordRecoveryProps> = ({ onSwitchToLogin }) => {
+  const [step, setStep] = useState<RecoveryStep>('email');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState(createEmptyOtpCode());
   const [password, setPassword] = useState('');
@@ -27,7 +26,6 @@ export const PasswordRecovery: React.FC<PasswordRecoveryProps> = ({ initialStep,
   const [confirmPasswordError, setConfirmPasswordError] = useState('');
   const [alert, setAlert] = useState<RecoveryAlert | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [isCheckingRecovery, setIsCheckingRecovery] = useState(initialStep === 'password');
   const [resendSeconds, setResendSeconds] = useState(0);
   const [failedAttempts, setFailedAttempts] = useState(0);
   const [animation, setAnimation] = useState<'idle' | 'exit' | 'enter'>('idle');
@@ -36,34 +34,6 @@ export const PasswordRecovery: React.FC<PasswordRecoveryProps> = ({ initialStep,
   const passwordInputRef = useRef<HTMLInputElement>(null);
   const otpInputRef = useRef<OtpCodeInputHandle>(null);
   const verificationGate = useRef(createSubmissionGate()).current;
-
-  useEffect(() => {
-    if (initialStep !== 'password') return;
-    let active = true;
-    const verifyRecoverySession = async () => {
-      try {
-        const client = window.supabaseClient;
-        if (!client) throw new Error('Sign-in is unavailable. Try again.');
-        const { data, error } = await client.auth.getSession();
-        if (error) throw error;
-        if (!data.session) {
-          if (!active) return;
-          setStep('email');
-          setAlert({ type: 'error', message: 'Your reset has expired. Request a new code.' });
-        }
-      } catch (error) {
-        if (!active) return;
-        setStep('email');
-        setAlert({ type: 'error', message: errorMessage(error) || 'Your reset could not be checked. Request a new code.' });
-      } finally {
-        if (active) setIsCheckingRecovery(false);
-      }
-    };
-    verifyRecoverySession();
-    return () => {
-      active = false;
-    };
-  }, [initialStep]);
 
   useEffect(() => {
     if (resendSeconds <= 0) return;
@@ -261,14 +231,6 @@ export const PasswordRecovery: React.FC<PasswordRecoveryProps> = ({ initialStep,
 
   const passwordMeetsLength = password.length >= 8;
   const passwordsMatch = password.length > 0 && password === confirmPassword;
-
-  if (isCheckingRecovery) {
-    return (
-      <div className="flex min-h-[240px] items-center justify-center" role="status" aria-label="Checking password reset session">
-        <span className="h-6 w-6 animate-spin rounded-full border-2 border-white/20 border-t-[#f5efe7]" />
-      </div>
-    );
-  }
 
   return (
     <div className={`w-full recovery-content recovery-content-${animation}`}>

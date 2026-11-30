@@ -2,12 +2,14 @@ import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import { getSafeRedirect } from '../safeRedirect';
 import { startPageFor } from '../navigation/startPage';
 
-// What /auth-callback does after Google sign-in, an email link, password
-// recovery or adding a Google account (migrated from
-// legacy-pages/auth-callback.html). Browser parts come in through `env` so
-// every path can be tested.
+// What /auth-callback does after a Google sign-in or adding a Google account
+// (migrated from legacy-pages/auth-callback.html; email sign-up and password
+// recovery use typed codes and never come here). Browser parts come in
+// through `env` so every path can be tested.
 //
-// Security: the destination stays on this origin (getSafeRedirect); adding an
+// Security: the Supabase clients use PKCE, so only a sign-in this browser
+// started can finish here (tokens in a crafted link are rejected); the
+// destination stays on this origin (getSafeRedirect); adding an
 // account runs on an isolated temporary client, so the signed-in account is
 // never replaced, and only that temporary session is cleared on failure;
 // popup results carry the request id and go only to this origin.
@@ -27,7 +29,6 @@ export interface PopupOpener {
 
 export interface AuthCallbackEnv {
   search: string;
-  hash: string;
   origin: string;
   /** The page's client: the primary one, or the isolated temporary one while adding an account. */
   client: SupabaseClient;
@@ -67,7 +68,6 @@ function remove(storage: AuthCallbackEnv['storage'], key: string): void {
 
 export async function runAuthCallback(env: AuthCallbackEnv): Promise<void> {
   const query = new URLSearchParams(env.search || '');
-  const hashParams = new URLSearchParams((env.hash || '').replace(/^#/, ''));
   const redirect = getSafeRedirect(query.get('redirect') || '', env.origin);
   const isAddAccount = query.get('addAccount') === 'true';
   const flowId = query.get('account_auth_flow') || '';
@@ -174,12 +174,6 @@ export async function runAuthCallback(env: AuthCallbackEnv): Promise<void> {
   if (!session) {
     if (sessionError) console.error('Sign-in callback failed to load the session.');
     fail('Google sign-in did not finish. Please try again.');
-    return;
-  }
-
-  const authType = hashParams.get('type') || query.get('type') || '';
-  if (authType === 'recovery') {
-    finish('/?auth=recovery&step=password');
     return;
   }
 

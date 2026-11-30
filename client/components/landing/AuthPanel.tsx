@@ -24,7 +24,6 @@ interface AuthPanelProps {
   origin: RevealOrigin;
   initialView: AuthView;
   initialRole: 'host' | 'client';
-  initialRecoveryStep: 'email' | 'password';
   /** The approved reviews of VaRoom, newest first, shown in turn on the left half; none keeps only the heading. */
   reviews?: FeaturedReview[];
 }
@@ -74,10 +73,9 @@ function ReviewQuotes({ reviews, active }: { reviews: FeaturedReview[]; active: 
   );
 }
 
-export const AuthPanel: React.FC<AuthPanelProps> = ({ isOpen, onClose, origin, initialView, initialRole, initialRecoveryStep, reviews = [] }) => {
+export const AuthPanel: React.FC<AuthPanelProps> = ({ isOpen, onClose, origin, initialView, initialRole, reviews = [] }) => {
   const router = useRouter();
   const [authView, setAuthView] = useState<AuthView>('login');
-  const [recoveryStep, setRecoveryStep] = useState(initialRecoveryStep);
   const [contentAnimation, setContentAnimation] = useState<ContentAnimation>('idle');
   const [signupRole, setSignupRole] = useState<SignupRole | null>(null);
   const contentScrollRef = useRef<HTMLDivElement>(null);
@@ -131,7 +129,6 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ isOpen, onClose, origin, i
   useEffect(() => {
     if (isOpen) {
       setAuthView(initialView);
-      setRecoveryStep(initialRecoveryStep);
       setContentAnimation('idle');
       contentScrollRef.current?.scrollTo(0, 0);
       return;
@@ -141,9 +138,8 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ isOpen, onClose, origin, i
     transitionTimer.current = null;
     transitionLocked.current = false;
     setAuthView('login');
-    setRecoveryStep('email');
     setContentAnimation('idle');
-  }, [isOpen, panelShown, initialView, initialRecoveryStep]);
+  }, [isOpen, panelShown, initialView]);
 
   useEffect(() => () => {
     if (transitionTimer.current !== null) window.clearTimeout(transitionTimer.current);
@@ -157,7 +153,6 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ isOpen, onClose, origin, i
     setContentAnimation(goingForward ? 'exit-left' : 'exit-right');
     transitionTimer.current = window.setTimeout(() => {
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-      if (nextView === 'login') setRecoveryStep('email');
       setAuthView(nextView);
       setContentAnimation(goingForward ? 'enter-right' : 'enter-left');
       contentScrollRef.current?.scrollTo(0, 0);
@@ -487,8 +482,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ isOpen, onClose, origin, i
                 aria-hidden={authView !== 'recovery'}
               >
                 <PasswordRecovery
-                  key={`${panelShown ? 'open' : 'closed'}-${recoveryStep}`}
-                  initialStep={recoveryStep}
+                  key={panelShown ? 'open' : 'closed'}
                   onSwitchToLogin={() => switchAuthView('login')}
                 />
               </div>
