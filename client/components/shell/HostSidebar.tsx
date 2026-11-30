@@ -10,7 +10,7 @@ import { HOST_FALLBACK_IDENTITY, hostInitialIdentity } from '../../lib/shell/she
 import { resolveAvatarUrl } from '../resolveStoredPhotoUrl';
 import type { HostStartPage } from '../../lib/navigation/startPage';
 import { PinIcon, PinnableRow, StartPageMenu, StartPageToast, useStartPage, type MenuRequest } from './StartPagePin';
-import { VerifiedBadge } from '../ui/VerifiedMarks';
+import { MarkedText, VerifiedBadge } from '../ui/VerifiedMarks';
 
 // The host sidebar (formerly components/SharedHostSidebar.jsx). Markup, ids
 // and classes are unchanged; identity, counts, linked accounts, menus and the
@@ -442,7 +442,7 @@ export default function HostSidebar({ activeNav: explicitActiveNav, rail = false
                   )}
                 </span>
                 <span className="account-menu-row-info">
-                  <span className="account-menu-row-name">{displayName}<VerifiedBadge verified={user?.verified} size={14} /></span>
+                  <span className="account-menu-row-name"><MarkedText mark={<VerifiedBadge verified={user?.verified} size={14} />}>{displayName}</MarkedText></span>
                   <span className="account-menu-row-username">{displayUsername}</span>
                 </span>
                 <span className="account-menu-row-check" aria-label="Active account">
@@ -505,7 +505,7 @@ export default function HostSidebar({ activeNav: explicitActiveNav, rail = false
           </span>
           <span className="account-identity-info">
             <span className="account-identity-name" id="acct-name-collapsed">
-              {displayName}<VerifiedBadge verified={user?.verified} size={14} />
+              <MarkedText mark={<VerifiedBadge verified={user?.verified} size={14} />}>{displayName}</MarkedText>
             </span>
             <span className="account-identity-username" id="acct-username-collapsed">
               {displayUsername}

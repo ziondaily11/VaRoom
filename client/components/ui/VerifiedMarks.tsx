@@ -43,6 +43,20 @@ export function VerifiedListingMark({ verified, size = 16, className }: { verifi
   );
 }
 
+const rowStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', minWidth: 0, maxWidth: '100%' };
+const clipStyle: React.CSSProperties = { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
+
+/**
+ * A title or name cut with "…" when it is too long, with its mark (and
+ * anything after it) always shown: inside a cut element the mark was cut too.
+ * For elements that show one line; the element keeps its own font.
+ */
+export function MarkedText({ children, mark }: { children: React.ReactNode; mark: React.ReactNode }) {
+  // The whole text on hover, since it may be cut.
+  const full = typeof children === 'string' ? children : undefined;
+  return <span style={rowStyle} data-marked-text=""><span style={clipStyle} title={full}>{children}</span>{mark}</span>;
+}
+
 const PILL_TEXT: Record<VerifyState, string> = { start: 'Get verified', review: 'In review', rejected: 'Fix and resend', rights: 'Verify your spaces', paused: 'Verification paused' };
 const pillStyle: React.CSSProperties = {
   display: 'inline-flex', alignItems: 'center', gap: 6, marginLeft: 12, padding: '4px 11px 4px 8px', verticalAlign: 'middle',
