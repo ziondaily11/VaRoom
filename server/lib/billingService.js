@@ -4,6 +4,23 @@ const { createNotification } = require('./notifications');
 const { extendPlanListings, listingCap } = require('./listingLive');
 const { creditVcoinPurchase } = require('./vcoins');
 
+/**
+ * One month after `from`, clamped to the month's length: a plan paid on 31
+ * January runs to 28 February, not to 3 March as setMonth alone gives (it
+ * overflows February and hands the host a free month). UTC throughout, so a
+ * billing period never depends on the server's timezone.
+ */
+function oneMonthAfter(from) {
+  const date = new Date(from);
+  const target = new Date(Date.UTC(
+    date.getUTCFullYear(), date.getUTCMonth() + 1, 1,
+    date.getUTCHours(), date.getUTCMinutes(), date.getUTCSeconds(), date.getUTCMilliseconds(),
+  ));
+  const lastOfMonth = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  target.setUTCDate(Math.min(date.getUTCDate(), lastOfMonth));
+  return target;
+}
+
 function paystackStatus(data) {
   const status = String(data && data.status || '').toLowerCase();
   if (status === 'success') return 'succeeded';
@@ -87,8 +104,7 @@ async function applyVerifiedTransaction(supabaseAdmin, transaction) {
     }
   } else if (status === 'succeeded' && kind === 'subscription') {
     const paidAt = verifiedPaidAt;
-    const periodEnd = new Date(paidAt);
-    periodEnd.setMonth(periodEnd.getMonth() + 1);
+    const periodEnd = oneMonthAfter(paidAt);
     const listingAllowanceLimit = await resolveListingAllowanceLimit(supabaseAdmin, payment);
     const subscriptionUpdate = {
       plan_id: payment.plan_id,
@@ -216,8 +232,7 @@ async function applyVerifiedRenewal(supabaseAdmin, transaction) {
     if (existingPaymentError || !existingPayment) throw new Error('Unable to load recurring Paystack payment');
     paidAt = existingPayment.paid_at || paidAt;
   }
-  const periodEnd = new Date(paidAt);
-  periodEnd.setMonth(periodEnd.getMonth() + 1);
+  const periodEnd = oneMonthAfter(paidAt);
   const { error: updateError } = await supabaseAdmin.from('host_subscriptions').update({
     status: 'active',
     current_period_start: paidAt,
@@ -281,4 +296,4 @@ async function markWebhookEvent(supabaseAdmin, id, status, processingError = nul
   }).eq('id', id);
 }
 
-module.exports = { paystackStatus, applyVerifiedTransaction, updateSubscriptionFromWebhook, cancelReplacedSubscription, recordWebhookEvent, markWebhookEvent };
+module.exports = { paystackStatus, oneMonthAfter, applyVerifiedTransaction, updateSubscriptionFromWebhook, cancelReplacedSubscription, recordWebhookEvent, markWebhookEvent };

@@ -456,3 +456,57 @@ test('a monthly renewal keeps the plan\'s listings online for the new month, cou
   const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'lib', 'billingService.js'), 'utf8');
   assert.match(source, /if \(updateError\) throw new Error\('Unable to renew host subscription'\);\s*\/\/[^\n]*\n\s*await extendPlanListings\(supabaseAdmin, \{ hostId: subscription\.host_id, niche: subscription\.niche \|\| plan\.niche \|\| 'legacy', until: periodEnd\.toISOString\(\), since: paidAt, limit: listingCap\(\{ billing_plans: plan \}\) \}\);/);
 });
+
+// A plan paid on a day the next month does not have: setMonth used to overflow
+// (31 January + 1 month = 3 March), handing the host February for nothing and
+// drifting the billing day with every renewal.
+const { oneMonthAfter } = require('../lib/billingService');
+
+test('a month is a month: a plan paid on the 31st ends on the last day of the next month', () => {
+  const end = (paidAt) => oneMonthAfter(paidAt).toISOString();
+  assert.equal(end('2026-01-31T08:00:00Z'), '2026-02-28T08:00:00.000Z', 'not 3 March');
+  assert.equal(end('2024-01-31T08:00:00Z'), '2024-02-29T08:00:00.000Z', 'a leap February');
+  assert.equal(end('2026-01-29T08:00:00Z'), '2026-02-28T08:00:00.000Z');
+  assert.equal(end('2026-08-31T08:00:00Z'), '2026-09-30T08:00:00.000Z', 'not 1 October');
+  assert.equal(end('2027-12-31T10:00:00Z'), '2028-01-31T10:00:00.000Z', 'over the new year');
+  // An ordinary day keeps its date, and the time of day is untouched.
+  assert.equal(end('2026-11-03T14:25:36.123Z'), '2026-12-03T14:25:36.123Z');
+  assert.equal(end('2026-02-28T08:00:00Z'), '2026-03-28T08:00:00.000Z');
+  // The billing day no longer drifts: paying on the 31st every month stays on the 31st where there is one.
+  assert.equal(end(end('2026-01-31T08:00:00Z')), '2026-03-28T08:00:00.000Z');
+});
+
+test('the subscription period a verified payment writes uses that clamped month', async () => {
+  const paidAt = '2026-01-31T08:00:00.000Z';
+  const payment = {
+    id: 'p1', host_id: 'host-1', subscription_id: 'sub-1', plan_id: 'property_basic',
+    amount_minor: 300000, currency: 'KES', status: 'initialized', paid_at: null,
+    niche: 'property', billing_interval: 'monthly', provider_payload: { listing_allowance_transition: { limit: 5 } },
+  };
+  const subscriptionUpdates = [];
+  const db = {
+    from(table) {
+      if (table === 'listings') return listingsTable();
+      if (table === 'billing_payments') return {
+        select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: payment, error: null }) }) }),
+        update(value) {
+          const query = { eq: () => query, neq: () => query, select: async () => { Object.assign(payment, value); return { data: [{ id: payment.id }], error: null }; } };
+          return query;
+        },
+      };
+      return { update(value) { subscriptionUpdates.push(value); return { eq: async () => ({ error: null }) }; } };
+    },
+  };
+  await applyVerifiedTransaction(db, {
+    id: 31, reference: 'checkout-ref', status: 'success', amount: 300000, currency: 'KES', paid_at: paidAt,
+    metadata: { host_id: 'host-1', plan_id: 'property_basic', niche: 'property', billing_interval: 'monthly' },
+  });
+  assert.equal(subscriptionUpdates[0].current_period_start, paidAt);
+  assert.equal(subscriptionUpdates[0].current_period_end, '2026-02-28T08:00:00.000Z', 'the host is not given February free');
+});
+
+test('no month arithmetic in billing is left to setMonth', () => {
+  const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'lib', 'billingService.js'), 'utf8');
+  assert.doesNotMatch(source, /\.setMonth\(/, 'setMonth overflows the short months');
+  assert.equal((source.match(/oneMonthAfter\(/g) || []).length, 3, 'both the first payment and the renewal use the shared helper');
+});
