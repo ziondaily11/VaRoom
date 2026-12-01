@@ -1,19 +1,16 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import Link from 'next/link';
 import { useAuth } from '../../lib/auth/AuthProvider';
 import { setWorkspace, useWorkspace } from '../../lib/team/team';
 
+// A workspace left by another account on this tab is dropped by team.ts the
+// moment AuthProvider names the signed-in account, so this banner only has to
+// show the one that belongs to it.
+
 /** While working as a company (Settings → Team), a bar says so on every page. */
 export default function WorkspaceBanner() {
   const { user } = useAuth();
-  const userId = user?.id || null;
-  const workspace = useWorkspace(userId);
-  useEffect(() => {
-    try {
-      const stored = JSON.parse(window.sessionStorage.getItem('varoom_workspace') || 'null') as { userId?: string } | null;
-      if (userId && stored && stored.userId !== userId) setWorkspace(null);
-    } catch { /* Nothing stored. */ }
-  }, [userId]);
+  const workspace = useWorkspace(user?.id || null);
   if (!workspace) return null;
   return (
     <div className="workspace-banner" role="status">

@@ -44,6 +44,7 @@ function queryFor(table, rows, options) {
   return {
     select() { return this; },
     eq(column, value) { filters.push((row) => row[column] === value); return this; },
+    in(column, list) { filters.push((row) => list.includes(row[column])); return this; },
     order() { return this; },
     insert(record) { operation = 'insert'; values = record; return this; },
     update(record) { operation = 'update'; values = record; return this; },

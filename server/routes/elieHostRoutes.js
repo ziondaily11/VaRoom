@@ -4,7 +4,7 @@ const crypto = require('crypto');
 const express = require('express');
 const supabaseDefault = require('../lib/supabaseClient');
 const { ValidationError, assertAllowedKeys, assertPlainObject, text, enumValue } = require('../lib/inputValidation');
-const { rejectSuspendedActivity } = require('../lib/accountAccess');
+const { rejectSuspendedActor } = require('../lib/accountAccess');
 const { actAsHost } = require('../lib/team');
 const { ElieHostDenied, hostElieUsage, postToChatbot, withHostAction } = require('../lib/elieHost');
 
@@ -40,7 +40,7 @@ function createElieHostRoutes({ supabaseAdmin = supabaseDefault } = {}) {
 
   router.post('/elie/write', async (req, res) => {
     const host = await requireHost(req, res, 'manager'); if (!host) return;
-    if (await rejectSuspendedActivity(res, host.id)) return;
+    if (await rejectSuspendedActor(res, host)) return;
     try {
       const body = req.body && typeof req.body === 'object' ? req.body : {};
       assertAllowedKeys(body, ['field', 'category', 'facts', 'current']);

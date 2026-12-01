@@ -32,6 +32,7 @@ function table(rows) {
   return {
     select() { return this; },
     eq(column, value) { filters.push((row) => row[column] === value); return this; },
+    in(column, list) { filters.push((row) => list.includes(row[column])); return this; },
     update(next) { values = next; return this; },
     async maybeSingle() { const { data } = run(); return { data: data[0] || null, error: null }; },
     then(resolve, reject) { return Promise.resolve(run()).then(resolve, reject); },

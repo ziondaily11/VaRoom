@@ -21,6 +21,7 @@ function queryFor(table, rows) {
   const query = {
     select() { return this; },
     eq(column, value) { filters.push((row) => row[column] === value); return this; },
+    in(column, list) { filters.push((row) => list.includes(row[column])); return this; },
     order() { return this; },
     insert(next) { operation = 'insert'; values = next; return this; },
     update(next) { operation = 'update'; values = next; return this; },

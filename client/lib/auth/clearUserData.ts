@@ -6,6 +6,7 @@ import { clearBookingsCache } from '../bookings/bookingsCache';
 import { clearCalendarCache } from '../calendar/hostCalendar';
 import { clearBookmarks } from '../bookmarks/bookmarks';
 import { clearHostBillingCache } from '../billing/hostBilling';
+import { clearWorkspace } from '../team/team';
 import type { ProfileStore } from './profileStore';
 import { clearUserScopedCaches } from '../cache/createCache';
 import { CACHE_NAMESPACES, USER_SCOPED_SESSION_PREFIXES } from '../cache/namespaces';
@@ -98,6 +99,9 @@ export async function clearUserData(userId: string | null, options: ClearUserDat
   clearCalendarCache();
   clearBookmarks();
   clearHostBillingCache();
+  // The company being worked as: its id would otherwise ride on this tab's
+  // API calls (X-VaRoom-Host) as the next account.
+  clearWorkspace();
 
   if (typeof window !== 'undefined') {
     try { window.VaRoomDataCache?.invalidate('account:'); } catch { /* ignore */ }

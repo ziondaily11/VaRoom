@@ -21,7 +21,13 @@ const conversationId = '33333333-3333-4333-8333-333333333333';
 async function uploadInit(body) {
   const inserted = [];
   const query = (result) => {
-    const chain = { select: () => chain, eq: () => chain, maybeSingle: async () => result };
+    const chain = {
+      select: () => chain,
+      eq: () => chain,
+      in: () => chain,
+      maybeSingle: async () => result,
+      then: (resolve, reject) => Promise.resolve(result).then(resolve, reject),
+    };
     return chain;
   };
   const restore = { from: supabaseAdmin.from, getUser: supabaseAdmin.auth.getUser, auth: mediaStorageService.generateR2UploadAuthorization };

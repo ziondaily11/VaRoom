@@ -6,7 +6,7 @@ const supabaseAdmin = require('../lib/supabaseClient');
 const { actAsHost } = require('../lib/team');
 const mediaStorageService = require('../lib/mediaStorageService');
 const { assertAllowedKeys, enumValue, number, text, uuid, ValidationError } = require('../lib/inputValidation');
-const { rejectSuspendedActivity } = require('../lib/accountAccess');
+const { rejectSuspendedActor } = require('../lib/accountAccess');
 const { signedDocumentUrl } = require('../lib/listingDocumentAccess');
 
 const router = express.Router();
@@ -84,7 +84,7 @@ router.post('/listing-documents/upload-init', async (req, res) => {
   try {
     const user = await authenticatedUser(req);
     if (!user) return res.status(401).json({ error: 'Invalid or expired session' });
-    if (await rejectSuspendedActivity(res, user.id)) return;
+    if (await rejectSuspendedActor(res, user)) return;
     let listingId, documentType, filename, mimeType, fileSize;
     try {
       assertAllowedKeys(req.body, ['listingId', 'documentType', 'filename', 'mimeType', 'fileSize']);
@@ -140,7 +140,7 @@ router.post('/listing-documents/:id/complete', async (req, res) => {
   try {
     const user = await authenticatedUser(req);
     if (!user) return res.status(401).json({ error: 'Invalid or expired session' });
-    if (await rejectSuspendedActivity(res, user.id)) return;
+    if (await rejectSuspendedActor(res, user)) return;
     let id;
     try { id = uuid(req.params.id, 'document id'); }
     catch (_) { return res.status(400).json({ error: 'Invalid document id' }); }
@@ -347,7 +347,7 @@ router.delete('/listing-documents/:id', async (req, res) => {
   try {
     const user = await authenticatedUser(req);
     if (!user) return res.status(401).json({ error: 'Invalid or expired session' });
-    if (await rejectSuspendedActivity(res, user.id)) return;
+    if (await rejectSuspendedActor(res, user)) return;
     let id;
     try { id = uuid(req.params.id, 'document id'); }
     catch (_) { return res.status(400).json({ error: 'Invalid document id' }); }

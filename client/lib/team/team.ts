@@ -64,26 +64,60 @@ export const personName = (person: TeamPerson) => person.full_name || (person.us
 
 export interface Workspace { userId: string; hostId: string; name: string; roles: TeamRole[] }
 
-const KEY = 'varoom_workspace';
+const WORKSPACE_KEY = 'varoom_workspace';
 const listeners = new Set<() => void>();
 let current: Workspace | null | undefined;
+// The account AuthProvider last reported as signed in. A workspace belongs to
+// one account, so until this is known no choice applies and no page acts as a
+// company: the safe default is the account working as itself.
+let signedIn: string | null = null;
 
-function read(): Workspace | null {
+function stored(): Workspace | null {
   if (current !== undefined) return current;
-  try { current = JSON.parse(window.sessionStorage.getItem(KEY) || 'null') as Workspace | null; } catch { current = null; }
+  try { current = JSON.parse(window.sessionStorage.getItem(WORKSPACE_KEY) || 'null') as Workspace | null; } catch { current = null; }
   return current;
+}
+
+/**
+ * The company the signed-in account is working as. sessionStorage outlives a
+ * sign-out and an account switch in the same tab, so ownership is checked on
+ * every read: another account's choice never applies to this one.
+ */
+function read(): Workspace | null {
+  const workspace = stored();
+  return workspace && workspace.userId === signedIn ? workspace : null;
 }
 
 export function setWorkspace(next: Workspace | null): void {
   current = next;
   try {
-    if (next) window.sessionStorage.setItem(KEY, JSON.stringify(next)); else window.sessionStorage.removeItem(KEY);
+    if (next) window.sessionStorage.setItem(WORKSPACE_KEY, JSON.stringify(next)); else window.sessionStorage.removeItem(WORKSPACE_KEY);
   } catch { /* This page only. */ }
   listeners.forEach((listener) => listener());
 }
 
+/** Forgets the company being worked as (sign-out and account-switch clean-up). */
+export function clearWorkspace(): void {
+  if (stored()) setWorkspace(null);
+}
+
+/**
+ * AuthProvider names the account whose session is live. A workspace another
+ * account chose on this tab is dropped rather than carried over, so its
+ * X-VaRoom-Host never rides along on the new account's requests.
+ */
+export function setSignedInUser(userId: string | null): void {
+  if (signedIn === userId) return;
+  signedIn = userId;
+  const workspace = stored();
+  if (workspace && workspace.userId !== userId) setWorkspace(null);
+  else listeners.forEach((listener) => listener());
+}
+
 // While working as a company, VaRoom's own API calls say so (X-VaRoom-Host);
-// the server acts for the company only if this account has the role.
+// the server acts for the company only if this account has the role. read()
+// is ownership-checked, so a workspace left behind by a previous account on
+// this tab adds no header.
 let headerInstalled = false;
 function installHostHeader(): void {
   if (headerInstalled || typeof window === 'undefined') return;
@@ -115,7 +149,7 @@ export function actingHostFor(userId: string, role: TeamRole): string {
   return workspace && workspace.userId === userId && workspace.roles.includes(role) ? workspace.hostId : userId;
 }
 
-/** The company this tab works as with the role (any account; another account clears it), or null. */
+/** The company the signed-in account works as with the role, or null. */
 export function workspaceHostWith(role: TeamRole): string | null {
   const workspace = read();
   return workspace && workspace.roles.includes(role) ? workspace.hostId : null;

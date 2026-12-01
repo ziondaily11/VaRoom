@@ -2,7 +2,7 @@ const express = require('express');
 const supabaseAdmin = require('../lib/supabaseClient');
 const mediaStorageService = require('../lib/mediaStorageService');
 const { isNewR2PhotoObjectKey } = require('../lib/photoStorageKeys');
-const { rejectSuspendedActivity } = require('../lib/accountAccess');
+const { rejectSuspendedActor } = require('../lib/accountAccess');
 const { canViewProfile } = require('../lib/privacySettings');
 const { contactChannels } = require('../lib/reachOutContact');
 
@@ -21,7 +21,7 @@ async function authenticatedUser(req) {
 router.put('/profile/banner', async (req, res) => {
   const user = await authenticatedUser(req);
   if (!user) return res.status(401).json({ error: 'Invalid or expired session' });
-  if (await rejectSuspendedActivity(res, user.id)) return;
+  if (await rejectSuspendedActor(res, user)) return;
   const { key } = req.body || {};
   if (!isNewR2PhotoObjectKey('profile-banners', key, mediaStorageService.ENVIRONMENT)
     || !key.startsWith(`photos/${mediaStorageService.ENVIRONMENT}/profile-banners/${user.id}/`)) {
@@ -49,7 +49,7 @@ router.put('/profile/banner', async (req, res) => {
 router.delete('/profile/banner', async (req, res) => {
   const user = await authenticatedUser(req);
   if (!user) return res.status(401).json({ error: 'Invalid or expired session' });
-  if (await rejectSuspendedActivity(res, user.id)) return;
+  if (await rejectSuspendedActor(res, user)) return;
   try {
     const { data: profile, error: profileError } = await supabaseAdmin.from('profiles')
       .select('id,role,banner_image_key').eq('id', user.id).maybeSingle();

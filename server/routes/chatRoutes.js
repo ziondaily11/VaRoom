@@ -3,7 +3,7 @@
 const express = require('express');
 const supabaseAdmin = require('../lib/supabaseClient');
 const { ValidationError, assertAllowedKeys, text, uuid, enumValue } = require('../lib/inputValidation');
-const { rejectSuspendedActivity } = require('../lib/accountAccess');
+const { rejectSuspendedActor } = require('../lib/accountAccess');
 const { encryptMessage, decryptMessage } = require('../lib/messageEncryptionService');
 const autoReply = require('../lib/autoReply');
 const { readElieDraft, discardElieDraft } = require('../lib/elieDrafts');
@@ -108,7 +108,7 @@ router.post('/chat/reports', async (req, res) => {
   try {
     const user = await authenticatedUser(req);
     if (!user) return res.status(401).json({ error: 'Invalid or expired session' });
-    if (await rejectSuspendedActivity(res, user.id)) return;
+    if (await rejectSuspendedActor(res, user)) return;
     assertAllowedKeys(req.body, ['conversationId', 'reason', 'details']);
     const conversationId = uuid(req.body.conversationId, 'conversationId');
     const reason = text(req.body.reason, 'reason', { max: 200 });
@@ -259,7 +259,7 @@ router.get('/chat/conversations/:conversationId/messages', async (req, res) => {
   try {
     const user = await authenticatedUser(req);
     if (!user) return res.status(401).json({ error: 'Invalid or expired session' });
-    if (await rejectSuspendedActivity(res, user.id)) return;
+    if (await rejectSuspendedActor(res, user)) return;
     const conversationId = uuid(req.params.conversationId, 'conversation id');
     const conversation = await memberConversation(conversationId, user.id);
     if (!conversation) return res.status(403).json({ error: 'Conversation access denied' });
@@ -381,7 +381,7 @@ router.post('/chat/conversations/:conversationId/messages/:messageId/actions', a
   try {
     const user = await authenticatedUser(req);
     if (!user) return res.status(401).json({ error: 'Invalid or expired session' });
-    if (await rejectSuspendedActivity(res, user.id)) return;
+    if (await rejectSuspendedActor(res, user)) return;
     const conversationId = uuid(req.params.conversationId, 'conversation id');
     const messageId = uuid(req.params.messageId, 'message id');
     const conversation = await memberConversation(conversationId, user.id);
@@ -474,7 +474,7 @@ router.post('/chat/conversations/start', async (req, res) => {
   try {
     const user = await authenticatedUser(req);
     if (!user) return res.status(401).json({ error: 'Invalid or expired session' });
-    if (await rejectSuspendedActivity(res, user.id)) return;
+    if (await rejectSuspendedActor(res, user)) return;
     assertAllowedKeys(req.body, ['listingId', 'bookingId']);
     if ((req.body.bookingId === undefined) === (req.body.listingId === undefined)) throw new ValidationError('Give a listingId or a bookingId');
     if (req.body.bookingId !== undefined) return await startFromBooking(res, user, uuid(req.body.bookingId, 'bookingId'));
@@ -566,7 +566,7 @@ router.post('/chat/conversations/:conversationId/read', async (req, res) => {
   try {
     const user = await authenticatedUser(req);
     if (!user) return res.status(401).json({ error: 'Invalid or expired session' });
-    if (await rejectSuspendedActivity(res, user.id)) return;
+    if (await rejectSuspendedActor(res, user)) return;
     const conversationId = uuid(req.params.conversationId, 'conversation id');
     const conversation = await memberConversation(conversationId, user.id);
     if (!conversation) return res.status(403).json({ error: 'Conversation access denied' });
@@ -597,7 +597,7 @@ function hostElieRoute(kind, { keys, check, run, refused, failed }) {
     try {
       const user = await authenticatedUser(req);
       if (!user) return res.status(401).json({ error: 'Invalid or expired session' });
-      if (await rejectSuspendedActivity(res, user.id)) return;
+      if (await rejectSuspendedActor(res, user)) return;
       const conversationId = uuid(req.params.conversationId, 'conversation id');
       const conversation = await memberConversation(conversationId, user.id);
       if (!conversation) return res.status(403).json({ error: 'Conversation access denied' });
