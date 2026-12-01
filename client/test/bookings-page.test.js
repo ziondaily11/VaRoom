@@ -383,3 +383,65 @@ test('approved booking: the guest can message the host or use their Reach Out ch
   assert.match(html('approved'), /<div class="booking-detail-contact" role="group" aria-label="Contact the host"><button type="button" class="bk-btn booking-detail-contact-msg">.*Message host<\/button><\/div>/, 'channels follow once the host\'s are loaded');
   assert.doesNotMatch(html('pending'), /booking-detail-contact/);
 });
+
+// A booking's dates are Postgres `date` columns ("2026-11-21"). new Date()
+// reads those as UTC midnight, which is the small hours of that day east of
+// UTC and the day before west of it, so a stay used to count as over from
+// 03:00 on its own last day in Nairobi. These are written from local parts, so
+// they hold wherever the tests run.
+const localAt = (year, month, day, hour = 12, minute = 0) => new Date(year, month - 1, day, hour, minute);
+
+test('a booking is over at the end of its last day where the person is, not at UTC midnight', () => {
+  const stay = booking({ start_date: '2026-11-20', end_date: '2026-11-21' });
+
+  assert.equal(format.clientTab(stay, localAt(2026, 11, 21, 0, 1)), 'upcoming', 'just after midnight on the last day');
+  assert.equal(format.clientTab(stay, localAt(2026, 11, 21, 3, 30)), 'upcoming', 'the old bug: past from 03:00 in Nairobi');
+  assert.equal(format.clientTab(stay, localAt(2026, 11, 21, 23, 59)), 'upcoming', 'the last day counts to its end');
+  assert.equal(format.clientTab(stay, localAt(2026, 11, 22, 0, 1)), 'past', 'the next day it is past');
+
+  // An hours booking has no end_date, so it falls back to its start day.
+  const hours = booking({ start_date: '2026-11-21', hours: 3, start_time: '14:00:00', end_time: '17:00:00' });
+  assert.equal(format.clientTab(hours, localAt(2026, 11, 21, 10)), 'upcoming', 'it has not happened yet');
+  assert.equal(format.clientTab(hours, localAt(2026, 11, 22, 1)), 'past');
+
+  // endMoment and stayHasEnded now agree, and canReview follows the tab.
+  assert.equal(format.stayHasEnded(stay, localAt(2026, 11, 21, 3, 30)), false);
+  assert.equal(format.endMoment(stay) < localAt(2026, 11, 21, 3, 30), false, 'no review before the stay is over');
+  assert.equal(format.stayHasEnded(stay, localAt(2026, 11, 22, 1)), true);
+  assert.equal(format.endMoment(stay) < localAt(2026, 11, 22, 1), true);
+
+  // The rail's "upcoming" count uses the same rule.
+  assert.equal(format.computeStats([stay], localAt(2026, 11, 21, 3, 30)).upcoming, 1);
+  assert.equal(format.computeStats([stay], localAt(2026, 11, 22, 1)).upcoming, 0);
+});
+
+test('a lease ends on the clamped day, so one month after 31 January is 28 February', () => {
+  const lease = (over) => booking({ lease_start_date: '2026-01-31', lease_months: 1, ...over });
+  const end = format.endMoment(lease());
+  assert.deepEqual([end.getFullYear(), end.getMonth() + 1, end.getDate()], [2026, 2, 28], 'not 3 March');
+  assert.equal(format.clientTab(lease(), localAt(2026, 2, 28, 12)), 'upcoming');
+  assert.equal(format.clientTab(lease(), localAt(2026, 3, 1, 12)), 'past', 'the old bug gave three more days');
+
+  const sixMonths = format.endMoment(booking({ lease_start_date: '2026-12-01', lease_months: 6 }));
+  assert.deepEqual([sixMonths.getFullYear(), sixMonths.getMonth() + 1, sixMonths.getDate()], [2027, 6, 1]);
+  // A lease with no length still ends on its start day rather than NaN.
+  const noMonths = format.endMoment(booking({ lease_start_date: '2026-12-01', lease_months: null }));
+  assert.deepEqual([noMonths.getMonth() + 1, noMonths.getDate()], [12, 1]);
+});
+
+test('one date-only parser serves the whole file, and a booking with no dates falls back to when it was made', () => {
+  assert.deepEqual(
+    [format.localDay('2026-11-21').getFullYear(), format.localDay('2026-11-21').getMonth() + 1, format.localDay('2026-11-21').getDate()],
+    [2026, 11, 21],
+  );
+  assert.equal(format.localDay('2026-11-21T10:00:00Z'), null, 'a full timestamp is an instant, not a day');
+  assert.equal(format.localDay(''), null);
+  assert.equal(format.localDay(null), null);
+  assert.equal(format.endOfLocalDay('2026-11-21').getHours(), 23);
+  assert.equal(format.endOfLocalDay('not a date'), null);
+
+  // Unchanged: a booking with no dates at all sorts by when it was created.
+  assert.equal(format.endMoment(booking()).toISOString(), '2026-10-01T10:00:00.000Z');
+  // Unchanged: the dots on the rail calendar still cover the whole stay.
+  assert.deepEqual([...format.bookedDays([booking({ start_date: '2026-11-20', end_date: '2026-11-22' })], localAt(2026, 11, 15))], [20, 21, 22]);
+});
