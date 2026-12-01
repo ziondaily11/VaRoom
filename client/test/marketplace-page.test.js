@@ -52,14 +52,46 @@ test('only publicly listed spaces: active, available, online; search and categor
   assert.deepEqual(JSON.parse(JSON.stringify(calls.find((c) => c[0] === 'select'))), ['select', mkt.MARKETPLACE_SELECT, { count: 'exact' }], 'counted in the same request');
 });
 
-test('guests from a link filter the embedded details and the rows', async () => {
-  const rows = [listing({ id: 'a', listing_booking_details: [{ max_guests: 2 }] }), listing({ id: 'b', listing_booking_details: [{ max_guests: 6 }] }), listing({ id: 'c', listing_booking_details: [{}] })];
-  const client = fakeClient({ data: rows, error: null });
+test('guests from a link narrow the listings themselves, so the pager counts what it shows', async () => {
+  const rows = [listing({ id: 'b', listing_booking_details: [{ max_guests: 6 }] }), listing({ id: 'c', listing_booking_details: [{}] })];
+  const client = fakeClient({ data: rows, error: null, count: 2 });
   const page = await mkt.fetchListingPage(client, { q: '', category: 'all', guests: '4' }, 1, 9);
-  assert.deepEqual(page.listings.map((l) => l.id), ['b', 'c']);
-  assert.equal(page.total, 3, 'no count from the server: the rows up to this page');
-  assert.ok(client.calls.some((c) => c[0] === 'gte' && c[1] === 'listing_booking_details.max_guests' && c[2] === 4));
+
+  // The details are joined, or the filter would narrow only the details
+  // inside each row and leave the listings and the count untouched.
+  const select = client.calls.find((c) => c[0] === 'select');
+  assert.match(select[1], /listing_booking_details!inner\(\*\)/, 'the guests filter joins the details');
+  assert.deepEqual(select[2], { count: 'exact' });
+  // A place that has not said its capacity still matches; too small does not.
+  assert.ok(client.calls.some((c) => c[0] === 'or' && c[1] === 'max_guests.gte.4,max_guests.is.null'
+    && c[2] && c[2].referencedTable === 'listing_booking_details'), 'the server applies the filter');
+
+  assert.deepEqual(page.listings.map((l) => l.id), ['b', 'c'], 'the rows are the server\'s, not filtered again here');
+  assert.equal(page.total, 2, 'the count comes from the same filtered query');
   await assert.rejects(mkt.fetchListingPage(fakeClient({ data: null, error: { message: 'down' } }), { q: '', category: 'all', guests: '' }, 1, 9));
+});
+
+test('without a guests filter the details are not joined, so listings without them still show', async () => {
+  const client = fakeClient({ data: [listing()], error: null, count: 1 });
+  await mkt.fetchListingPage(client, { q: '', category: 'all', guests: '' }, 1, 9);
+  const select = client.calls.find((c) => c[0] === 'select');
+  assert.doesNotMatch(select[1], /!inner/);
+  assert.ok(!client.calls.some((c) => c[0] === 'or' && String(c[1]).includes('max_guests')));
+});
+
+test('a guests value that is not a usable number is ignored, and never reaches the filter', async () => {
+  for (const guests of ['', 'abc', '0', '-3', 'four']) {
+    const client = fakeClient({ data: [], error: null, count: 0 });
+    await mkt.fetchListingPage(client, { q: '', category: 'all', guests }, 1, 9);
+    const select = client.calls.find((c) => c[0] === 'select');
+    assert.doesNotMatch(select[1], /!inner/, `guests=${JSON.stringify(guests)} should not join`);
+    assert.ok(!client.calls.some((c) => c[0] === 'or' && String(c[1]).includes('max_guests')), `guests=${JSON.stringify(guests)} should not filter`);
+  }
+  // Only the parsed number is interpolated, so a crafted address cannot add filters.
+  const client = fakeClient({ data: [], error: null, count: 0 });
+  await mkt.fetchListingPage(client, { q: '', category: 'all', guests: '4),max_guests.gte.0' }, 1, 9);
+  const or = client.calls.find((c) => c[0] === 'or' && String(c[1]).includes('max_guests'));
+  assert.equal(or[1], 'max_guests.gte.4,max_guests.is.null');
 });
 
 test('card rules: price, sale price, title and location clean-up, category tag', () => {
