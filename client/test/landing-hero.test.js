@@ -92,3 +92,10 @@ test('the night hero: light top bar, dark fallback colour, phone crop', () => {
     assert.ok(fs.statSync(path.join(root, 'assets', 'landing', name)).size < 150 * 1024, `${name} stays small`);
   }
 });
+
+test('the two main CTAs are magnetic, only with a fine pointer and no reduced-motion setting', () => {
+  assert.match(read('components', 'landing', 'Navbar.tsx'), /data-magnetic className="landing-cta landing-cta-primary landing-cta-compact text-\[13px\]/);
+  assert.match(read('components', 'landing', 'HeroSection.tsx'), /type="submit"\s*data-magnetic/);
+  assert.match(read('lib', 'landing', 'useMagneticCtas.ts'), /hover: hover\) and \(pointer: fine\) and \(prefers-reduced-motion: no-preference/);
+  assert.match(read('pages', 'index.tsx'), /useMagneticCtas\(\);/);
+});
