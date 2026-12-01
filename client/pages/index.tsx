@@ -18,7 +18,7 @@ import { normalizeSignupRole } from '../lib/auth/authFlow';
 import { useMagneticCtas } from '../lib/landing/useMagneticCtas';
 import { originOf } from '../lib/landing/useTriggerReveal';
 import type { RevealOrigin } from '../lib/landing/useTriggerReveal';
-import { Plus_Jakarta_Sans, Source_Serif_4 } from 'next/font/google';
+import { Bricolage_Grotesque, Plus_Jakarta_Sans, Source_Serif_4 } from 'next/font/google';
 import heroDesktop from '../assets/landing/hero-desktop.webp';
 import heroPhone from '../assets/landing/hero-phone.webp';
 
@@ -26,6 +26,8 @@ import heroPhone from '../assets/landing/hero-phone.webp';
 // blocking the first paint). The serif is the hero's font, so it is preloaded;
 // the sans only dresses the product pieces further down.
 const landingSerif = Source_Serif_4({ subsets: ['latin'], style: ['normal', 'italic'], variable: '--font-landing-serif' });
+// The hero headline's face; only that headline uses it.
+const landingDisplay = Bricolage_Grotesque({ subsets: ['latin'], variable: '--font-landing-display' });
 const landingSans = Plus_Jakarta_Sans({ subsets: ['latin'], variable: '--font-landing-sans', preload: false });
 
 interface LandingPageProps {
@@ -245,10 +247,10 @@ export default function LandingPage({ spaces, reviews }: LandingPageProps) {
           }
           .hero-nav-link:focus-visible { outline: 2px solid #f5efe7; outline-offset: 4px; border-radius: 4px; }
           /* The top bar sits on the night photo: light buttons, white "Get started",
-             rectangular with a 10px radius; "Sign in" has no outline. */
+             rectangular with a 12px radius; "Sign in" has no outline. */
           .hero-header .landing-cta,
           .hero-header .landing-cta-secondary {
-            border-radius: 10px !important;
+            border-radius: 12px !important;
           }
           .hero-header .landing-cta-secondary {
             color: #f5efe7 !important;
@@ -320,19 +322,16 @@ export default function LandingPage({ spaces, reviews }: LandingPageProps) {
           .hero-cta .landing-cta:hover .hero-cta-arrow {
             transform: translateX(3px);
           }
-          /* The search is one pill: its button follows the pill's shape. */
-          .hero-search .landing-cta {
-            border-radius: 9999px !important;
+          .hero-cta .landing-cta {
+            border-radius: 12px !important;
           }
-          .hero-search:focus-within {
-            border-color: rgba(245, 239, 231, 0.4);
-          }
-          .hero-search-input::-webkit-search-cancel-button {
-            -webkit-appearance: none;
-          }
-          .hero-proof {
-            animation: heroFadeUp 650ms cubic-bezier(0.22, 1, 0.36, 1) 520ms both;
-          }
+          /* The page scrollbar: thin, and only visible while the pointer is over the page. */
+          html { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+          html:hover { scrollbar-color: rgba(23, 23, 23, 0.35) transparent; }
+          html::-webkit-scrollbar { width: 5px; height: 5px; }
+          html::-webkit-scrollbar-track { background: transparent; }
+          html::-webkit-scrollbar-thumb { background: transparent; border-radius: 999px; }
+          html:hover::-webkit-scrollbar-thumb { background: rgba(23, 23, 23, 0.35); }
           @supports (animation-timeline: view()) {
             .hero-animated-content {
               animation: heroExitAnim linear both;
@@ -352,7 +351,6 @@ export default function LandingPage({ spaces, reviews }: LandingPageProps) {
             .hero-headline,
             .hero-subtitle,
             .hero-cta,
-            .hero-proof,
             .hero-animated-content {
               animation: none !important;
               transform: none !important;
@@ -379,7 +377,7 @@ export default function LandingPage({ spaces, reviews }: LandingPageProps) {
         `}</style>
       </Head>
 
-      <main className={`${landingSerif.variable} ${landingSans.variable} landing-page min-h-screen w-full max-w-full overflow-x-hidden box-border bg-[#f7f3ec] text-[#181513] font-sans antialiased selection:bg-[#bd2337] selection:text-white`}>
+      <main className={`${landingSerif.variable} ${landingDisplay.variable} ${landingSans.variable} landing-page min-h-screen w-full max-w-full overflow-x-hidden box-border bg-[#f7f3ec] text-[#181513] font-sans antialiased selection:bg-[#bd2337] selection:text-white`}>
         {/* Hero stage */}
         <div className="relative w-full">
           {/* A Nairobi apartment at night, the city through its window, pinned behind the hero.
