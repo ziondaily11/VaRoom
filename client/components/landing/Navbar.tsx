@@ -130,7 +130,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth, onOpenSignup, sectio
         <button
           type="button"
           onClick={(e) => onOpenSignup(e.currentTarget)}
-          className="landing-cta landing-cta-primary landing-cta-compact text-[13px] font-semibold px-4 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+          data-magnetic className="landing-cta landing-cta-primary landing-cta-compact text-[13px] font-semibold px-4 flex items-center gap-1.5 whitespace-nowrap shrink-0"
         >
           <span>Get started</span>
         </button>
