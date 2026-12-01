@@ -191,7 +191,7 @@ test('a niche whose query fails borrows like an empty one', async () => {
   const query = () => {
     const chain = {
       select: () => chain, in: (_c, values) => { chain.values = values; return chain; }, eq: () => chain, gt: () => chain, or: () => chain, order: () => chain,
-      limit: async () => {
+      range: async () => {
         const id = chain.values[0];
         if (id === 'venue') return { data: null, error: { message: 'boom' }, count: null };
         const rows = Array.from({ length: Math.min(totals[id], 2) }, (_, i) => row({ id: `${id}-${i + 1}`, category: id }));
@@ -275,4 +275,73 @@ test('a rotating card renders its first listing; a card whose first has no photo
 
 test('an empty list renders nothing', () => {
   assert.equal(renderSection([]), '');
+});
+
+const { createSpacePool } = loadTs(path.join(clientRoot, 'lib', 'landing', 'spacePool.ts'));
+const slide = (id) => ({ listing: { id, title: id, summary: '', photoUrl: `https://x/${id}.jpg`, price: null, priceUnit: '' }, href: `/booking?listing=${id}` });
+
+test('the pool hands out each listing once, fetches only when asked, and shares one fetch', async () => {
+  const calls = [];
+  const pages = { 0: { slides: [slide('a'), slide('b'), slide('shown')], hasMore: true }, 1: { slides: [slide('c'), slide('d')], hasMore: false } };
+  const pool = createSpacePool(async (niche, page) => { calls.push([niche, page]); return pages[page]; }, ['shown']);
+  assert.deepEqual(calls, [], 'nothing is fetched until a card asks');
+  const [first, second] = await Promise.all([pool.take('property', 2), pool.take('property', 2)]);
+  assert.deepEqual([...first, ...second].map((s) => s.listing.id), ['a', 'b', 'c', 'd'], 'no listing twice, the one already on the page skipped');
+  assert.deepEqual(calls, [['property', 0], ['property', 1]], 'one fetch per page, however many ask');
+  assert.equal(pool.exhausted('property'), true);
+  assert.equal(pool.exhausted('hotel'), false, 'another niche is untouched');
+  assert.deepEqual(await pool.take('property', 2), []);
+});
+
+test('a failed fetch gives nothing now and is not retried for 30 seconds', async () => {
+  let now = 1000;
+  let calls = 0;
+  const pool = createSpacePool(async () => { calls += 1; throw new Error('down'); }, [], () => now);
+  assert.deepEqual(await pool.take('venue', 4), []);
+  assert.deepEqual(await pool.take('venue', 4), []);
+  assert.equal(calls, 1, 'no hammering');
+  assert.equal(pool.exhausted('venue'), false, 'not out of listings, only unreachable');
+  now += 31000;
+  await pool.take('venue', 4);
+  assert.equal(calls, 2);
+});
+
+test('a page of the endpoint has the same rules as the cards, never an unchecked failure', async () => {
+  const rows = [row({ id: 'p1', category: 'property' }), row({ id: 'p2', category: 'property', listing_photos: [] }), row({ id: 'p3', category: 'property' })];
+  let range;
+  const query = (answer) => {
+    const chain = { select: () => chain, in: () => chain, eq: () => chain, gt: () => chain, or: () => chain, order: () => chain, range: async (a, b) => { range = [a, b]; return answer; } };
+    return { from: () => chain, storage: { from: () => ({ getPublicUrl: () => ({ data: { publicUrl: '' } }) }) } };
+  };
+  const niche = spaces.SPACE_NICHES[0];
+  const page = await spaces.fetchSpacePage(query({ data: rows, error: null, count: 30 }), niche, 2);
+  assert.deepEqual(range, [16, 23], 'page 2 of 8');
+  assert.deepEqual(page.slides.map((s) => s.listing.id), ['p1', 'p3'], 'a listing without a photo is left out');
+  assert.equal(page.hasMore, true);
+  assert.equal((await spaces.fetchSpacePage(query({ data: rows, error: null, count: 19 }), niche, 2)).hasMore, false);
+  const end = await spaces.fetchSpacePage(query({ data: null, error: { code: 'PGRST103', message: 'Requested range not satisfiable' }, count: null }), niche, 9);
+  assert.deepEqual(end, { slides: [], hasMore: false }, 'past the last listing is the end, not a failure');
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    await assert.rejects(spaces.fetchSpacePage(query({ data: null, error: { message: 'boom' }, count: null }), niche, 0), /unavailable/);
+  } finally { console.warn = warn; }
+});
+
+test('the endpoint is cached by the CDN and refuses bad input', () => {
+  const api = require('node:fs').readFileSync(path.join(clientRoot, 'pages', 'api', 'landing', 'spaces.ts'), 'utf8');
+  assert.match(api, /public, s-maxage=300, stale-while-revalidate=3600/);
+  assert.match(api, /spaceNicheById\(req\.query\.niche\)/);
+  assert.match(api, /status\(422\)/);
+  assert.match(api, /setHeader\('Cache-Control', 'no-store'\);\s*res\.status\(503\)/, 'a failure is never cached');
+});
+
+test('cards advance when they wrap, refill early, and are taller on phones', () => {
+  const fs = require('node:fs');
+  const tsx = fs.readFileSync(path.join(clientRoot, 'components', 'landing', 'SpacesSection.tsx'), 'utf8');
+  assert.match(tsx, /Math\.abs\(offsetOf\(i, to, total\) - offsetOf\(i, from, total\)\) > 1\) advance\(card\.slot\)/);
+  assert.match(tsx, /moveTo\(space\.slot\)/, 'pressing a side card wraps cards too');
+  assert.match(tsx, /card\.slides\.length - 1 - at <= LOW_WATER\) refill\(card\)/);
+  assert.match(tsx, /controller\.abort\(\)/, 'stops with the page');
+  assert.match(fs.readFileSync(path.join(clientRoot, 'components', 'landing', 'SpacesSection.module.css'), 'utf8'), /@media \(max-width: 560px\) \{\s*\.stage \{ --card-w: min\(72vw, 280px\); --card-h: 440px;/);
 });

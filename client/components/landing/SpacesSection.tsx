@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import type { FeaturedSpace, SpaceNicheId, SpaceSlide } from '../../lib/landing/featuredSpaces';
+import { createSpacePool, fetchSpacePageFromApi } from '../../lib/landing/spacePool';
+import type { SpacePool } from '../../lib/landing/spacePool';
 import styles from './SpacesSection.module.css';
 
 interface SpacesSectionProps {
@@ -11,6 +13,8 @@ interface SpacesSectionProps {
 /** A card as rendered: its niche, and the listings it rotates through (at least one). */
 interface ShownSpace {
   slot: SpaceNicheId;
+  /** The kind of the listings it shows (a card whose own kind had none borrows another's). */
+  niche: SpaceNicheId;
   label: string;
   slides: SpaceSlide[];
 }
@@ -32,6 +36,10 @@ function slidesOf(space: FeaturedSpace): SpaceSlide[] {
 const SWIPE_PX = 40;
 /** One card changes listing per tick, in turn, so each card changes every few ticks. */
 const ROTATE_MS = 3500;
+/** A card asks for more listings when this few are left after the one it shows. */
+const LOW_WATER = 2;
+/** How many it asks for each time. */
+const REFILL = 4;
 
 const prefersReducedMotion = (): boolean => (
   typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches));
@@ -51,17 +59,23 @@ function preloadPhoto(url: string): Promise<boolean> {
 // Side cards come to the centre when pressed; arrows, keys and swipes rotate.
 // Each card also cycles through a few listings of its niche, one card at a
 // time, while the row is on screen and nobody is pointing at or focused in it.
+// A card never runs out: each moves on to a new listing of its niche every
+// time it wraps from one end of the row to the other, and when few are left it
+// quietly fetches more from a cached endpoint (see lib/landing/spacePool.ts).
 // Every card shows a photo: a listing whose photo fails is skipped, and a card
 // with none left leaves the row.
 export const SpacesSection: React.FC<SpacesSectionProps> = ({ spaces }) => {
   const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set());
+  // Listings fetched after the page loaded, per card, after the ones it started with.
+  const [more, setMore] = useState<Partial<Record<SpaceNicheId, SpaceSlide[]>>>({});
   const shown = useMemo<ShownSpace[]>(() => spaces
     .map((space) => ({
       slot: space.slot,
+      niche: space.niche,
       label: space.label,
-      slides: slidesOf(space).filter((slide) => !failed.has(slide.listing.id)),
+      slides: [...slidesOf(space), ...(more[space.slot] || [])].filter((slide) => !failed.has(slide.listing.id)),
     }))
-    .filter((space) => space.slides.length > 0), [spaces, failed]);
+    .filter((space) => space.slides.length > 0), [spaces, failed, more]);
   const count = shown.length;
 
   // The centre card is remembered by its slot, so it stays put when another card leaves.
@@ -69,9 +83,9 @@ export const SpacesSection: React.FC<SpacesSectionProps> = ({ spaces }) => {
   const foundActive = shown.findIndex((space) => space.slot === activeSlot);
   const active = foundActive >= 0 ? foundActive : Math.floor(count / 2);
 
-  // Which listing each card shows, as a count of how often it has moved on.
-  const [turns, setTurns] = useState<Partial<Record<SpaceNicheId, number>>>({});
-  const slideOf = (space: ShownSpace): SpaceSlide => space.slides[(turns[space.slot] || 0) % space.slides.length];
+  // Which listing each card shows: its place in its slides.
+  const [places, setPlaces] = useState<Partial<Record<SpaceNicheId, number>>>({});
+  const slideOf = (space: ShownSpace): SpaceSlide => space.slides[Math.min(places[space.slot] || 0, space.slides.length - 1)];
 
   const offsets = shown.map((_, i) => offsetOf(i, active, count));
   // A card that wraps from one end to the other jumps instead of sliding across.
@@ -83,6 +97,7 @@ export const SpacesSection: React.FC<SpacesSectionProps> = ({ spaces }) => {
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [entrance, setEntrance] = useState<'none' | 'waiting' | 'playing'>('none');
+  const [everSeen, setEverSeen] = useState(false);
   const onScreen = useRef(false);
   const hasCards = count > 0;
 
@@ -97,6 +112,7 @@ export const SpacesSection: React.FC<SpacesSectionProps> = ({ spaces }) => {
     if (waiting) setEntrance('waiting');
     const observer = new IntersectionObserver((entries) => {
       onScreen.current = entries.some((entry) => entry.isIntersecting);
+      if (onScreen.current) setEverSeen(true);
       if (waiting && onScreen.current) {
         waiting = false;
         setEntrance('playing');
@@ -106,45 +122,100 @@ export const SpacesSection: React.FC<SpacesSectionProps> = ({ spaces }) => {
     return () => observer.disconnect();
   }, [hasCards]);
 
+  // More listings. The pool is made on the page and stops with it; it asks
+  // the endpoint only when a card is running low (see `advance`).
+  const poolRef = useRef<SpacePool | null>(null);
+  const refilling = useRef<Set<SpaceNicheId>>(new Set());
+  useEffect(() => {
+    const controller = new AbortController();
+    const ids = spaces.flatMap((space) => [space.listing?.id, ...(space.alternates || []).map((slide) => slide.listing.id)]);
+    poolRef.current = createSpacePool(
+      (niche, page) => fetchSpacePageFromApi(niche, page, controller.signal),
+      ids.filter((id): id is string => Boolean(id)),
+    );
+    return () => { controller.abort(); poolRef.current = null; };
+  }, [spaces]);
+
+  const latest = useRef({ shown, places, active, count });
+  latest.current = { shown, places, active, count };
+
+  const refill = useCallback((card: ShownSpace) => {
+    const pool = poolRef.current;
+    if (!pool || refilling.current.has(card.slot)) return;
+    refilling.current.add(card.slot);
+    void pool.take(card.niche, REFILL).then((slides) => {
+      if (slides.length) setMore((was) => ({ ...was, [card.slot]: [...(was[card.slot] || []), ...slides] }));
+    }).finally(() => { refilling.current.delete(card.slot); });
+  }, []);
+
+  // Moves a card on to its next listing, downloading the photo first so the
+  // card never turns blank. Asks for more when few are left; with nothing
+  // left in its niche at all, it starts over from its first.
+  const advance = useCallback((slot: SpaceNicheId) => {
+    const card = latest.current.shown.find((space) => space.slot === slot);
+    if (!card) return;
+    const at = Math.min(latest.current.places[slot] || 0, card.slides.length - 1);
+    if (card.slides.length - 1 - at <= LOW_WATER) refill(card);
+    const target = at + 1 < card.slides.length ? at + 1 : poolRef.current?.exhausted(card.niche) ? 0 : null;
+    if (target === null || target === at) return;
+    const slide = card.slides[target];
+    void preloadPhoto(slide.listing.photoUrl).then((loads) => {
+      if (!loads) {
+        setFailed((was) => new Set(was).add(slide.listing.id));
+        return;
+      }
+      setPlaces((was) => ({ ...was, [slot]: target }));
+    });
+  }, [refill]);
+
+  // Each card's next photo is downloaded ahead of time (once the row has been
+  // seen), so the swap when it wraps around is instant.
+  const warmed = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!everSeen) return;
+    shown.forEach((card) => {
+      const next = card.slides[Math.min(places[card.slot] || 0, card.slides.length - 1) + 1];
+      if (!next || warmed.current.has(next.listing.id)) return;
+      warmed.current.add(next.listing.id);
+      void preloadPhoto(next.listing.photoUrl);
+    });
+  }, [everSeen, shown, places]);
+
   // Rotation. Paused while the row is off screen, the tab is hidden, or the
   // visitor points at or focuses inside the row (so nothing changes under
-  // them), and off entirely for reduced motion. The next photo is downloaded
-  // before the card changes, so a card never turns blank.
+  // them), and off entirely for reduced motion.
   const hovered = useRef(false);
   const focused = useRef(false);
-  const latest = useRef({ shown, turns });
-  latest.current = { shown, turns };
   const rotates = shown.some((space) => space.slides.length > 1);
   useEffect(() => {
     if (!rotates || prefersReducedMotion()) return undefined;
     let next = 0;
-    let busy = false;
     const timer = window.setInterval(() => {
-      if (busy || !onScreen.current || hovered.current || focused.current || document.hidden) return;
-      const { shown: cards, turns: current } = latest.current;
-      const rotating = cards.filter((space) => space.slides.length > 1);
+      if (!onScreen.current || hovered.current || focused.current || document.hidden) return;
+      const rotating = latest.current.shown.filter((space) => space.slides.length > 1);
       if (!rotating.length) return;
-      const card = rotating[next % rotating.length];
+      advance(rotating[next % rotating.length].slot);
       next += 1;
-      const turn = (current[card.slot] || 0) + 1;
-      const slide = card.slides[turn % card.slides.length];
-      busy = true;
-      void preloadPhoto(slide.listing.photoUrl).then((loads) => {
-        busy = false;
-        if (!loads) {
-          setFailed((was) => new Set(was).add(slide.listing.id));
-          return;
-        }
-        setTurns((was) => ({ ...was, [card.slot]: turn }));
-      });
     }, ROTATE_MS);
     return () => window.clearInterval(timer);
-  }, [rotates]);
+  }, [rotates, advance]);
+
+  // Brings a card to the centre. A card that wraps from one end of the row to
+  // the other (it jumps, unseen in between) comes back as its niche's next listing.
+  const moveTo = useCallback((slot: SpaceNicheId) => {
+    const { shown: cards, active: from, count: total } = latest.current;
+    const to = cards.findIndex((space) => space.slot === slot);
+    if (to < 0 || to === from) return;
+    cards.forEach((card, i) => {
+      if (Math.abs(offsetOf(i, to, total) - offsetOf(i, from, total)) > 1) advance(card.slot);
+    });
+    setActiveSlot(slot);
+  }, [advance]);
 
   const step = useCallback((delta: number) => {
-    if (!count) return;
-    setActiveSlot(shown[(active + delta + count) % count].slot);
-  }, [active, count, shown]);
+    const { shown: cards, active: from, count: total } = latest.current;
+    if (total) moveTo(cards[(from + delta + total) % total].slot);
+  }, [moveTo]);
 
   const dropSlide = useCallback((listingId: string) => {
     setFailed((current) => new Set(current).add(listingId));
@@ -210,7 +281,7 @@ export const SpacesSection: React.FC<SpacesSectionProps> = ({ spaces }) => {
               aria-roledescription="slide"
               aria-label={`${space.label}, ${i + 1} of ${count}`}
               aria-hidden={Math.abs(offset) > 1 ? true : undefined}
-              onClickCapture={isActive ? undefined : (event) => { event.preventDefault(); event.stopPropagation(); setActiveSlot(space.slot); }}
+              onClickCapture={isActive ? undefined : (event) => { event.preventDefault(); event.stopPropagation(); moveTo(space.slot); }}
             >
               <SpaceCard label={space.label} slide={slideOf(space)} focusable={isActive} onPhotoError={dropSlide} />
             </article>

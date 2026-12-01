@@ -301,7 +301,7 @@
 
 /* Phones: the centre card with its neighbours peeking; the outer two hidden. */
 @media (max-width: 560px) {
-  .stage { --card-w: min(64vw, 244px); --card-h: 360px; --step-1: min(52vw, 200px); --step-2: min(52vw, 200px); }
+  .stage { --card-w: min(72vw, 280px); --card-h: 440px; --step-1: min(58vw, 224px); --step-2: min(58vw, 224px); }
   .card[data-offset='-2'],
   .card[data-offset='2'] { opacity: 0; pointer-events: none; }
   .card[data-offset='0'] { --scale: 1.04; }
@@ -319,7 +319,7 @@
 
 @media (max-height: 740px) and (max-width: 560px) {
   .section { gap: 22px; padding: 36px 0 28px; }
-  .stage { --card-h: 320px; }
+  .stage { --card-h: 400px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

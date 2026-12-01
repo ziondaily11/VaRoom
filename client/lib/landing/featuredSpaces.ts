@@ -186,9 +186,11 @@ interface NicheListings {
   rows: ListingRow[];
   /** All of the niche's public listings, not only the fetched candidates. */
   total: number;
+  /** The query failed (its rows are empty because of that, not because the niche is). */
+  failed: boolean;
 }
 
-async function fetchNicheListings(client: SupabaseClient, niche: SpaceNiche, nowIso: string): Promise<NicheListings> {
+async function fetchNicheListings(client: SupabaseClient, niche: SpaceNiche, nowIso: string, from = 0, size = CANDIDATES): Promise<NicheListings> {
   const { data, error, count } = await client
     .from('listings')
     .select(SELECT, { count: 'exact' })
@@ -200,10 +202,13 @@ async function fetchNicheListings(client: SupabaseClient, niche: SpaceNiche, now
     .or('listing_tier.is.null,listing_tier.eq.gold')
     .order('tier_rank', { ascending: false })
     .order('created_at', { ascending: false })
-    .limit(CANDIDATES);
-  if (error) console.warn(`Landing spaces: ${niche.id} listings unavailable`, error.message);
+    .order('id')
+    .range(from, from + size - 1);
+  // A page past the last listing is answered with PGRST103 (range not satisfiable): the end, not a failure.
+  const pastEnd = error?.code === 'PGRST103';
+  if (error && !pastEnd) console.warn(`Landing spaces: ${niche.id} listings unavailable`, error.message);
   const rows = (data as ListingRow[] | null) || [];
-  return { niche, rows, total: count ?? rows.length };
+  return { niche, rows, total: count ?? rows.length, failed: Boolean(error) && !pastEnd };
 }
 
 type PhotoLoads = (url: string) => Promise<boolean>;
@@ -269,4 +274,41 @@ export async function fetchFeaturedSpaces(client: SupabaseClient, photoLoads: Ph
   const nowIso = new Date().toISOString();
   const found = await Promise.all(SPACE_NICHES.map((niche) => fetchNicheListings(client, niche, nowIso)));
   return buildFeaturedSpaces(found, client, photoLoads);
+}
+
+/** Listings per page of the endpoint the landing cards refill from. */
+export const SPACE_PAGE_SIZE = 8;
+/** Deepest page served: bounds the cache keys and the work any one request can ask for. */
+export const MAX_SPACE_PAGE = 25;
+
+export interface SpacePage {
+  slides: SpaceSlide[];
+  /** Whether the niche has more qualifying listings after this page. */
+  hasMore: boolean;
+}
+
+export const spaceNicheById = (id: unknown): SpaceNiche | undefined => SPACE_NICHES.find((niche) => niche.id === id);
+
+/**
+ * One page of a niche's qualifying listings (the same rules and order as the
+ * cards built into the page), for a card that has shown what it started
+ * with. Photos are not checked here, which would make a page slow; the card
+ * downloads each photo before showing it and drops one that fails.
+ */
+export async function fetchSpacePage(
+  client: SupabaseClient,
+  niche: SpaceNiche,
+  page: number,
+): Promise<SpacePage> {
+  const from = page * SPACE_PAGE_SIZE;
+  const { rows, total, failed } = await fetchNicheListings(client, niche, new Date().toISOString(), from, SPACE_PAGE_SIZE);
+  // Not an empty page: the endpoint must not cache a failure as "nothing more".
+  if (failed) throw new Error(`Listings of ${niche.id} unavailable`);
+  const slides: SpaceSlide[] = [];
+  for (const row of rows) {
+    const photoUrl = cardPhotoUrl(row, client);
+    if (!photoUrl || (normalizeListingTitle(row.title) === 'Property' && row.category !== 'property')) continue;
+    slides.push({ listing: toSpaceListing(row, photoUrl), href: listingHref(row) });
+  }
+  return { slides, hasMore: from + rows.length < total };
 }
