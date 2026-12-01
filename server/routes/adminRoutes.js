@@ -1317,9 +1317,14 @@ function createAdminRoutes(supabaseAdmin) {
     if (!name || !email || !['super_admin', 'support', 'read_only'].includes(role)) return res.status(400).json({ error: 'Name, email and valid role are required' });
     const inviteToken = crypto.randomBytes(32).toString('hex');
     const inviteHash = crypto.createHash('sha256').update(inviteToken).digest('hex');
-    const temporaryHash = await hashPassword(inviteToken);
+    // Never the invite token: hashing that here would make the link in the
+    // invite email a working password, and one that outlives
+    // invite_expires_at (which only gates /admin/set-password). The account
+    // has no usable password until the invitee sets one; if the invite
+    // lapses, a super admin issues a temporary password instead.
+    const unusablePassword = await hashPassword(crypto.randomBytes(32).toString('hex'));
     const { data: admin, error } = await supabaseAdmin.from('admins').insert({
-      name, email: String(email).trim().toLowerCase(), role, password_hash: temporaryHash,
+      name, email: String(email).trim().toLowerCase(), role, password_hash: unusablePassword,
       invited_by: req.admin.id, invite_token_hash: inviteHash, invite_expires_at: new Date(Date.now() + 86400000).toISOString()
     }).select('id,name,email,role').single();
     if (error) return res.status(400).json({ error: error.message });

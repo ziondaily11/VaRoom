@@ -46,6 +46,7 @@ function fakeSupabase(seed = {}, { unique = {}, rpc = {} } = {}) {
       gte(c, v) { filters.push((r) => r[c] >= v); return q; },
       lte(c, v) { filters.push((r) => r[c] <= v); return q; },
       lt(c, v) { filters.push((r) => r[c] < v); return q; },
+      gt(c, v) { filters.push((r) => r[c] > v); return q; },
       ilike(c, pattern) { const regex = likePattern(pattern); filters.push((r) => regex.test(String(r[c] ?? ''))); return q; },
       // Only the form adminInvestigation.search uses: col.ilike."pattern",col.ilike."pattern"
       or(expression) {
