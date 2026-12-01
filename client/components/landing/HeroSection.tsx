@@ -149,6 +149,7 @@ const HeroSearch: React.FC = () => {
       <SpaceTypePicker value={category} onChange={setCategory} />
       <button
         type="submit"
+        data-magnetic
         className="landing-cta landing-cta-primary landing-cta-compact mt-1.5 inline-flex !rounded-[10px] !min-h-[46px] w-full shrink-0 items-center justify-center gap-2 px-4 text-[14px] font-semibold sm:mt-0 sm:!min-h-[40px] sm:w-auto sm:text-[13px]"
       >
         <span>Find a space</span>

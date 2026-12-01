@@ -15,6 +15,7 @@ import { fetchFeaturedReviews } from '../lib/reviews/varoomReviews';
 import type { FeaturedReview } from '../lib/reviews/varoomReviews';
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from '../lib/supabase/config';
 import { normalizeSignupRole } from '../lib/auth/authFlow';
+import { useMagneticCtas } from '../lib/landing/useMagneticCtas';
 import { originOf } from '../lib/landing/useTriggerReveal';
 import type { RevealOrigin } from '../lib/landing/useTriggerReveal';
 import { Plus_Jakarta_Sans, Source_Serif_4 } from 'next/font/google';
@@ -34,6 +35,7 @@ interface LandingPageProps {
 }
 
 export default function LandingPage({ spaces, reviews }: LandingPageProps) {
+  useMagneticCtas();
   // The top bar links to the pages below; Spaces only when it has cards.
   const sections = useMemo(() => landingSections(spaces.length > 0), [spaces.length]);
   const router = useRouter();
@@ -265,6 +267,10 @@ export default function LandingPage({ spaces, reviews }: LandingPageProps) {
             background: #ffffff !important;
             border-color: #ffffff !important;
             color: #151310 !important;
+          }
+          /* The magnetic pull (useMagneticCtas) eases in and out. */
+          .landing-cta[data-magnetic] {
+            transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, translate 260ms cubic-bezier(0.22, 1, 0.36, 1);
           }
           .hero-header button:focus-visible { outline-color: #f5efe7; }
           @media (hover: hover) and (pointer: fine) {
