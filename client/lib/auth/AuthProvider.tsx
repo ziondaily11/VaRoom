@@ -5,6 +5,7 @@ import { accountRole, type Profile } from '../types/profile';
 import { browserClearOptions, clearUserData, hasStaleAccountData } from './clearUserData';
 import { isAddAccountCallback, profileStore } from './session';
 import { ACCOUNT_RESTORED_MESSAGE, profileIsDeactivated, reactivateAccount } from './reactivation';
+import { setSignedInUser } from '../team/team';
 
 // Owns the session and the signed-in user's profile for the whole app. One
 // getSession + onAuthStateChange here replaces per-page session and profile
@@ -165,6 +166,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       currentUserId = userId;
       currentUser = user;
       currentSession = session;
+      // Before anything renders or fetches: a company being worked as belongs
+      // to one account, so another account's choice is dropped here.
+      setSignedInUser(userId);
 
       if (previousUserId && previousUserId !== userId) {
         void clearUserData(previousUserId, browserClearOptions(store));

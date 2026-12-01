@@ -55,7 +55,9 @@ test('working as a company: API calls name it; the listing wizard and Team page 
   const section = read('components', 'settings', 'TeamSection.tsx');
   assert.match(section, /\{current && row\.roles\.includes\('manager'\) && <CompanyListings hostId=\{row\.host\.id\} \/>\}/);
   assert.match(section, /href=\{`\/list\?edit=\$\{encodeURIComponent\(listing\.id\)\}`\}/);
-  assert.match(read('components', 'shell', 'WorkspaceBanner.tsx'), /if \(userId && stored && stored\.userId !== userId\) setWorkspace\(null\);/, 'another account on this tab goes back to its own');
+  // Ownership lives in team.ts, not in the banner (test/workspace-isolation.test.js).
+  assert.match(lib, /if \(workspace && workspace\.userId !== userId\) setWorkspace\(null\);/, 'another account on this tab goes back to its own');
+  assert.match(read('components', 'shell', 'WorkspaceBanner.tsx'), /const workspace = useWorkspace\(user\?\.id \|\| null\);/);
 });
 
 test('Messaging staff working as a company answer its chats; Elie stays their own', () => {
