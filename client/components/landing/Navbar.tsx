@@ -14,7 +14,7 @@ interface NavbarProps {
 }
 
 // The menu shares the auth panel's dark surface; its buttons are light on dark.
-const menuButton = 'flex h-12 w-full items-center justify-center rounded-[18px] px-4 text-sm font-semibold';
+const menuButton = 'flex h-12 w-full items-center justify-center rounded-xl px-4 text-sm font-semibold';
 
 export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth, onOpenSignup, sections }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -84,9 +84,9 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth, onOpenSignup, sectio
         menuShown ? 'z-40' : 'z-20'
       }`}
     >
-      {/* A floating frosted bar in the search's style. The phone menu stays
+      {/* A bar with no background, so the photo shows through. The phone menu stays
           outside it: its blur would otherwise hold the full-screen menu inside the bar. */}
-      <div className="hero-header-bar relative flex items-center justify-between rounded-full border border-white/15 bg-[rgba(14,15,20,0.5)] py-1.5 pl-5 pr-1.5 shadow-[0_18px_44px_-26px_rgba(0,0,0,0.85)] backdrop-blur-md md:py-2 md:pl-6 md:pr-2">
+      <div className="hero-header-bar relative flex items-center justify-between py-1.5 pl-5 pr-1.5 md:py-2 md:pl-6 md:pr-2">
       {/* Brand Wordmark - completely free of any underline or text decoration */}
       <Link
         href="/"
@@ -204,7 +204,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth, onOpenSignup, sectio
           )}
 
           <div data-reveal-content className="mt-auto flex flex-col gap-3 pb-4">
-            <button type="button" onClick={handleSignInClick} className={`${menuButton} border border-white/20 bg-transparent text-[#f5efe7] hover:bg-white/5`}>
+            <button type="button" onClick={handleSignInClick} className={`${menuButton} bg-transparent text-[#f5efe7] hover:bg-white/5`}>
               Sign in
             </button>
             <button type="button" onClick={handleGetStartedClick} className={`${menuButton} border border-[#f5efe7] bg-[#f5efe7] text-[#151310] hover:bg-white`}>
