@@ -250,12 +250,16 @@ export interface ListingPage {
 export async function fetchListingPage(client: SupabaseClient, search: MarketplaceSearch, page: number, size: number, now: Date = new Date()): Promise<ListingPage> {
   const offset = (Math.max(1, page) - 1) * size;
   const filter = pathFilter(search.category, searchPath(search));
-  const filtersDetails = Boolean(filter.propertyType || filter.sizeOrType);
-  const minGuests = search.guests ? parseInt(search.guests, 10) : null;
+  const guests = parseInt(search.guests, 10);
+  const minGuests = Number.isInteger(guests) && guests > 0 ? guests : null;
+  // Every filter on the details row needs the join below, or it would narrow
+  // only the details inside each listing and leave the listings (and the
+  // pager's count) untouched.
+  const filtersDetails = Boolean(filter.propertyType || filter.sizeOrType || minGuests);
   const rowsFrom = (start: number) => {
     let query = client
       .from('listings')
-      // A drill-down step on the details row must narrow the listings themselves, so it joins them (!inner).
+      // A filter on the details row (a drill-down step, or guests) must narrow the listings themselves, so it joins them (!inner).
       .select(filtersDetails ? MARKETPLACE_SELECT.replace('listing_booking_details(*)', 'listing_booking_details!inner(*)') : MARKETPLACE_SELECT, { count: 'exact' })
       .range(start, start + size - 1)
       .eq('moderation_status', 'active')
@@ -272,7 +276,12 @@ export async function fetchListingPage(client: SupabaseClient, search: Marketpla
     if (filter.sizeOrType) query = query.ilike('listing_booking_details.size_or_type', filter.sizeOrType);
     const term = searchTerm(search.q);
     if (term) query = query.or(`title.ilike.%${term}%,location_text.ilike.%${term}%,category.ilike.%${term}%`);
-    if (minGuests) query = query.gte('listing_booking_details.max_guests', minGuests);
+    // A place that has not said how many guests it takes still matches (an
+    // office or a shop never does): this rules out the ones too small, not the
+    // ones that are silent. minGuests is the parsed number, never the address.
+    if (minGuests) {
+      query = query.or(`max_guests.gte.${minGuests},max_guests.is.null`, { referencedTable: 'listing_booking_details' });
+    }
     // Gold listings (tier_rank 1) come before Silver and every other listing, newest posted first within each.
     return query.order('tier_rank', { ascending: false }).order('live_since', { ascending: false, nullsFirst: false });
   };
@@ -285,15 +294,10 @@ export async function fetchListingPage(client: SupabaseClient, search: Marketpla
     return { listings: [], total: first.count || 0 };
   }
   if (error) throw error;
-  const rows = (data || []) as unknown as MarketplaceListing[];
-  // The guests filter applies to the embedded details, so rows are checked too.
-  const listings = minGuests
-    ? rows.filter((listing) => {
-      const guests = (first(listing.listing_booking_details) || {}).max_guests;
-      return guests == null || guests >= minGuests;
-    })
-    : rows;
-  return { listings, total: typeof count === 'number' ? count : offset + rows.length };
+  // The joined query has already applied every filter, so the rows and the
+  // count agree: no listing is dropped here after being counted there.
+  const listings = (data || []) as unknown as MarketplaceListing[];
+  return { listings, total: typeof count === 'number' ? count : offset + listings.length };
 }
 
 // Recent pages per search, for returning to the Marketplace (public data).

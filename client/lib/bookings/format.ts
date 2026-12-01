@@ -59,14 +59,42 @@ export type ClientTab = 'upcoming' | 'past' | 'cancelled';
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 /**
- * A date as both Bookings views show it: "21 Nov 2026". A date-only value
- * ("2026-11-21") is that calendar day where the person is (new Date() would
- * read it as UTC midnight, the day before west of UTC). '' when invalid.
+ * A booking's date columns (start_date, end_date, lease_start_date) are
+ * Postgres `date`, so they arrive as "2026-11-21". new Date() would read that
+ * as UTC midnight: the small hours of that day in Nairobi, and the day before
+ * west of UTC. Every date-only value in this file goes through these two, so
+ * no caller has to remember it.
  */
+const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** A date-only value as that calendar day where the person is; null for anything else (a full timestamp is an instant, so it is parsed as one). */
+export function localDay(value: string | null | undefined): Date | null {
+  const day = DATE_ONLY.exec(value || '');
+  return day ? new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3])) : null;
+}
+
+/** The last moment of that day locally: when something booked for it is over. */
+export function endOfLocalDay(value: string | null | undefined): Date | null {
+  const date = localDay(value);
+  if (date) date.setHours(23, 59, 59, 999);
+  return date;
+}
+
+/**
+ * `months` after `date`, clamped to the month's length: one month after 31
+ * January is 28 February, not 3 March as setMonth alone would give.
+ */
+function addMonths(date: Date, months: number): Date {
+  const target = new Date(date.getFullYear(), date.getMonth() + months, 1);
+  const lastOfMonth = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+  target.setDate(Math.min(date.getDate(), lastOfMonth));
+  return target;
+}
+
+/** A date as both Bookings views show it: "21 Nov 2026". '' when invalid. */
 export function formatDate(value: string | null | undefined): string {
   if (!value) return '';
-  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  const date = day ? new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3])) : new Date(value);
+  const date = localDay(value) || new Date(value);
   if (Number.isNaN(date.getTime())) return '';
   return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }
@@ -82,22 +110,27 @@ export function describeDates(b: Booking): string {
   return '';
 }
 
-/** The end-of-stay moment that sorts a booking into upcoming vs past. */
+/**
+ * The end-of-stay moment that sorts a booking into upcoming vs past: the end
+ * of its last day where the person is, which is what stayHasEnded means by a
+ * stay being over. A booking is not past on the morning of the day it happens.
+ */
 export function endMoment(b: Booking): Date {
-  if (b.end_date) return new Date(b.end_date);
-  if (b.start_date) return new Date(b.start_date);
-  if (b.lease_start_date) {
-    const d = new Date(b.lease_start_date);
-    d.setMonth(d.getMonth() + (b.lease_months || 0));
-    return d;
+  const stayEnd = endOfLocalDay(b.end_date || b.start_date);
+  if (stayEnd) return stayEnd;
+  const leaseStart = localDay(b.lease_start_date);
+  if (leaseStart) {
+    const end = addMonths(leaseStart, b.lease_months || 0);
+    end.setHours(23, 59, 59, 999);
+    return end;
   }
   return new Date(b.created_at);
 }
 
 /** Whether the stay is over, so it can be reviewed (booking-approved.html). */
 export function stayHasEnded(b: Booking, now: Date = new Date()): boolean {
-  const day = b.end_date || b.start_date;
-  return Boolean(day) && new Date(`${day}T23:59:59`) < now;
+  const end = endOfLocalDay(b.end_date || b.start_date);
+  return Boolean(end) && (end as Date) < now;
 }
 
 export const isCancelledStatus = (status: BookingStatus) => status === 'declined' || status === 'expired' || status === 'cancelled';
@@ -144,8 +177,8 @@ export function initial(name: string | null | undefined): string {
 
 export function formatDetailDate(day: string | null): string {
   if (!day) return '';
-  const date = new Date(`${day}T00:00:00`);
-  if (Number.isNaN(date.getTime())) return day;
+  const date = localDay(day);
+  if (!date) return day;
   return date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
@@ -248,14 +281,12 @@ export function computeStats(bookings: Booking[], now: Date = new Date()): Booki
 export function bookedDays(bookings: Booking[], now: Date = new Date()): Set<number> {
   const year = now.getFullYear();
   const month = now.getMonth();
-  const local = (value: string) => { const [y, m, d] = value.split('-').map(Number); return new Date(y, m - 1, d); };
   const days = new Set<number>();
   bookings.forEach((b) => {
     if (b.status !== 'approved' && b.status !== 'pending') return;
-    const startValue = b.start_date || b.lease_start_date;
-    if (!startValue || !/^\d{4}-\d{2}-\d{2}/.test(startValue)) return;
-    const start = local(startValue.slice(0, 10));
-    const end = b.end_date && /^\d{4}-\d{2}-\d{2}/.test(b.end_date) ? local(b.end_date.slice(0, 10)) : start;
+    const start = localDay((b.start_date || b.lease_start_date || '').slice(0, 10));
+    if (!start) return;
+    const end = localDay((b.end_date || '').slice(0, 10)) || start;
     for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
       if (d.getFullYear() === year && d.getMonth() === month) days.add(d.getDate());
     }
