@@ -16,15 +16,14 @@ test('the hero has one "Find a place" button to the marketplace, and no search f
 
 test('the headline is large, light and tight in the display face; the support line sits bottom-right', () => {
   const hero = read('components', 'landing', 'HeroSection.tsx');
-  assert.match(hero, /text-\[clamp\(40px,7\.4vw,76px\)\] text-white tracking-\[-0\.045em\] leading-\[1\]/);
-  assert.match(hero, /fontFamily: 'var\(--font-landing-display\)/);
+  assert.match(hero, /text-\[clamp\(30px,3\.6vw,56px\)\] text-white tracking-\[-0\.045em\] leading-\[1\]/);
+  assert.match(read('pages', 'index.tsx'), /\.landing-page \.hero-headline \{\s*font-family: var\(--font-landing-display\)[^}]*!important/, 'beats the page-wide serif rule');
   assert.match(hero, />\s*Every kind of space, one place to book&nbsp;it\.\s*</);
   assert.match(hero, /VaRoom brings homes, venues and workspaces across Kenya into one place\. Compare real listings, then book with confidence\./);
   assert.match(hero, /md:flex-row md:items-end md:justify-between/, 'copy left, support line right');
   const page = read('pages', 'index.tsx');
   assert.match(page, /Bricolage_Grotesque\(\{ subsets: \['latin'\], variable: '--font-landing-display' \}\)/);
-  assert.match(page, /html:hover::-webkit-scrollbar-thumb \{ background: rgba/, 'the scrollbar shows only on hover');
-  assert.match(page, /html::-webkit-scrollbar \{ width: 5px/);
+  assert.match(page, /html \{ scrollbar-width: none; \}\s*html::-webkit-scrollbar \{ display: none; \}/, 'no page scrollbar');
 });
 
 test('the phone menu button is visible without hover (its own transparent background)', () => {

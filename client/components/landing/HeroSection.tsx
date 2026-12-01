@@ -36,8 +36,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ isAuthOpen, onOpenAuth
           <div className="flex flex-col items-start">
             {/* Large, light and tight: the headline owns the bottom-left, the button sits under it. */}
             <h1
-              className="hero-headline m-0 max-w-[14ch] font-medium text-[clamp(40px,7.4vw,76px)] text-white tracking-[-0.045em] leading-[1] [text-wrap:balance] [text-shadow:0_2px_24px_rgba(0,0,0,0.3)]"
-              style={{ fontFamily: 'var(--font-landing-display), var(--font-landing-sans), sans-serif' }}
+              className="hero-headline m-0 max-w-[18ch] font-medium text-[clamp(30px,3.6vw,56px)] text-white tracking-[-0.045em] leading-[1] [text-wrap:balance] [text-shadow:0_2px_24px_rgba(0,0,0,0.3)]"
             >
               Every kind of space, one place to book&nbsp;it.
             </h1>

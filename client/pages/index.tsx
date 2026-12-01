@@ -325,13 +325,9 @@ export default function LandingPage({ spaces, reviews }: LandingPageProps) {
           .hero-cta .landing-cta {
             border-radius: 12px !important;
           }
-          /* The page scrollbar: thin, and only visible while the pointer is over the page. */
-          html { scrollbar-width: thin; scrollbar-color: transparent transparent; }
-          html:hover { scrollbar-color: rgba(23, 23, 23, 0.35) transparent; }
-          html::-webkit-scrollbar { width: 5px; height: 5px; }
-          html::-webkit-scrollbar-track { background: transparent; }
-          html::-webkit-scrollbar-thumb { background: transparent; border-radius: 999px; }
-          html:hover::-webkit-scrollbar-thumb { background: rgba(23, 23, 23, 0.35); }
+          /* No page scrollbar on the landing page; scrolling itself is unchanged. */
+          html { scrollbar-width: none; }
+          html::-webkit-scrollbar { display: none; }
           @supports (animation-timeline: view()) {
             .hero-animated-content {
               animation: heroExitAnim linear both;
@@ -373,6 +369,15 @@ export default function LandingPage({ spaces, reviews }: LandingPageProps) {
           .landing-page,
           .landing-page * {
             font-family: var(--font-landing-serif), Georgia, serif !important;
+          }
+          /* The hero's own faces: the display face for the headline, the sans for the line and the button. */
+          .landing-page .hero-headline {
+            font-family: var(--font-landing-display), var(--font-landing-sans), sans-serif !important;
+          }
+          .landing-page .hero-subtitle,
+          .landing-page .hero-cta .landing-cta,
+          .landing-page .hero-cta .landing-cta * {
+            font-family: var(--font-landing-sans), sans-serif !important;
           }
         `}</style>
       </Head>
