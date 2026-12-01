@@ -2,7 +2,7 @@ const express = require('express');
 const supabaseAdmin = require('../lib/supabaseClient');
 const { createNotification } = require('../lib/notifications');
 const { ValidationError, assertAllowedKeys, text, uuid, number } = require('../lib/inputValidation');
-const { rejectSuspendedActivity } = require('../lib/accountAccess');
+const { rejectSuspendedActor } = require('../lib/accountAccess');
 const { actingHostId } = require('../lib/team');
 
 const router = express.Router();
@@ -19,7 +19,7 @@ async function authenticatedUser(req, res, requiredRole) {
     res.status(403).json({ error: requiredRole === 'host' ? 'Host access required' : 'Client access required' });
     return null;
   }
-  if (await rejectSuspendedActivity(res, user.id)) return null;
+  if (await rejectSuspendedActor(res, user)) return null;
   return { user, profile };
 }
 
@@ -175,6 +175,8 @@ router.patch('/host/table-reservations/:id', async (req, res) => {
     if (!auth) return undefined;
     const hostId = await actingHostId(req, auth.user.id, 'manager');
     if (!hostId || (hostId === auth.user.id && auth.profile.role !== 'host')) return res.status(403).json({ error: 'Host access required' });
+    // The person was checked above; a company they work as is checked too.
+    if (hostId !== auth.user.id && await rejectSuspendedActor(res, { id: hostId })) return undefined;
     const body = req.body || {};
     assertAllowedKeys(body, ['status']);
     const id = uuid(req.params.id, 'Reservation');

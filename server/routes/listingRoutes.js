@@ -5,7 +5,7 @@ const mediaStorageService = require('../lib/mediaStorageService');
 const {
   ValidationError, assertAllowedKeys, text, uuid, number, enumValue,
 } = require('../lib/inputValidation');
-const { rejectSuspendedActivity } = require('../lib/accountAccess');
+const { rejectSuspendedActor } = require('../lib/accountAccess');
 const { decideListingMediaAccess, LISTING_HOST_STATE } = require('../lib/listingMediaAccess');
 const { promoteListingMedia } = require('../lib/listingMediaPromotion');
 const { draftStillKept, UNPUBLISHED_STATES } = require('../lib/draftRetention');
@@ -201,8 +201,7 @@ async function authenticatedHost(req, res) {
     res.status(403).json({ error: 'Host access required' });
     return null;
   }
-  if (await rejectSuspendedActivity(res, user.id)) return null;
-  if (host.id !== user.id && await rejectSuspendedActivity(res, host.id)) return null;
+  if (await rejectSuspendedActor(res, host)) return null;
   return host;
 }
 

@@ -32,7 +32,7 @@ const stub = (relative, exports) => {
 };
 stub('lib/supabaseClient', admin);
 stub('lib/notifications', { createNotification: async () => null });
-stub('lib/accountAccess', { rejectSuspendedActivity: async () => false });
+stub('lib/accountAccess', { rejectSuspendedActor: async () => false });
 const router = require('../routes/hotelReservationRoutes');
 
 const handler = router.stack.find((layer) => layer.route && layer.route.path === '/host/table-reservations/:id' && layer.route.methods.patch).route.stack[0].handle;

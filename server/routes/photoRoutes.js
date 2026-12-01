@@ -6,7 +6,7 @@ const mediaStorageService = require('../lib/mediaStorageService');
 const mediaOptimizationService = require('../lib/mediaOptimizationService');
 const { isNewR2PhotoObjectKey, isDraftR2PhotoObjectKey, isR2PhotoObjectKey } = require('../lib/photoStorageKeys');
 const { ValidationError, assertAllowedKeys, text, number, enumValue, uuid } = require('../lib/inputValidation');
-const { rejectSuspendedActivity } = require('../lib/accountAccess');
+const { rejectSuspendedActor } = require('../lib/accountAccess');
 const { decideListingMediaAccess, LISTING_HOST_STATE } = require('../lib/listingMediaAccess');
 const { photoProblem } = require('../lib/photoQuality');
 const {
@@ -58,7 +58,7 @@ router.post('/photos/upload-init', async (req, res) => {
   try {
     const user = await authenticatedUser(req);
     if (!user) return res.status(401).json({ error: 'Invalid or expired session' });
-    if (await rejectSuspendedActivity(res, user.id)) return;
+    if (await rejectSuspendedActor(res, user)) return;
 
     const { category, filename, mimeType, fileSize, listingId } = req.body || {};
     try {

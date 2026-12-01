@@ -3,7 +3,7 @@
 const express = require('express');
 const supabaseAdmin = require('../lib/supabaseClient');
 const { ValidationError, assertAllowedKeys, uuid, enumValue } = require('../lib/inputValidation');
-const { rejectSuspendedActivity } = require('../lib/accountAccess');
+const { rejectSuspendedActor } = require('../lib/accountAccess');
 const { actAsHost } = require('../lib/team');
 const { BOOKING_COLUMNS, sendApprovalMessage } = require('../lib/bookingChat');
 
@@ -20,10 +20,11 @@ router.post('/bookings/:bookingId/respond', async (req, res) => {
     const token = header.startsWith('Bearer ') ? header.slice(7) : null;
     const { data: { user } = {}, error: authError } = token ? await supabaseAdmin.auth.getUser(token) : { data: {} };
     if (authError || !user) return res.status(401).json({ error: 'Invalid or expired session' });
-    // The person signed in (the database's suspension check used auth.uid()).
-    if (await rejectSuspendedActivity(res, user.id)) return;
     const host = await actAsHost(req, user, 'manager');
     if (!host) return res.status(403).json({ error: 'You can’t answer this company’s bookings.' });
+    // The person signed in (the database's suspension check used auth.uid()),
+    // and the company they answer for.
+    if (await rejectSuspendedActor(res, host)) return;
     const bookingId = uuid(req.params.bookingId, 'booking id');
     assertAllowedKeys(req.body, ['decision']);
     const status = enumValue(req.body.decision, 'decision', ['approve', 'decline']) === 'approve' ? 'approved' : 'declined';
