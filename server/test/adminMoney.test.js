@@ -61,10 +61,15 @@ test('a free plan: only the host niche plans, extends listings, tells the host; 
   assert.deepEqual((await money.plansFor(db, 'H1')).map((p) => [p.id, p.listings]), [['airbnb_starter', 3], ['airbnb_pro', null]]);
   await assert.rejects(money.giveFreePlan(db, { userId: 'H1', planId: 'hotel_plus', days: 30, reason: 'x', adminId: 'A1' }), /niche plans/);
 
+  // The clock is read inside giveFreePlan, so the window it could have read
+  // is bracketed rather than compared with a tolerance: under load the call
+  // can take seconds, which used to fail this at random.
+  const before = Date.now();
   const given = await money.giveFreePlan(db, { userId: 'H1', planId: 'airbnb_starter', days: 30, reason: 'Launch partner', adminId: 'A1' });
+  const after = Date.now();
   const sub = db.tables.host_subscriptions[0];
   assert.deepEqual([sub.status, sub.provider, sub.provider_subscription_code, sub.provider_metadata.comp, sub.listing_allowance_limit, sub.cancel_at_period_end], ['active', 'paystack', undefined, true, 3, true]);
-  assert.ok(Math.abs(Date.parse(given.until) - (Date.now() + 30 * DAY)) < 5000);
+  assert.ok(Date.parse(given.until) >= before + 30 * DAY && Date.parse(given.until) <= after + 30 * DAY, '30 days from when it was given');
   assert.equal(db.tables.listings[0].live_until, given.until, 'the plan keeps their listings online');
   assert.equal(db.tables.notifications[0].type, 'plan_granted');
   assert.equal(db.tables.admin_activity[0].action, 'free_plan_given');
@@ -72,7 +77,8 @@ test('a free plan: only the host niche plans, extends listings, tells the host; 
   const extended = await money.giveFreePlan(db, { userId: 'H1', planId: 'airbnb_pro', days: 10, reason: 'More time', adminId: 'A1' });
   assert.equal(db.tables.host_subscriptions.length, 1);
   assert.equal(db.tables.host_subscriptions[0].plan_id, 'airbnb_pro');
-  assert.ok(Math.abs(Date.parse(extended.until) - (Date.now() + 40 * DAY)) < 5000, 'days are added to the free time left');
+  // Extending adds to the free time left, so this is exact: no clock involved.
+  assert.equal(Date.parse(extended.until), Date.parse(given.until) + 10 * DAY, 'days are added to the free time left');
 });
 
 test('a plan paid through Paystack is never changed here', async () => {
