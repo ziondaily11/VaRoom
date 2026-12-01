@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
+const fs = require('node:fs');
 const express = require('express');
 const inbox = require('../lib/supportInbox');
 const createSupportInboundRoutes = require('../routes/supportInboundRoutes');
@@ -156,4 +157,90 @@ test('categories and wiring', () => {
   assert.match(server, /app\.use\('\/api\/support\/inbound-email', express\.raw\(\{ type: \(\) => true, limit: '1mb' \}\), createSupportInboundRoutes\(supabaseAdmin\)\);\r?\n\r?\napp\.use\(express\.json/);
   assert.match(server, /supportInbox\.acknowledge\(supabaseAdmin, data, \{ restriction: triaged\.restriction \}\)/);
   assert.match(server, /scheduleJob\('Quiet support tickets', \{ first: 4 \* 60 \* 1000, every: 60 \* 60 \* 1000 \},/);
+});
+
+// Mail to the domain is not automatically a support request. Payment receipts
+// and provider notices were opening tickets in Admin → Support, and each one
+// drew a "we opened ticket #X" reply to the provider's robot.
+function sentTo(emailId, { to, from = 'Jane Doe <jane@example.com>', subject = 'Help please', text = 'My booking is stuck.', headers = {}, cc } = {}) {
+  const item = received(emailId, { from, subject, text, headers });
+  item.event.data.to = [].concat(to);
+  item.email.to = [].concat(to);
+  if (cc) { item.email.cc = [].concat(cc); item.event.data.cc = [].concat(cc); }
+  return item;
+}
+
+test('a payment notice to a billing or personal mailbox opens nothing and is not replied to', async () => {
+  const { db, sent, deliver } = setup({}, { varoom_user_id_by_email: () => null });
+
+  // What the bug looked like: Paystack's receipt landing in the domain's mail.
+  assert.deepEqual(
+    await deliver(sentTo('p1', { to: 'billing@varoom.co.ke', from: 'Paystack <no-reply@paystack.com>', subject: 'Payment successful - KES 2,500', text: 'A payment was received.' })),
+    { skipped: 'not addressed to a support mailbox' },
+  );
+  // Also when the provider writes from an address that looks like a person.
+  assert.deepEqual(
+    await deliver(sentTo('p2', { to: 'zion@varoom.co.ke', from: 'Paystack Team <team@paystack.com>', subject: 'Your settlement for 1 Dec' })),
+    { skipped: 'not addressed to a support mailbox' },
+  );
+  // otp@ and notifications@ are VaRoom's own senders, not inboxes people write to.
+  assert.deepEqual((await deliver(sentTo('p3', { to: 'notifications@varoom.co.ke' }))).skipped, 'not addressed to a support mailbox');
+  assert.deepEqual((await deliver(sentTo('p4', { to: 'otp@varoom.co.ke' }))).skipped, 'not addressed to a support mailbox');
+
+  assert.equal(db.tables.support_tickets.length, 0, 'nothing reaches Admin → Support');
+  assert.equal(sent.length, 0, 'and no acknowledgement goes back to a provider');
+});
+
+test('the support mailboxes still open tickets, including privacy@ from the app’s own links', async () => {
+  const { db, deliver } = setup({}, { varoom_user_id_by_email: () => null });
+  assert.equal((await deliver(sentTo('s1', { to: 'support@varoom.co.ke' }))).reply, false);
+  assert.equal((await deliver(sentTo('s2', { to: 'privacy@varoom.co.ke', subject: 'Delete my data' }))).reply, false);
+  // A support mailbox in Cc, or second in a list of recipients, still counts.
+  assert.equal((await deliver(sentTo('s3', { to: 'zion@varoom.co.ke', cc: 'support@varoom.co.ke', subject: 'Question' }))).reply, false);
+  assert.equal((await deliver(sentTo('s4', { to: ['someone@example.com', 'support@varoom.co.ke'], subject: 'Another' }))).reply, false);
+  assert.equal(db.tables.support_tickets.length, 4);
+});
+
+test('a reply joins its ticket wherever it was addressed, so nothing under way is lost', async () => {
+  const { db, deliver } = setup({}, { varoom_user_id_by_email: () => null });
+  const opened = await deliver(sentTo('o1', { to: 'support@varoom.co.ke' }));
+
+  // Threaded by Message-ID: recorded even though it went to a personal mailbox,
+  // and even though it is an out-of-office that would never open a ticket.
+  const answer = sentTo('o2', { to: 'ada@varoom.co.ke', subject: 'Re: Help please', headers: { 'In-Reply-To': '<o1@mail.example.com>', 'Auto-Submitted': 'auto-replied' } });
+  assert.deepEqual(await deliver(answer), { ticketId: opened.ticketId, reply: true });
+  assert.equal(db.tables.support_ticket_replies.filter((r) => r.direction === 'inbound').length, 1);
+});
+
+test('transactional and bulk senders are machine mail: no ticket, no acknowledgement', () => {
+  const machine = (from, headers = {}) => inbox.isAutomatic(headers, from);
+  for (const from of ['no-reply@paystack.com', 'noreply@bank.co.ke', 'donotreply@x.com', 'mailer-daemon@x.com', 'postmaster@x.com', 'bounces@x.com',
+    'notifications@paystack.com', 'notify@x.com', 'alerts@bank.co.ke', 'receipts@x.com', 'invoice@x.com', 'billing@x.com', 'statements@bank.co.ke', 'payments@x.com', 'transactions@bank.co.ke']) {
+    assert.equal(machine(from), true, from);
+  }
+  for (const header of ['list-id', 'list-unsubscribe', 'feedback-id', 'x-campaign-id', 'x-autoreply', 'x-autorespond']) {
+    assert.equal(machine('hello@news.example', { [header]: 'x' }), true, header);
+  }
+  assert.equal(machine('hello@news.example', { precedence: 'bulk' }), true);
+  assert.equal(machine('hello@news.example', { 'auto-submitted': 'no' }), false, '"no" means a person wrote it');
+  // A person is still a person, even at a payment provider's support desk.
+  for (const from of ['jane@example.com', 'support@paystack.com', 'billing.manager@example.com', 'notified@example.com']) {
+    assert.equal(machine(from), false, from);
+  }
+});
+
+test('which mailboxes are support is one list, overridable without a deploy', () => {
+  assert.deepEqual([...inbox.SUPPORT_ADDRESSES].sort(), ['privacy@varoom.co.ke', 'support@varoom.co.ke']);
+  assert.equal(inbox.addressedToSupport(['billing@varoom.co.ke']), false);
+  assert.equal(inbox.addressedToSupport(['support@varoom.co.ke']), true);
+  assert.equal(inbox.addressedToSupport([]), false);
+  // Recipients are read from the email, the event and the headers, and parsed.
+  assert.deepEqual(
+    inbox.recipients({ to: ['VaRoom Support <support@varoom.co.ke>'] }, {}, {}),
+    ['support@varoom.co.ke'],
+  );
+  assert.deepEqual(inbox.recipients({}, {}, { to: 'a@x.com, b@y.com' }), ['a@x.com', 'b@y.com']);
+  assert.deepEqual(inbox.recipients({}, {}, {}), []);
+  const source = fs.readFileSync(require('node:path').join(__dirname, '..', 'lib', 'supportInbox.js'), 'utf8');
+  assert.match(source, /SUPPORT_INBOX_ADDRESSES/, 'the list can be changed by configuration');
 });
