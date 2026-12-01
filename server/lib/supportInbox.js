@@ -2,8 +2,10 @@
 
 // Support by email (migration 20261129_000098). Mail to any @varoom.co.ke
 // address reaches Resend, whose signed `email.received` webhook
-// (routes/supportInboundRoutes.js) arrives here: a reply joins its ticket,
-// anything else opens one. Every new ticket, from email or the Support page,
+// (routes/supportInboundRoutes.js) arrives here: a reply joins its ticket, and
+// a message to a support mailbox from someone who reads replies opens one.
+// Everything else that lands in the domain's mail - payment receipts and
+// provider notices, bounces, lists - is left alone. Every new ticket, from email or the Support page,
 // is acknowledged at once; a restricted account's message is filed as an
 // appeal and the acknowledgement says where the account stands.
 
@@ -136,12 +138,49 @@ function messageText(email) {
   return text.slice(0, MAX_MESSAGE);
 }
 
-/** Bounces, out-of-office and list mail: recorded on a ticket, never opening one. */
+// Mailboxes a person is told to write to: support@ is the address Support
+// replies from, privacy@ the one the app, Terms and Privacy give out. Mail to
+// any other @varoom.co.ke address (payment receipts and provider notices to a
+// billing or personal mailbox, otp@, notifications@, reports) is not a support
+// request and must not open a ticket. Override with SUPPORT_INBOX_ADDRESSES.
+const SUPPORT_ADDRESSES = new Set(
+  String(process.env.SUPPORT_INBOX_ADDRESSES || 'support@varoom.co.ke,privacy@varoom.co.ke')
+    .split(',').map((address) => address.trim().toLowerCase()).filter(Boolean),
+);
+
+/** Every address this email was delivered to, lowercased. */
+function recipients(email, eventData, headers) {
+  const values = [].concat(
+    email.to || [], email.cc || [], eventData.to || [], eventData.cc || [],
+    headers.to || [], headers.cc || [], headers['delivered-to'] || [],
+  );
+  return values.flatMap((value) => String(value).split(',')).map((value) => {
+    const parsed = parseAddress(value);
+    return parsed ? parsed.address : null;
+  }).filter(Boolean);
+}
+
+/** Whether a support mailbox was written to (so this is a support request at all). */
+const addressedToSupport = (addresses) => addresses.some((address) => SUPPORT_ADDRESSES.has(address));
+
+/**
+ * Mail no person is waiting on a reply to: bounces, out-of-office, mailing
+ * lists, and the transactional notices providers send (payment receipts and
+ * settlement notes from Paystack and the like). Recorded on a ticket it
+ * answers, but it never opens one and is never acknowledged - an
+ * acknowledgement to a provider's robot is noise at best.
+ */
 function isAutomatic(headers, address) {
   const auto = headers['auto-submitted'];
-  return Boolean((auto && auto.toLowerCase() !== 'no') || headers['x-autoreply'] || headers['x-autorespond'] || headers['list-id']
+  const local = String(address).split('@')[0];
+  return Boolean((auto && auto.toLowerCase() !== 'no') || headers['x-autoreply'] || headers['x-autorespond']
+    // Bulk and transactional senders: a list, an unsubscribe link, or a bulk-mail campaign id.
+    || headers['list-id'] || headers['list-unsubscribe'] || headers['feedback-id'] || headers['x-campaign-id']
     || /^(bulk|junk|list|auto_reply)$/i.test(headers.precedence || '')
-    || /^(mailer-daemon|postmaster|no-?reply|do-?not-?reply)@/i.test(address));
+    // Addresses that do not read replies.
+    || /^(mailer-daemon|postmaster|mailer|bounces?|no-?reply|do-?not-?reply|reply-?to-?none)$/i.test(local)
+    // Transactional mailboxes: receipts, invoices, statements and alerts.
+    || /^(notifications?|notify|alerts?|receipts?|invoices?|billing|payments?|statements?|transactions?)$/i.test(local));
 }
 
 /** The ticket an email answers: by its reply headers, else by [#REF] in the subject from the ticket's own address. */
@@ -191,7 +230,8 @@ async function handleReceived(admin, event, { fetchEmail, send = sendEmail }) {
   const text = messageText(email) || '(no message text)';
   const messageId = email.message_id || event.data.message_id || headers['message-id'] || null;
   const references = `${headers['in-reply-to'] || ''} ${headers.references || ''}`.match(/<[^>]+>/g) || [];
-  const recipient = [].concat(email.to || event.data.to || [])[0] || null;
+  const delivered = recipients(email, event.data, headers);
+  const recipient = delivered[0] || [].concat(email.to || event.data.to || [])[0] || null;
   const attachments = (email.attachments || event.data.attachments || []).map((a) => a.filename).filter(Boolean);
   const body = attachments.length ? `${text}\n\n[Attachments: ${attachments.join(', ')} (open the email in Resend to download)]` : text;
   const now = new Date().toISOString();
@@ -212,6 +252,11 @@ async function handleReceived(admin, event, { fetchEmail, send = sendEmail }) {
     return { ticketId: thread.id, reply: true };
   }
 
+  // Past here a ticket would be opened and the sender emailed about it, so the
+  // mail has to be a support request: written to a support mailbox, by someone
+  // who reads replies. A reply to an existing ticket is recorded above either
+  // way, so nothing already under way is affected by this.
+  if (!addressedToSupport(delivered)) return { skipped: 'not addressed to a support mailbox' };
   if (isAutomatic(headers, from.address)) return { skipped: 'automatic message' };
   const { count, error: floodError } = await admin.from('support_tickets').select('id', { count: 'exact', head: true })
     .eq('email', from.address).gte('created_at', new Date(Date.now() - 24 * HOUR_MS).toISOString());
@@ -266,4 +311,4 @@ async function closeStaleTickets(admin, now = Date.now()) {
   return closed;
 }
 
-module.exports = { verifyWebhook, ticketRef, categorize, triage, acknowledge, acknowledgementText, parseAddress, messageText, handleReceived, closeStaleTickets };
+module.exports = { verifyWebhook, ticketRef, categorize, triage, acknowledge, acknowledgementText, parseAddress, messageText, isAutomatic, recipients, addressedToSupport, SUPPORT_ADDRESSES, handleReceived, closeStaleTickets };
