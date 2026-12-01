@@ -243,14 +243,14 @@ export default function LandingPage({ spaces, reviews }: LandingPageProps) {
           }
           .hero-nav-link:focus-visible { outline: 2px solid #f5efe7; outline-offset: 4px; border-radius: 4px; }
           /* The top bar sits on the night photo: light buttons, white "Get started",
-             pill-shaped like the bar that holds them. */
+             rectangular with a 10px radius; "Sign in" has no outline. */
           .hero-header .landing-cta,
           .hero-header .landing-cta-secondary {
-            border-radius: 9999px !important;
+            border-radius: 10px !important;
           }
           .hero-header .landing-cta-secondary {
             color: #f5efe7 !important;
-            border-color: rgba(245, 239, 231, 0.35) !important;
+            border-color: transparent !important;
           }
           .hero-header .landing-cta-secondary:hover:not(:disabled):not([aria-disabled='true']) {
             background: rgba(245, 239, 231, 0.1) !important;
@@ -391,13 +391,13 @@ export default function LandingPage({ spaces, reviews }: LandingPageProps) {
                 fetchPriority="high"
               />
             </picture>
-            {/* Darkens the top (the top bar) and the bottom-left (the copy and search);
+            {/* Darkens the bottom-left (the copy and search);
                 the lamp and the city stay bright. */}
             <div
               className={`absolute inset-0 pointer-events-none ${
                 isAuthOpen
                   ? 'bg-[linear-gradient(to_top,rgba(8,9,12,0.7)_0%,rgba(8,9,12,0.25)_40%,transparent_65%)]'
-                  : 'bg-[linear-gradient(to_bottom,rgba(8,9,12,0.5)_0%,transparent_18%),linear-gradient(to_top_right,rgba(8,9,12,0.82)_0%,rgba(8,9,12,0.5)_32%,rgba(8,9,12,0.12)_58%,transparent_75%)] max-[767px]:bg-[linear-gradient(to_bottom,rgba(8,9,12,0.45)_0%,transparent_16%),linear-gradient(to_top,rgba(8,9,12,0.9)_0%,rgba(8,9,12,0.6)_42%,transparent_68%)]'
+                  : 'bg-[linear-gradient(to_top_right,rgba(8,9,12,0.82)_0%,rgba(8,9,12,0.5)_32%,rgba(8,9,12,0.12)_58%,transparent_75%)] max-[767px]:bg-[linear-gradient(to_top,rgba(8,9,12,0.9)_0%,rgba(8,9,12,0.6)_42%,transparent_68%)]'
               }`}
             />
           </div>

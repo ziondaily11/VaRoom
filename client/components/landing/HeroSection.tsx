@@ -126,7 +126,7 @@ const HeroSearch: React.FC = () => {
       role="search"
       aria-label="Find a space"
       onSubmit={submit}
-      className="hero-search flex w-full max-w-[500px] flex-col rounded-[20px] border border-white/15 bg-[rgba(14,15,20,0.62)] p-1.5 shadow-[0_20px_50px_-28px_rgba(0,0,0,0.8)] backdrop-blur-md sm:flex-row sm:items-center sm:rounded-full sm:bg-[rgba(14,15,20,0.55)]"
+      className="hero-search flex w-full max-w-[500px] flex-col rounded-xl border border-white/15 p-1.5 sm:flex-row sm:items-center"
     >
       <label className={`${fieldRow} flex-1 cursor-text transition-colors hover:bg-white/5`}>
         <MapPin size={15} className={fieldIcon} aria-hidden="true" />
@@ -149,7 +149,7 @@ const HeroSearch: React.FC = () => {
       <SpaceTypePicker value={category} onChange={setCategory} />
       <button
         type="submit"
-        className="landing-cta landing-cta-primary landing-cta-compact mt-1.5 inline-flex !min-h-[46px] w-full shrink-0 items-center justify-center gap-2 px-4 text-[14px] font-semibold sm:mt-0 sm:!min-h-[40px] sm:w-auto sm:text-[13px]"
+        className="landing-cta landing-cta-primary landing-cta-compact mt-1.5 inline-flex !rounded-[10px] !min-h-[46px] w-full shrink-0 items-center justify-center gap-2 px-4 text-[14px] font-semibold sm:mt-0 sm:!min-h-[40px] sm:w-auto sm:text-[13px]"
       >
         <span>Find a space</span>
         <ArrowRight size={15} className="hero-cta-arrow" aria-hidden="true" />

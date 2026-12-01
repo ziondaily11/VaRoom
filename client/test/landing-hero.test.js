@@ -71,13 +71,14 @@ test('the phone menu button is visible without hover (its own transparent backgr
   assert.match(nav, /aria-label="Open navigation menu"/);
 });
 
-test('the top bar is a floating frosted pill; the phone menu stays outside its blur', () => {
+test('the top bar has no shade; the phone menu stays outside it', () => {
   const nav = read('components', 'landing', 'Navbar.tsx');
-  assert.match(nav, /className="hero-header-bar relative flex items-center justify-between rounded-full border border-white\/15 bg-\[rgba\(14,15,20,0\.5\)\][^"]*backdrop-blur-md/);
+  assert.match(nav, /className="hero-header-bar relative flex items-center justify-between py-1\.5/);
+  assert.doesNotMatch(nav, /hero-header-bar[^"]*(?:bg-\[|shadow-|backdrop-blur)/, 'no black shade behind the logo, links and buttons');
   // The bar closes before the menu: a blurred ancestor would hold the fixed, full-screen menu inside it.
   assert.match(nav, /<Menu size=\{20\} \/>\s*<\/button>\s*<\/div>\s*<\/div>[\s\S]*id="mobile-navigation-menu"/, 'menu after the bar');
   assert.match(nav, /landing-cta-secondary landing-cta-compact/);
-  assert.match(read('pages', 'index.tsx'), /\.hero-header \.landing-cta,\s*\.hero-header \.landing-cta-secondary \{\s*border-radius: 9999px !important;/);
+  assert.match(read('pages', 'index.tsx'), /\.hero-header \.landing-cta,\s*\.hero-header \.landing-cta-secondary \{\s*border-radius: 10px !important;/);
 });
 
 test('the night hero: light top bar, dark fallback colour, phone crop', () => {
