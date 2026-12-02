@@ -48,6 +48,14 @@ const BARS: Array<[height: number, dark: boolean]> = [
   [66, true], [60, false], [78, true], [70, false], [92, true],
 ];
 
+/** December 2026 in the calendar picture: a bar is [first column (0 = Monday, .5 = mid-day), days it spans, label, colour]. */
+const CALENDAR_WEEKS: Array<{ days: number[]; blocked?: number[]; bars: Array<[number, number, string, 'calRed' | 'calBlue' | 'calGreen']> }> = [
+  { days: [30, 1, 2, 3, 4, 5, 6], bars: [[2.5, 3, 'VaRoom', 'calRed']] },
+  { days: [7, 8, 9, 10, 11, 12, 13], blocked: [4, 5], bars: [] },
+  { days: [14, 15, 16, 17, 18, 19, 20], bars: [[1.5, 2, 'Wedding', 'calGreen']] },
+  { days: [21, 22, 23, 24, 25, 26, 27], bars: [[0.5, 3.5, 'Airbnb', 'calBlue']] },
+];
+
 interface Feature {
   tone: string;
   title: string;
@@ -101,6 +109,46 @@ const FEATURES: Feature[] = [
           </div>
         </div>
       </>
+    ),
+  },
+  {
+    tone: styles.tone6,
+    title: 'A calendar that keeps you booked',
+    text: 'Block dates, set prices by day, and sync Airbnb and Booking.com. Free on every plan.',
+    visual: (
+      // The host calendar's month view (components/calendar/MonthView.tsx): VaRoom
+      // bookings, an Airbnb booking brought in by sync, an event, and blocked days.
+      <div className={`${styles.panel} ${styles.fill} ${styles.cal}`}>
+        <div className={`${styles.calHead} ${styles.settle}`} style={at(0)}>
+          <span>December</span>
+          <span className={styles.calNav}>‹ ›</span>
+        </div>
+        <div className={`${styles.calDays} ${styles.settle}`} style={at(0)}>
+          {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((day, i) => <span key={i}>{day}</span>)}
+        </div>
+        <div className={styles.calWeeks}>
+          {CALENDAR_WEEKS.map((week, w) => (
+            <div key={w} className={styles.calWeek}>
+              {week.days.map((day, d) => (
+                <span key={d} className={`${week.blocked?.includes(d) ? styles.calBlocked : ''}${w === 0 && d === 0 ? ` ${styles.calOut}` : ''}`}>{day}</span>
+              ))}
+              {week.bars.map(([from, span, label, tone], i) => (
+                <span
+                  key={label}
+                  className={`${styles.calBar} ${styles[tone]} ${styles.settle} ${styles.pop}`}
+                  style={{ '--from': from, '--span': span, ...at(1 + w * 2 + i) } as React.CSSProperties}
+                >
+                  {label}
+                </span>
+              ))}
+            </div>
+          ))}
+        </div>
+        <div className={`${styles.calSync} ${styles.settle}`} style={at(8)}>
+          <span className={styles.calSyncTick}>✓</span>
+          Synced with Airbnb
+        </div>
+      </div>
     ),
   },
   {
@@ -175,23 +223,6 @@ const FEATURES: Feature[] = [
           <span><i className={styles.dot} />Requests</span>
           <span><i className={`${styles.dot} ${styles.dotLight}`} />Views</span>
         </div>
-      </div>
-    ),
-  },
-  {
-    tone: styles.tone6,
-    title: 'Run it as a team',
-    text: 'Give people the access they need: listings, chats or billing.',
-    visual: (
-      <div className={`${styles.panel} ${styles.fill} ${styles.team}`}>
-        {([['A', 'Manager', styles.roleManager], ['B', 'Messaging', styles.roleMessaging], ['C', 'Finance', styles.roleFinance]] as const).map(([initial, role, tone], i) => (
-          <div key={role} className={`${styles.member} ${styles.settle}`} style={at(i * 2)}>
-            <span className={styles.avatar}>{initial}</span>
-            <span className={styles.memberName}>[Team member]</span>
-            <span className={`${styles.role} ${tone}`}>{role}</span>
-          </div>
-        ))}
-        <div className={`${styles.invite} ${styles.settle}`} style={at(6)}>+ Invite by username</div>
       </div>
     ),
   },
@@ -293,7 +324,7 @@ export const HostFeaturesSection: React.FC<HostFeaturesSectionProps> = ({ onList
         List your space. Get booked.
         <em>Run it your way.</em>
       </h2>
-      <p className={styles.sub}>Listings, bookings, chats and analytics in one place.</p>
+      <p className={styles.sub}>Listings, bookings, calendar, chats and analytics in one place.</p>
     </div>
 
     <div

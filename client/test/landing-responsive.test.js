@@ -419,3 +419,25 @@ test('Help & Support and the legal pages open in a new tab from every link', () 
   assert.match(read('components/settings/SettingsSections.tsx'), /<Link key=\{cat\.key\} href=\{cat\.href\} className="cat-row" \{\.\.\.newTabProps\(cat\.href\)\}>/);
   assert.match(read('pages/settings.tsx'), /else if \(opensInNewTab\(entry\.href\)\) window\.open\(entry\.href, '_blank', 'noopener,noreferrer'\);/);
 });
+
+test('landing page 3: the calendar card replaces the team card and sits third, on the first page', () => {
+  const section = read('components/landing/HostFeaturesSection.tsx');
+  const css = read('components/landing/HostFeaturesSection.module.css');
+  const titles = [...section.matchAll(/^    title: '([^']+)',$/gm)].map((m) => m[1]);
+  assert.deepEqual(titles, [
+    'List any kind of space', 'A location guests trust', 'A calendar that keeps you booked',
+    'Be reached your way', 'Your profile is your website', 'See what’s working',
+  ]);
+  assert.match(section, /text: 'Block dates, set prices by day, and sync Airbnb and Booking\.com\. Free on every plan\.',/);
+  assert.match(section, /Listings, bookings, calendar, chats and analytics in one place\./);
+  // Bars for a VaRoom booking, a synced Airbnb booking and an event; blocked days; a sync note.
+  for (const label of ['VaRoom', 'Wedding', 'Airbnb']) assert.match(section, new RegExp(`'${label}', 'cal`));
+  assert.match(section, /blocked: \[4, 5\]/);
+  assert.match(section, /Synced with Airbnb/);
+  // Short pictures drop the note, then the weekday row, then the heading.
+  assert.match(css, /@container \(max-height: 200px\) \{[^@]*?\.calSync \{ display: none; \}/);
+  assert.match(css, /@container \(max-height: 170px\) \{[^@]*?\.calDays \{ display: none; \}/);
+  assert.match(css, /@container \(max-height: 140px\) \{[^@]*?\.calHead \{ display: none; \}/);
+  // The team card and its styles are gone from the landing page.
+  assert.doesNotMatch(section + css, /Run it as a team|\[Team member\]|roleManager|\.invite|\.member|\.avatar/);
+});
