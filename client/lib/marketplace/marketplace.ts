@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { interestCovers, listingMatchesInterests, normalizeInterests } from '../clientInterests';
 import { pathFilter, pathFromQuery, type StepKey } from './drilldown';
 import { postedAt } from '../discover/feedCursor';
-import { boundingBox, nearestFirst, NEAR_SCAN_LIMIT, type ViewerPoint } from './nearMe';
+import { boundingBox, listingPoint, nearestFirst, NEAR_SCAN_LIMIT, type ViewerPoint } from './nearMe';
 
 // Marketplace listings (migrated from legacy-pages/marketplace.html): what is
 // publicly listed, the search, the card display rules and the ordering.
@@ -315,15 +315,20 @@ async function groupedPage(offset: number, size: number, groups: { match: string
 /** The cards for one page of ids, in the order the ids were given. */
 async function pageRows(client: SupabaseClient, ids: string[], filtersDetails: boolean): Promise<MarketplaceListing[]> {
   if (!ids.length) return [];
-  const columns = filtersDetails
-    ? MARKETPLACE_SELECT.replace('listing_booking_details(*)', 'listing_booking_details!inner(*)')
-    : MARKETPLACE_SELECT;
+  const columns = filtersDetails ? withInner(MARKETPLACE_SELECT) : MARKETPLACE_SELECT;
   const { data, error } = await client.from('listings').select(columns).in('id', ids);
   if (error) throw error;
   const rows = (data || []) as unknown as MarketplaceListing[];
   const order = new Map(ids.map((id, index) => [id, index]));
   return rows.slice().sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
 }
+
+/**
+ * The cards for a chosen set of ids: the places sharing one map marker. The
+ * search's filters were already applied when the marker was made, so this
+ * reads the ids themselves and nothing is filtered twice.
+ */
+export const fetchListingsByIds = (client: SupabaseClient, ids: string[]): Promise<MarketplaceListing[]> => pageRows(client, ids, false);
 
 /**
  * One page of "near me": the points inside the box, ordered by distance, and
@@ -345,14 +350,21 @@ async function nearPage(
 }
 
 /**
- * One page (`page` from 1, `size` listings) of publicly listed spaces:
- * active, available and within any paid term, with the total for the pager.
- * In the default view (all categories, no search) a client's interests come
- * first across every page: the matching listings, then the rest, each in
- * the usual order.
+ * A filter on the details row has to narrow the listings themselves, not only
+ * the details embedded in each one, so the embed is joined (!inner) whichever
+ * of its columns the caller asked for. Matching the embed by name rather than
+ * by `listing_booking_details(*)` keeps that true for the lighter reads — the
+ * "near me" scan and the map's pins — which ask for two or three columns and
+ * would otherwise have kept listings their drill-down step rules out.
  */
-export async function fetchListingPage(client: SupabaseClient, search: MarketplaceSearch, page: number, size: number, now: Date = new Date(), preferred: readonly string[] = [], near: ViewerPoint | null = null): Promise<ListingPage> {
-  const offset = (Math.max(1, page) - 1) * size;
+const withInner = (columns: string) => columns.replace('listing_booking_details(', 'listing_booking_details!inner(');
+
+/**
+ * The one query behind every Marketplace read. The page of cards, the "near
+ * me" scan and the map's pins all take their rows from here, so a filter
+ * cannot be applied to one of them and quietly forgotten in another.
+ */
+function listingRowsFrom(client: SupabaseClient, search: MarketplaceSearch, size: number, now: Date, near: ViewerPoint | null) {
   const filter = pathFilter(search.category, searchPath(search));
   const guests = parseInt(search.guests, 10);
   const minGuests = Number.isInteger(guests) && guests > 0 ? guests : null;
@@ -365,7 +377,7 @@ export async function fetchListingPage(client: SupabaseClient, search: Marketpla
     let query = client
       .from('listings')
       // A filter on the details row (a drill-down step, or guests) must narrow the listings themselves, so it joins them (!inner).
-      .select(filtersDetails ? columns.replace('listing_booking_details(*)', 'listing_booking_details!inner(*)') : columns, head ? { count: 'exact', head } : { count: 'exact' })
+      .select(filtersDetails ? withInner(columns) : columns, head ? { count: 'exact', head } : { count: 'exact' })
       .range(start, start + rows - 1)
       .eq('moderation_status', 'active')
       .eq('availability_status', 'available')
@@ -396,6 +408,72 @@ export async function fetchListingPage(client: SupabaseClient, search: Marketpla
     // Gold listings (tier_rank 1) come before Silver and every other listing, newest posted first within each.
     return query.order('tier_rank', { ascending: false }).order('live_since', { ascending: false, nullsFirst: false });
   };
+  return { rowsFrom, filtersDetails, term };
+}
+
+/** The columns a map marker needs: where a place is, and what it costs. Nothing else. */
+export const PIN_SELECT = 'id,approx_lat,approx_lng,category,listing_purpose,'
+  + 'listing_booking_details(price_amount,price_unit,listing_purpose,sale_price_amount,sale_price_mode)';
+/** The most points one map read takes (the same ceiling as the "near me" scan). */
+export const PIN_SCAN_LIMIT = 1000;
+
+/**
+ * The points of a search, kept while the Marketplace is open. The search
+ * object is new on every keystroke, so without this the map would read the
+ * same points again for a search that has not changed; a read still in flight
+ * is shared rather than repeated.
+ */
+const pinned = new Map<string, { rows: Promise<PinRow[]>; at: number }>();
+const pinKey = (search: MarketplaceSearch, near: ViewerPoint | null) => JSON.stringify([
+  search.q, search.category, search.guests, searchPath(search),
+  near ? [Math.round(near.lat * 100) / 100, Math.round(near.lng * 100) / 100] : null,
+]);
+
+/** A row behind one map marker. */
+export interface PinRow {
+  id: string;
+  approx_lat?: number | null;
+  approx_lng?: number | null;
+  category?: string | null;
+  listing_purpose?: string | null;
+  listing_booking_details: BookingDetails | BookingDetails[] | null;
+}
+
+/**
+ * Every pinned place in a search, for the map: a point and a price each, with
+ * no photos, host or description, so the map can show all of them at once
+ * while the cards stay paged. A listing whose host has not pinned it has no
+ * point to draw and is left out.
+ */
+export async function fetchListingPins(client: SupabaseClient, search: MarketplaceSearch, now: Date = new Date(), near: ViewerPoint | null = null): Promise<PinRow[]> {
+  const key = pinKey(search, near);
+  const held = pinned.get(key);
+  if (held && now.getTime() - held.at < PAGE_TTL_MS) return held.rows;
+  const { rowsFrom } = listingRowsFrom(client, search, PIN_SCAN_LIMIT, now, near);
+  const read = Promise.resolve(rowsFrom(0, PIN_SCAN_LIMIT, null, false, PIN_SELECT)).then((result) => {
+    if (result.error) throw result.error;
+    // A listing nobody has pinned has no point to draw, so it is not a marker.
+    return ((result.data || []) as unknown as PinRow[]).filter((row) => listingPoint(row as MarketplaceListing) !== null);
+  }, (error: unknown) => {
+    // A failed read is not remembered, so opening the map again tries afresh.
+    pinned.delete(key);
+    throw error;
+  });
+  pinned.set(key, { rows: read, at: now.getTime() });
+  if (pinned.size > 20) pinned.delete(pinned.keys().next().value as string);
+  return read;
+}
+
+/**
+ * One page (`page` from 1, `size` listings) of publicly listed spaces:
+ * active, available and within any paid term, with the total for the pager.
+ * In the default view (all categories, no search) a client's interests come
+ * first across every page: the matching listings, then the rest, each in
+ * the usual order.
+ */
+export async function fetchListingPage(client: SupabaseClient, search: MarketplaceSearch, page: number, size: number, now: Date = new Date(), preferred: readonly string[] = [], near: ViewerPoint | null = null): Promise<ListingPage> {
+  const offset = (Math.max(1, page) - 1) * size;
+  const { rowsFrom, filtersDetails, term } = listingRowsFrom(client, search, size, now, near);
   // Nearest first: the box narrows the set in the database, then the pinned
   // places are ordered by distance here (no SQL ordering can express it) and
   // only this page's rows are read in full. A listing nobody has pinned has no

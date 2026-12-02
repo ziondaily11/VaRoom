@@ -7,6 +7,8 @@ import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 // grid without a React render.
 
 export const CARD_TARGET_WIDTH = 280;
+/** The width a card aims for in the narrow rail beside the Marketplace map. */
+export const MAP_CARD_TARGET = 230;
 export const MIN_COLUMNS = 2;
 /** Card height ÷ width, from the reference design. */
 export const CARD_ASPECT = 0.95;
@@ -21,6 +23,12 @@ export interface CardGridOptions {
   /** Fewest columns at any width (default MIN_COLUMNS). */
   minColumns?: number;
   /**
+   * The width a card aims for (default CARD_TARGET_WIDTH). The Marketplace's
+   * map mode asks for a narrower one, so the rail beside the map still holds
+   * two columns of the same card instead of one very wide one.
+   */
+  target?: number;
+  /**
    * A media query (e.g. "(max-width: 760px)") under which the grid shows one
    * full-width card per row. Read on each size change the observer reports:
    * crossing it always changes the grid's width, so no window listener is needed.
@@ -33,7 +41,7 @@ export interface CardGridOptions {
 // Layout before paint in the browser; a no-op during server rendering.
 const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
-export function useCardGrid(gridRef: RefObject<HTMLElement | null>, { minColumns = MIN_COLUMNS, singleColumnQuery, onColumns }: CardGridOptions = {}): void {
+export function useCardGrid(gridRef: RefObject<HTMLElement | null>, { minColumns = MIN_COLUMNS, target = CARD_TARGET_WIDTH, singleColumnQuery, onColumns }: CardGridOptions = {}): void {
   // The latest callback, without re-creating the observer when it changes.
   const onColumnsRef = useRef(onColumns);
   onColumnsRef.current = onColumns;
@@ -48,7 +56,7 @@ export function useCardGrid(gridRef: RefObject<HTMLElement | null>, { minColumns
       lastWidth = width;
       const gap = parseFloat(getComputedStyle(grid).columnGap) || 0;
       const single = Boolean(singleColumnQuery && window.matchMedia && window.matchMedia(singleColumnQuery).matches);
-      const columns = single ? 1 : gridColumns(width, gap, CARD_TARGET_WIDTH, minColumns);
+      const columns = single ? 1 : gridColumns(width, gap, target, minColumns);
       if (columns !== lastColumns) {
         lastColumns = columns;
         grid.style.setProperty('--mkt-cols', String(columns));
@@ -67,5 +75,5 @@ export function useCardGrid(gridRef: RefObject<HTMLElement | null>, { minColumns
     });
     observer.observe(grid);
     return () => observer.disconnect();
-  }, [gridRef, minColumns, singleColumnQuery]);
+  }, [gridRef, minColumns, target, singleColumnQuery]);
 }

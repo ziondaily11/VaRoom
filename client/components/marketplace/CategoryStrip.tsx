@@ -20,7 +20,7 @@ export interface CategoryTile {
   image?: string;
 }
 
-export default function CategoryStrip({ label, tiles, active, controls, stepKey, onPick }: {
+export default function CategoryStrip({ label, tiles, active, controls, stepKey, compact, onPick }: {
   /** The row's accessible name. */
   label: string;
   tiles: CategoryTile[];
@@ -30,6 +30,8 @@ export default function CategoryStrip({ label, tiles, active, controls, stepKey,
   controls?: string;
   /** Set on a drill-down row, for the step the tiles belong to. */
   stepKey?: string;
+  /** Half the tile, for the row that floats on the Marketplace map. */
+  compact?: boolean;
   onPick: (value: string) => void;
 }) {
   const row = useRef<HTMLDivElement>(null);
@@ -43,7 +45,7 @@ export default function CategoryStrip({ label, tiles, active, controls, stepKey,
   return (
     <>
     <style dangerouslySetInnerHTML={{ __html: CATEGORY_STRIP_STYLES }} />
-    <div className="mkt-cats" role="tablist" aria-label={label} ref={row}>
+    <div className={`mkt-cats${compact ? ' is-compact' : ''}`} role="tablist" aria-label={label} ref={row}>
       {tiles.map((tile) => (
         <button
           key={tile.value}
@@ -96,6 +98,15 @@ export const CATEGORY_STRIP_STYLES = `
   }
   @media (max-width:860px){
     .mkt-cat{ height:46px; min-width:104px; padding:0 16px; font-size:.8rem; }
+  }
+  /* Compact: the same tile at half the area (36x88 against 52x124), for the row
+     that floats on the map, where the map wants the height back. On a touch
+     screen the height stays as it is, because a tile has to be hittable, so
+     only the width comes down there. */
+  .mkt-cats.is-compact{ gap:6px; }
+  .mkt-cats.is-compact .mkt-cat{ height:36px; min-width:88px; padding:0 12px; border-radius:6px; font-size:.72rem; }
+  @media (max-width:860px){
+    .mkt-cats.is-compact .mkt-cat{ height:46px; min-width:88px; font-size:.75rem; }
   }
   @media (prefers-reduced-motion:reduce){
     .mkt-cat, .mkt-cat-photo{ transition:none; }

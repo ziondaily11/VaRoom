@@ -391,7 +391,9 @@ test('paged for fast scanning: three full rows on laptops and desktops, twelve o
 
   const page = read('pages', 'marketplace.tsx');
   assert.doesNotMatch(page, /IntersectionObserver|loadMore|Load more|You have seen every place/, 'no endless list');
-  assert.match(page, /useCardGrid\(gridRef, \{ onColumns: setColumns \}\)/);
+  // The page size still follows the grid's own column count (map mode adds
+  // options to the same call, so the match is on the option that matters).
+  assert.match(page, /useCardGrid\(gridRef, \{ onColumns: setColumns[,}]/);
   assert.match(page, /const pageSize = columns !== null && phone !== null \? pageSizeFor\(columns, phone\) : null;/);
   assert.match(page, /const page = router\.isReady \? pageFromQuery\(router\.query\.page\) : 1;/);
   // The next page waits in the cache, so Next is instant (not while a new client is still picking interests).

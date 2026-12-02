@@ -10,22 +10,24 @@ import { accountRole } from '../lib/types/profile';
 import { toggleBookmark } from '../lib/bookmarks/bookmarks';
 import { useSavedListingIds } from '../lib/bookmarks/useSavedListingIds';
 import {
-  emptyMessage, fetchListingPage, getCachedPage, getListScroll, orderListings, pageCount, pageFromQuery, pageSizeFor,
+  emptyMessage, fetchListingPage, fetchListingPins, fetchListingsByIds, getCachedPage, getListScroll, orderListings, pageCount, pageFromQuery, pageSizeFor,
   PHONE_QUERY, preferredCategories, searchFromQuery, CATEGORY_LABELS, searchPath, searchSummary, setCachedPage, setListScroll, type ListingPage, type MarketplaceListing,
   type MarketplaceSearch,
 } from '../lib/marketplace/marketplace';
+import { groupPins, type MapPin } from '../lib/marketplace/mapPins';
 import { choose, crumbs, currentStep, encodeTrail, pathQuery } from '../lib/marketplace/drilldown';
 import { PICKER_TILES, selectedTile, stepImage } from '../lib/marketplace/categoryTiles';
 import TrailNav, { TRAIL_STYLES } from '../components/marketplace/TrailNav';
 import BuildState, { isBuilding } from '../components/BuildState';
 import {
-  distanceLabel, forgetViewerPoint, listingDistanceKm, NEAR_PROBLEMS, readViewerPoint, rememberViewerPoint, requestViewerPoint, type ViewerPoint,
+  distanceLabel, forgetViewerPoint, listingDistanceKm, listingPoint, NEAR_PROBLEMS, readViewerPoint, rememberViewerPoint, requestViewerPoint, type ViewerPoint,
 } from '../lib/marketplace/nearMe';
+import MarketplaceMap from '../components/marketplace/MarketplaceMap';
 import MarketplaceCard from '../components/marketplace/MarketplaceCard';
 import CategoryStrip, { type CategoryTile } from '../components/marketplace/CategoryStrip';
 import MenuButton from '../components/shell/MenuButton';
 import { MARKETPLACE_STYLES } from '../components/marketplace/marketplaceStyles';
-import { useCardGrid } from '../components/marketplace/useCardGrid';
+import { MAP_CARD_TARGET, useCardGrid } from '../components/marketplace/useCardGrid';
 import { useCardMoves } from '../components/marketplace/useCardMoves';
 import Pager from '../components/ui/Pager';
 import { CLIENT_SETUP } from '../lib/navigation/startPage';
@@ -114,6 +116,12 @@ const SearchIcon = () => (
 const ClearIcon = () => (
   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
 );
+const PinIcon = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" aria-hidden="true"><path d="M12 22s7-7.2 7-12.4A7 7 0 0 0 5 9.6C5 14.8 12 22 12 22Z" /><circle cx="12" cy="9.4" r="2.6" /></svg>
+);
+const LocateIcon = () => (
+  <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="5" /><path d="M12 1v3.4M12 19.6V23M1 12h3.4M19.6 12H23" /></svg>
+);
 
 export default function MarketplacePage() {
   const router = useRouter();
@@ -136,6 +144,14 @@ export default function MarketplacePage() {
   const [near, setNear] = useState<ViewerPoint | null>(null);
   const [nearProblem, setNearProblem] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
+  // The map beside the results, kept in the address (?map=1) so a refresh, Back
+  // and a shared link all keep it. The viewer's own position never goes there.
+  const mapOpen = router.isReady && router.query.map === '1';
+  const [pins, setPins] = useState<MapPin[]>([]);
+  // A chosen marker. One place is picked out among the cards; a cell holding
+  // several replaces them, because those places are what the marker stands for.
+  const [spot, setSpot] = useState<MapPin | null>(null);
+  const [spotCards, setSpotCards] = useState<MarketplaceListing[]>([]);
   const [draft, setDraft] = useState('');
   const [listings, setListings] = useState<MarketplaceListing[]>([]);
   const [total, setTotal] = useState(0);
@@ -150,7 +166,9 @@ export default function MarketplacePage() {
   const saved = useSavedListingIds(userId);
   const requestRef = useRef(0);
   const gridRef = useRef<HTMLDivElement>(null);
-  useCardGrid(gridRef, { onColumns: setColumns });
+  // Beside the map the rail is narrow, so cards aim smaller and one column is
+  // allowed: the same card, two to a row, instead of one very wide one.
+  useCardGrid(gridRef, { onColumns: setColumns, target: mapOpen ? MAP_CARD_TARGET : undefined, minColumns: mapOpen ? 1 : undefined });
 
   // A fix this tab already has (asked for before a reload or a page change).
   useEffect(() => { setNear(readViewerPoint(user?.id || null)); }, [user?.id]);
@@ -169,6 +187,49 @@ export default function MarketplacePage() {
       setNear(outcome.point);
     });
   }, [near, user?.id]);
+
+  /** The map open beside the results, or closed again (Back closes it too). */
+  const toggleMap = useCallback(() => {
+    const query = { ...router.query };
+    if (mapOpen) delete query.map; else query.map = '1';
+    void router.push({ pathname: '/marketplace', query }, undefined, { shallow: true, scroll: false });
+  }, [mapOpen, router]);
+
+  // Every pinned place in this search, for the map: a point and a price each,
+  // read only while the map is open. The cards stay paged, the map shows them all.
+  useEffect(() => {
+    if (!mapOpen || !search || !accountKnown) return undefined;
+    const client = getSupabaseClient();
+    if (!client) return undefined;
+    let live = true;
+    fetchListingPins(client, search, undefined, near).then(
+      (rows) => { if (live) setPins(groupPins(rows)); },
+      (error) => {
+        console.error('Marketplace map points could not load:', error);
+        if (live) setPins([]);
+      },
+    );
+    return () => { live = false; };
+  }, [mapOpen, search, accountKnown, near]);
+
+  // A marker standing for several places: their cards, in place of the page's.
+  useEffect(() => {
+    if (!spot || spot.ids.length < 2) { setSpotCards([]); return undefined; }
+    const client = getSupabaseClient();
+    if (!client) return undefined;
+    let live = true;
+    fetchListingsByIds(client, spot.ids).then(
+      (rows) => { if (live) setSpotCards(rows); },
+      (error) => {
+        console.error('The places at this marker could not load:', error);
+        if (live) setSpot(null);
+      },
+    );
+    return () => { live = false; };
+  }, [spot]);
+
+  // Closing the map, or searching for something else, lets the marker go.
+  useEffect(() => { setSpot(null); }, [mapOpen, search]);
 
   // The search starts from the URL (client home's "Browse as Marketplace", the 404 page, the landing page).
   useEffect(() => {
@@ -376,10 +437,47 @@ export default function MarketplacePage() {
     () => (near ? listings : orderListings(listings, active, preferred)),
     [listings, active, preferred, near],
   );
+  // The map's key appears only when there is something to draw. Until a host
+  // pins a place the Marketplace has no map worth opening, so it offers none.
+  const canMap = useMemo(() => ordered.some((listing) => listingPoint(listing) !== null), [ordered]);
+  /** The cards the rail shows: a chosen marker's places, else this page's. */
+  const railCards = spot && spot.ids.length > 1 ? spotCards : ordered;
+  /** The one place picked out among the cards (a marker standing for one place). */
+  const chosenId = spot && spot.ids.length === 1 ? spot.ids[0] : null;
+  /** The map fits its view to the places when the search changes, not otherwise. */
+  const fitKey = `${active.category}|${searchPath(active).join('.')}|${active.q}|${active.guests}|${near ? 'near' : ''}`;
   // The cards glide to their new places as the client picks.
-  useCardMoves(gridRef, settingUp, ordered.map((listing) => listing.id).join(','));
+  useCardMoves(gridRef, settingUp, railCards.map((listing) => listing.id).join(','));
   const summary = searchSummary(active);
   const isPublic = status === 'signed-out';
+
+  /**
+   * The category picker. It sits in the header, and moves onto the map (at
+   * half the tile) when the map is open, so there is only ever one of it: the
+   * drill-down steps and the trail cannot disagree between the two views.
+   */
+  const categoryRow = (compact: boolean) => (stepRow ? (
+    // The category's next step replaces the category tiles (key: a new row starts at its own first tile).
+    <CategoryStrip
+      key={`${active.category}-${stepRow.index}`}
+      label={stepRow.step.label}
+      tiles={stepRow.step.options.map(([value, label]) => ({ value, label, image: stepImage(stepRow.step.key, value) }))}
+      active={path[stepRow.index] || ''}
+      controls="results-grid"
+      stepKey={stepRow.step.key}
+      compact={compact}
+      onPick={(value) => chooseStep(stepRow.index, value)}
+    />
+  ) : (
+    <CategoryStrip
+      label="Property categories"
+      tiles={CATEGORY_TILES}
+      active={selectedTile(active.category, path)}
+      controls="results-grid"
+      compact={compact}
+      onPick={chooseTile}
+    />
+  ));
 
   let grid: React.ReactNode;
   if (loadState === 'loading') grid = Array.from({ length: pageSize || 9 }, (_, i) => <SkeletonCard key={i} />);
@@ -391,7 +489,7 @@ export default function MarketplacePage() {
         <button type="button" className="pill-btn primary" onClick={() => runSearch({ ...active })}>Try again</button>
       </div>
     );
-  } else if (!ordered.length) {
+  } else if (!railCards.length) {
     const empty = near
       ? { title: 'Nothing nearby yet', text: 'No place within 50 km of you is on the map yet. Turn Near me off to see everywhere.' }
       : emptyMessage(active);
@@ -408,9 +506,9 @@ export default function MarketplacePage() {
       </div>
     );
   } else {
-    grid = ordered.map((listing) => (
+    grid = railCards.map((listing) => (
       <MarketplaceCard key={listing.id} listing={listing} saved={saved.has(listing.id)} token={token} onOpen={openListing} onSave={save}
-        distance={distanceLabel(listingDistanceKm(listing, near))} />
+        distance={distanceLabel(listingDistanceKm(listing, near))} chosen={listing.id === chosenId} />
     ));
   }
 
@@ -420,7 +518,7 @@ export default function MarketplacePage() {
         <title>Marketplace · VaRoom</title>
       </Head>
       <style dangerouslySetInnerHTML={{ __html: MARKETPLACE_STYLES + TRAIL_STYLES }} />
-      <div className={`marketplace-page${isPublic ? ' public-marketplace' : ''}`}>
+      <div className={`marketplace-page${isPublic ? ' public-marketplace' : ''}${canMap || mapOpen ? ' can-map' : ''}${mapOpen ? ' map-open' : ''}`}>
         {isPublic && (
           <div className="mkt-visitor">
             <Link href="/" className="logo" aria-label="VaRoom home"><span className="va">Va</span><span className="room">Room</span></Link>
@@ -447,32 +545,38 @@ export default function MarketplacePage() {
               />
               {draft && <button type="button" className="mkt-search-clear" aria-label="Clear search" onClick={clearSearch}><ClearIcon /></button>}
             </form>
-          </div>
-          <div className="category-strip">
-            {stepRow ? (
-              // The category's next step replaces the category tiles (key: a new row starts at its own first tile).
-              <CategoryStrip
-                key={`${active.category}-${stepRow.index}`}
-                label={stepRow.step.label}
-                tiles={stepRow.step.options.map(([value, label]) => ({ value, label, image: stepImage(stepRow.step.key, value) }))}
-                active={path[stepRow.index] || ''}
-                controls="results-grid"
-                stepKey={stepRow.step.key}
-                onPick={(value) => chooseStep(stepRow.index, value)}
-              />
-            ) : (
-              <CategoryStrip
-                label="Property categories"
-                tiles={CATEGORY_TILES}
-                active={selectedTile(active.category, path)}
-                controls="results-grid"
-                onPick={chooseTile}
-              />
+            {(canMap || mapOpen) && (
+              <div className="mkt-view-key" role="group" aria-label="Results view">
+                <button type="button" className={mapOpen ? '' : 'is-on'} aria-pressed={!mapOpen} onClick={() => { if (mapOpen) toggleMap(); }}>List</button>
+                <button type="button" className={mapOpen ? 'is-on' : ''} aria-pressed={mapOpen} onClick={() => { if (!mapOpen) toggleMap(); }}><PinIcon />Map</button>
+              </div>
             )}
           </div>
+          {/* The picker is here, or on the map — never in both places at once. */}
+          {!mapOpen && <div className="category-strip">{categoryRow(false)}</div>}
         </header>
 
         <div className="mkt-body">
+          {mapOpen && (
+            <div className="mkt-map-col">
+              <MarketplaceMap pins={pins} selectedKey={spot ? spot.key : null} near={near} fitKey={fitKey} onPick={setSpot} />
+              {/* The picker, at half the tile, over the map it filters. */}
+              <div className="mkt-map-cats">{categoryRow(true)}</div>
+              <div className="mkt-map-near">
+                <span className="mkt-map-note" aria-live="polite">
+                  {nearProblem || (near ? 'Closest first, within 50 km. Places are shown to about a kilometre.' : '')}
+                </span>
+                <button
+                  type="button"
+                  className={`mkt-locate${near ? ' is-on' : ''}`}
+                  aria-label={near ? 'Near me is on; turn it off' : 'Show the places near me'}
+                  aria-pressed={Boolean(near)}
+                  disabled={locating}
+                  onClick={toggleNear}
+                ><LocateIcon /></button>
+              </div>
+            </div>
+          )}
           <main className="results-col">
             <TrailNav crumbs={trail} onBack={backTo} />
             <div className="mkt-near">
@@ -487,6 +591,12 @@ export default function MarketplacePage() {
                 {nearProblem || (near ? 'Closest first, within 50 km. Places are shown to about a kilometre.' : '')}
               </span>
             </div>
+            {spot && spot.ids.length > 1 && (
+              <div className="mkt-spot" aria-live="polite">
+                <span>{`${spot.ids.length} places at this marker`}</span>
+                <button type="button" className="mkt-summary-clear" onClick={() => setSpot(null)}>Show all</button>
+              </div>
+            )}
             {summary.length > 0 && (
               <div className="mkt-summary" aria-live="polite">
                 <span className="mkt-summary-label">Showing</span>
@@ -500,7 +610,8 @@ export default function MarketplacePage() {
             )}
             <div id="grid-view">
               <div className={`grid${revealing ? ' is-revealing' : ''}`} id="results-grid" ref={gridRef} aria-busy={loadState === 'loading'}>{grid}</div>
-              {loadState === 'idle' && pageSize && (
+              {/* A chosen marker's places are not a page, so the pager steps aside. */}
+              {loadState === 'idle' && pageSize && !(spot && spot.ids.length > 1) && (
                 <div className="pagination" id="pagination">
                   <Pager page={page} pages={pageCount(total, pageSize)} phone={Boolean(phone)} onPage={choosePage} />
                 </div>

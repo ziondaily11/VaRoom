@@ -1,0 +1,161 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { loadTs } = require('./helpers/loadTs');
+
+const root = path.join(__dirname, '..');
+const mkt = loadTs(path.join(root, 'lib', 'marketplace', 'marketplace.ts'));
+const map = loadTs(path.join(root, 'lib', 'marketplace', 'mapPins.ts'));
+const read = (...parts) => fs.readFileSync(path.join(root, ...parts), 'utf8');
+
+const details = (amount, unit = 'month') => [{ price_amount: amount, price_unit: unit }];
+const row = (id, lat, lng, amount) => ({
+  id, approx_lat: lat, approx_lng: lng, category: 'property', listing_purpose: 'rent', listing_booking_details: details(amount),
+});
+
+test('a marker stands for a cell, so places sharing one are one marker', () => {
+  // The public point is already snapped to a ~1.1 km cell, so two places in
+  // the same cell carry the identical point and must not stack two markers.
+  const pins = map.groupPins([
+    row('a', -1.2921, 36.8219, 45000),
+    row('b', -1.2921, 36.8219, 60000),
+    row('c', -1.3100, 36.8000, 18000),
+  ]);
+  assert.equal(pins.length, 2);
+  assert.deepEqual(pins[0].ids, ['a', 'b']);
+  // Several places say how many, one says what it costs.
+  assert.equal(pins[0].label, '2 spaces');
+  assert.equal(pins[1].label, 'KSh 18K');
+  // The marker a card belongs to, so choosing one lights up the other.
+  assert.equal(map.pinOfListing(pins, 'b').key, pins[0].key);
+  assert.equal(map.pinOfListing(pins, 'nobody'), null);
+  assert.equal(map.pinOfListing(pins, null), null);
+});
+
+test('a marker never claims a precision the cell has not got', () => {
+  assert.equal(map.shortPrice(850), 'KSh 850');
+  assert.equal(map.shortPrice(12500), 'KSh 12.5K');
+  assert.equal(map.shortPrice(45000), 'KSh 45K');
+  assert.equal(map.shortPrice(320000), 'KSh 320K');
+  assert.equal(map.shortPrice(1250000), 'KSh 1.3M');
+  // Nothing to show is not shown as a price.
+  assert.equal(map.shortPrice(0), '');
+  assert.equal(map.shortPrice(Number.NaN), '');
+  // A place with no price still earns a marker.
+  const unpriced = map.groupPins([{ id: 'x', approx_lat: 1, approx_lng: 2, listing_booking_details: null }]);
+  assert.equal(unpriced[0].label, 'View');
+});
+
+test('a place nobody has pinned is not on the map at all', () => {
+  const pins = map.groupPins([
+    row('a', -1.29, 36.82, 45000),
+    { id: 'b', approx_lat: null, approx_lng: null, listing_booking_details: details(1000) },
+    { id: 'c', approx_lat: 'nonsense', approx_lng: 36.8, listing_booking_details: details(1000) },
+  ]);
+  assert.deepEqual(pins.map((pin) => pin.ids[0]), ['a']);
+});
+
+test('the map opens where the places are, or on the viewer when Near me is on', () => {
+  const pins = map.groupPins([row('a', -1.0, 36.0, 1000), row('b', -2.0, 37.0, 2000)]);
+  assert.deepEqual(map.pinBounds(pins), { south: -2, west: 36, north: -1, east: 37 });
+  assert.deepEqual(map.openingCenter(pins, null), { lat: -1.5, lng: 36.5 });
+  // Near me wins: the viewer asked to be the centre of it.
+  assert.deepEqual(map.openingCenter(pins, { lat: 10, lng: 20 }), { lat: 10, lng: 20 });
+  // Nothing to centre on is null, not a guess.
+  assert.equal(map.pinBounds([]), null);
+  assert.equal(map.openingCenter([], null), null);
+});
+
+test('the pins read asks for a point and a price, and nothing a card would need', () => {
+  assert.match(mkt.PIN_SELECT, /^id,approx_lat,approx_lng,/);
+  assert.match(mkt.PIN_SELECT, /listing_booking_details\(price_amount,/);
+  // No photo, host, title or description: the map draws none of them.
+  ['listing_photos', 'host:profiles', 'title', 'description'].forEach((column) => {
+    assert.ok(!mkt.PIN_SELECT.includes(column), `the map does not read ${column}`);
+  });
+  assert.equal(mkt.PIN_SCAN_LIMIT, 1000);
+});
+
+test('one query builder serves the page, the near scan and the map', () => {
+  const source = read('lib', 'marketplace', 'marketplace.ts');
+  // The filters live in one place, so they cannot be applied to one read and
+  // forgotten in another.
+  assert.match(source, /function listingRowsFrom\(/);
+  assert.equal(source.match(/eq\('moderation_status', 'active'\)/g).length, 1);
+  assert.match(source, /const \{ rowsFrom, filtersDetails, term \} = listingRowsFrom\(/);
+  assert.match(source, /const \{ rowsFrom \} = listingRowsFrom\(/);
+  // A details filter joins the embed whichever of its columns was asked for:
+  // matching 'listing_booking_details(*)' alone left the lighter reads
+  // (the near scan, the pins) keeping listings their step rules out.
+  assert.match(source, /const withInner = \(columns: string\) => columns\.replace\('listing_booking_details\(', 'listing_booking_details!inner\('\)/);
+  assert.ok(!source.includes("replace('listing_booking_details(*)'"), 'no read matches only the (*) form');
+});
+
+test('the map is offered only when there is something to draw, and remembered in the address', () => {
+  const page = read('pages', 'marketplace.tsx');
+  // Until a host pins a place, the Marketplace offers no map and says nothing about one.
+  assert.match(page, /const canMap = useMemo\(\(\) => ordered\.some\(\(listing\) => listingPoint\(listing\) !== null\)/);
+  assert.match(page, /\{\(canMap \|\| mapOpen\) && \(/);
+  // ?map=1, so a refresh, Back and a shared link all keep the view.
+  assert.match(page, /const mapOpen = router\.isReady && router\.query\.map === '1'/);
+  // The viewer's own position is never put in the address.
+  assert.ok(!/query\.(lat|lng)/.test(page), 'the viewer’s position stays out of the address');
+  // The points are read only while the map is open.
+  assert.match(page, /if \(!mapOpen \|\| !search \|\| !accountKnown\) return undefined;/);
+});
+
+test('the picker is in one place at a time, and the card is the same card', () => {
+  const page = read('pages', 'marketplace.tsx');
+  // One CategoryStrip, rendered either in the header or on the map.
+  assert.match(page, /\{!mapOpen && <div className="category-strip">\{categoryRow\(false\)\}<\/div>\}/);
+  assert.match(page, /<div className="mkt-map-cats">\{categoryRow\(true\)\}<\/div>/);
+  assert.equal(page.match(/categoryRow\((true|false)\)/g).length, 2);
+
+  // Half the tile, by a prop on the same component — not a second strip.
+  const strip = read('components', 'marketplace', 'CategoryStrip.tsx');
+  assert.match(strip, /compact\?: boolean;/);
+  assert.match(strip, /\.mkt-cats\.is-compact \.mkt-cat\{ height:36px; min-width:88px;/);
+  // A tile still has to be hittable on a touch screen, so only its width halves there.
+  assert.match(strip, /@media \(max-width:860px\)\{\s*\.mkt-cats\.is-compact \.mkt-cat\{ height:46px;/);
+  // The strip's styles are unscoped, because both homes draw the row too: a
+  // compact rule scoped to the Marketplace would fail silently elsewhere.
+  assert.ok(!/\.marketplace-page/.test(strip), 'the strip stays unscoped');
+
+  // The rail shows MarketplaceCard, narrower. No second card exists.
+  assert.ok(!fs.existsSync(path.join(root, 'components', 'marketplace', 'MapCard.tsx')));
+  assert.match(page, /target: mapOpen \? MAP_CARD_TARGET : undefined/);
+  assert.match(read('components', 'marketplace', 'marketplaceStyles.ts'), /--mkt-card-target:\$\{MAP_CARD_TARGET\}px/);
+});
+
+test('the map element Google is handed stays a leaf', () => {
+  // new google.maps.Map(el) empties the element it is given; React's next
+  // commit then fails on children it believes are still there, which tore
+  // down /list on load once (PR #833). Markers are portalled to the overlay
+  // pane instead, which is Google's own element, not one React rendered into.
+  const component = read('components', 'marketplace', 'MarketplaceMap.tsx');
+  assert.match(component, /<div className=\{`mkt-map-live\$\{live === 'live' \? ' is-live' : ''\}`\} ref=\{canvasRef\} \/>/);
+  assert.match(component, /createPortal\(/);
+  // Panning writes positions onto the nodes, so it costs no React render.
+  assert.match(component, /node\.style\.transform = /);
+  assert.ok(!/setState.*bounds_changed|useState.*projection/.test(component), 'no render per map move');
+  // Without a key the drawn map stays, and the places beside it are unaffected.
+  assert.match(component, /setLive\('unavailable'\)/);
+  assert.match(component, /MapIllustration/);
+});
+
+test('Near me keeps every bit of what it does, in its new home', () => {
+  const page = read('pages', 'marketplace.tsx');
+  // The same toggle, now the map's locate button.
+  assert.match(page, /className=\{`mkt-locate\$\{near \? ' is-on' : ''\}`\}/);
+  assert.match(page, /onClick=\{toggleNear\}/);
+  // Nothing in nearMe.ts had to change for the move.
+  const near = read('lib', 'marketplace', 'nearMe.ts');
+  assert.match(near, /export const NEAR_RADIUS_KM = 50;/);
+  assert.match(near, /window\.sessionStorage/);
+  // Below 1100px there is no map, so the old row stays and nothing is lost.
+  const styles = read('components', 'marketplace', 'marketplaceStyles.ts');
+  assert.match(styles, /@media \(min-width:1100px\)\{/);
+  assert.match(styles, /\.marketplace-page\.can-map \.mkt-near\{ display:none; \}/);
+  assert.match(page, /className=\{`mkt-near-btn\$\{near \? ' is-on' : ''\}`\}/, 'the row itself is still there');
+});
