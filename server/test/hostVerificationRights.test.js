@@ -85,10 +85,17 @@ test('admins decide step 2: approval puts the roof on that listing, unless its a
     listings: [
       { id: 'L1', host_id: 'H1', title: 'Sea View Loft', category: 'airbnb', location_text: 'Nyali', rights_verified: false },
       { id: 'L2', host_id: 'H1', title: 'Garden Hall', category: 'venue', location_text: 'Karen (moved)', rights_verified: false },
+      { id: 'L3', host_id: 'H1', title: 'Westlands Suite', category: 'airbnb', location_text: 'Westlands', rights_verified: false },
     ],
     listing_rights_checks: [
       { id: 'C1', listing_id: 'L1', host_id: 'H1', holding: 'owner', location_text: 'Nyali', status: 'submitted', submitted_at: '2026-11-29T08:00:00Z' },
       { id: 'C2', listing_id: 'L2', host_id: 'H1', holding: 'tenant', location_text: 'Karen', status: 'submitted', submitted_at: '2026-11-29T09:00:00Z' },
+      { id: 'C3', listing_id: 'L3', host_id: 'H1', holding: 'owner', location_text: 'Westlands', status: 'submitted', submitted_at: '2026-11-29T10:00:00Z' },
+    ],
+    // L1 was pinned before its proof was sent; L3's pin moved after.
+    listing_locations: [
+      { listing_id: 'L1', latitude: -4.03, longitude: 39.72, updated_at: '2026-11-28T07:00:00Z' },
+      { listing_id: 'L3', latitude: -1.265, longitude: 36.802, updated_at: '2026-11-30T10:00:00Z' },
     ],
     host_verification_files: [{ id: 'F1', host_id: 'H1', rights_check_id: 'C1', kind: 'title_document', mime_type: 'application/pdf', status: 'ready', storage_key: 'k' }],
   });
@@ -104,8 +111,10 @@ test('admins decide step 2: approval puts the roof on that listing, unless its a
   const last = () => db.tables.notifications[db.tables.notifications.length - 1];
   try {
     const queue = (await (await call('GET', '/rights-checks')).json()).checks;
-    assert.deepEqual(queue.map((c) => [c.id, c.listing.title, c.files.length]), [['C1', 'Sea View Loft', 1], ['C2', 'Garden Hall', 0]]);
+    assert.deepEqual(queue.map((c) => [c.id, c.listing.title, c.files.length]),
+      [['C1', 'Sea View Loft', 1], ['C2', 'Garden Hall', 0], ['C3', 'Westlands Suite', 0]]);
 
+    // Its pin was already there when the proof was sent, so it approves.
     assert.equal((await call('POST', '/rights-checks/C1/decision', { decision: 'approve', reason: 'Title deed in her name' })).status, 200);
     assert.equal(db.tables.listings[0].rights_verified, true);
     assert.equal(last().type, 'listing_rights_verified');
@@ -120,6 +129,13 @@ test('admins decide step 2: approval puts the roof on that listing, unless its a
     assert.equal(last().related_entity_type, 'verification');
     assert.match(last().message, /“Garden Hall”: Send the lease for the new address\. You can fix this/);
     assert.deepEqual(db.tables.admin_activity.map((a) => a.action), ['listing_rights_verified', 'listing_rights_rejected']);
+
+    // The address text never changed, but the pin moved after the proof was sent.
+    const pinMoved = await call('POST', '/rights-checks/C3/decision', { decision: 'approve', reason: 'Title deed seen' });
+    assert.equal(pinMoved.status, 409);
+    assert.match((await pinMoved.json()).error, /moved after this proof was sent/i);
+    assert.equal(db.tables.listings[2].rights_verified, false);
+    assert.equal(db.tables.listing_rights_checks[2].status, 'submitted', 'put back to decide again');
   } finally { server.close(); }
 });
 

@@ -12,6 +12,7 @@ const { draftStillKept, UNPUBLISHED_STATES } = require('../lib/draftRetention');
 const { createDestinationCounts } = require('../lib/destinationCounts');
 const { planAllowance } = require('../lib/listingLive');
 const { getPropertyVideoCount, videoListingAllowance } = require('../lib/videoEntitlement');
+const { saveListingLocation, listingHasLocation } = require('../lib/locationAccess');
 // Photos a listing needs before its first publication (client/lib/listWizard/photoQuality.ts PHOTO_RULES).
 const MIN_PHOTOS = 5;
 const MIN_PHOTOS_RESTAURANT = 3;
@@ -27,6 +28,35 @@ function isPlainObject(value) {
 
 // A property's type: the Marketplace narrows Property by it (migration 000079).
 const PROPERTY_TYPES = ['apartment', 'house', 'bungalow', 'maisonette', 'townhouse', 'villa'];
+
+// Kenya, generously bounded. A pin outside it is a mistake (a swapped pair, a
+// 0,0 default), and storing it would send a guest to the wrong continent.
+const KENYA_BOUNDS = { minLat: -5.2, maxLat: 5.8, minLng: 33.5, maxLng: 42.2 };
+
+/**
+ * The pinned point in a listing body, or null when none was sent. Latitude and
+ * longitude always travel together; the address and place id are what Google
+ * gave for that point. Saved to listing_locations, never to listings.
+ */
+function listingPin(body) {
+  const has = (key) => body[key] !== undefined && body[key] !== null && body[key] !== '';
+  if (!has('latitude') && !has('longitude')) {
+    if (has('place_id') || has('formatted_address')) throw new ValidationError('A location needs its latitude and longitude');
+    return null;
+  }
+  const latitude = number(body.latitude, 'latitude', { min: -90, max: 90 });
+  const longitude = number(body.longitude, 'longitude', { min: -180, max: 180 });
+  if (latitude < KENYA_BOUNDS.minLat || latitude > KENYA_BOUNDS.maxLat
+    || longitude < KENYA_BOUNDS.minLng || longitude > KENYA_BOUNDS.maxLng) {
+    throw new ValidationError('That location is outside Kenya. Move the pin to the property.');
+  }
+  return {
+    latitude,
+    longitude,
+    placeId: has('place_id') ? text(body.place_id, 'place_id', { required: false, max: 300 }) || null : null,
+    formattedAddress: has('formatted_address') ? text(body.formatted_address, 'formatted_address', { required: false, max: 300 }) || null : null,
+  };
+}
 
 // Which listing types each structured detail is for (see listing_booking_details).
 const DETAIL_CATEGORIES = {
@@ -499,6 +529,16 @@ router.patch('/listings/:id/status', async (req, res) => {
 
 /** A status change the host asked for (also Relist, below); the listing is already theirs. */
 async function applyListingStatus(req, res, user, listing, status) {
+  // First publication: the host has pinned the property on the map. Listings
+  // published before the picker existed keep publishing as they are, and get
+  // asked for their pin on Host home instead.
+  if (status === 'available' && listing.publication_state !== 'published') {
+    const { pinned, error: pinError } = await listingHasLocation(supabaseAdmin, listing.id);
+    if (pinError) return res.status(500).json({ error: 'Unable to check the listing location' });
+    if (!pinned) {
+      return res.status(422).json({ error: 'Pin the property on the map before publishing.', code: 'LOCATION_REQUIRED' });
+    }
+  }
   // First publication: enough photos (videos don't count). Listings published before this rule keep publishing as they are.
   if (status === 'available' && listing.publication_state !== 'published') {
     const needed = listing.category === 'hotel' && listing.supports_stay === false ? MIN_PHOTOS_RESTAURANT : MIN_PHOTOS;
@@ -780,6 +820,7 @@ router.post('/listings', async (req, res) => {
   }
   let category;
   let payload;
+  let pin = null;
   try {
     assertAllowedKeys(req.body, ['title', 'description', 'property_description', 'category', 'location_text', 'supports_stay', 'supports_table_reservation', 'latitude', 'longitude', 'place_id', 'formatted_address', 'neighborhood', 'city', 'country', 'address_visibility', 'listing_purpose', 'payment_draft']);
     const niches = normalizeNiches(await hostNiches(user.id));
@@ -831,15 +872,16 @@ router.post('/listings', async (req, res) => {
       }
     }
 
-    ['place_id', 'formatted_address', 'neighborhood', 'city', 'country'].forEach((field) => {
+    ['neighborhood', 'city', 'country'].forEach((field) => {
       if (req.body[field] !== undefined) payload[field] = text(req.body[field], field, { required: false, max: 300 }) || null;
     });
     if (!payload.country) payload.country = 'Kenya';
     if (req.body.address_visibility !== undefined) {
       payload.address_visibility = enumValue(req.body.address_visibility, 'address_visibility', ['full', 'after_inquiry']);
     }
-    if (req.body.latitude !== undefined) payload.latitude = number(req.body.latitude, 'latitude', { min: -90, max: 90 });
-    if (req.body.longitude !== undefined) payload.longitude = number(req.body.longitude, 'longitude', { min: -180, max: 180 });
+    // The pinned point is not a column on listings: it is saved to
+    // listing_locations below, out of reach of the public key.
+    pin = listingPin(req.body);
   } catch (error) {
     if (error instanceof ValidationError) return res.status(400).json({ error: error.message, code: 'INVALID_LISTING' });
     console.error('Host niche lookup failed:', error.message);
@@ -855,6 +897,14 @@ router.post('/listings', async (req, res) => {
     }
     return res.status(500).json({ error: 'Unable to create listing' });
   }
+  if (pin) {
+    const saved = await saveListingLocation(supabaseAdmin, { listingId: data.id, ...pin });
+    if (saved.error) {
+      console.error('Listing location save failed:', saved.error);
+      return res.status(500).json({ error: 'The listing was created but its location could not be saved', code: 'LOCATION_NOT_SAVED', listing: data });
+    }
+    data.location_status = 'confirmed';
+  }
   return res.status(201).json({ listing: data });
 });
 
@@ -863,7 +913,7 @@ router.patch('/listings/:id', async (req, res) => {
   if (!user) return;
   try {
     uuid(req.params.id, 'listing id');
-    assertAllowedKeys(req.body, ['title', 'description', 'property_description', 'category', 'location_text', 'city', 'neighborhood', 'country', 'address_visibility', 'price_amount', 'price_unit', 'supports_stay', 'supports_table_reservation', 'listing_purpose', 'booking_details']);
+    assertAllowedKeys(req.body, ['title', 'description', 'property_description', 'category', 'location_text', 'city', 'neighborhood', 'country', 'latitude', 'longitude', 'place_id', 'formatted_address', 'address_visibility', 'price_amount', 'price_unit', 'supports_stay', 'supports_table_reservation', 'listing_purpose', 'booking_details']);
     if (req.body.booking_details !== undefined) {
       assertAllowedKeys(req.body.booking_details, [
         'price_amount', 'price_unit', 'size_or_type', 'amenities', 'max_guests', 'min_stay_nights',
@@ -931,6 +981,15 @@ router.patch('/listings/:id', async (req, res) => {
       if (error instanceof ValidationError) return res.status(400).json({ error: 'Invalid input' });
       throw error;
     }
+  }
+  // The pin lives in listing_locations, so it is saved below rather than
+  // added to `update`. Checked here, with the rest of the body.
+  let pin = null;
+  try {
+    pin = listingPin(req.body);
+  } catch (error) {
+    if (error instanceof ValidationError) return res.status(400).json({ error: error.message, code: 'INVALID_LOCATION' });
+    throw error;
   }
   const detailUpdate = {};
   try {
@@ -1029,8 +1088,15 @@ router.patch('/listings/:id', async (req, res) => {
     if (error instanceof ValidationError) return res.status(400).json({ error: error.message || 'Invalid listing details', code: 'INVALID_LISTING_DETAILS' });
     throw error;
   }
-  if (!Object.keys(update).length && !Object.keys(detailUpdate).length) {
+  if (!Object.keys(update).length && !Object.keys(detailUpdate).length && !pin) {
     return res.status(400).json({ error: 'No listing fields supplied' });
+  }
+  if (pin) {
+    const saved = await saveListingLocation(supabaseAdmin, { listingId: req.params.id, ...pin });
+    if (saved.error) {
+      console.error('Listing location save failed:', saved.error);
+      return res.status(500).json({ error: 'Unable to save the location', code: 'LOCATION_NOT_SAVED' });
+    }
   }
   let data = listing;
   if (Object.keys(update).length) {

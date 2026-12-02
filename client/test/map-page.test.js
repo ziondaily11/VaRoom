@@ -59,12 +59,28 @@ test('fetchLocation: token when signed in; says plainly why a location is missin
   assert.deepEqual(await maps.fetchLocation('/x', null, async () => { throw new TypeError('offline'); }), { kind: 'failed' });
 });
 
-test('general area: found by its name only (never an address)', () => {
+test('general area: found by its name only (never an address) until the host pins it', () => {
   const area = maps.describeLocation({ level: 1, location: { neighborhood: 'Nyali', city: 'Mombasa' } });
   assert.equal(area.areaQuery, 'Nyali, Mombasa, Kenya');
+  assert.equal(area.circle, false, 'no point to draw on yet: the map looks the area up');
+  assert.deepEqual(area.center, maps.NAIROBI);
   assert.equal(maps.describeLocation({ level: 1, location: {} }).areaQuery, null);
   assert.equal(maps.getDirectionsUrl, undefined);
   assert.equal(maps.areaSearchUrl, undefined);
+});
+
+test('general area: the circle goes on the pinned property’s ~1.1 km cell, with nothing looked up', () => {
+  const pinned = maps.describeLocation({
+    level: 1,
+    location: { neighborhood: 'Kilimani', city: 'Nairobi', approx_lat: -1.285, approx_lng: 36.785 },
+  });
+  assert.deepEqual(pinned.center, { lat: -1.285, lng: 36.785 });
+  assert.equal(pinned.zoom, 13);
+  assert.equal(pinned.circle, true);
+  assert.equal(pinned.areaQuery, null, 'a point to draw on means no geocoding call');
+  assert.equal(pinned.exact, false);
+  assert.equal(pinned.title, 'Kilimani, Nairobi');
+  assert.equal(pinned.statusKind, 'locked');
 });
 
 test('map card target: ?map=listing:<id> or booking:<id> only; /map for new tabs', () => {

@@ -241,6 +241,14 @@ async function markListingRights(db, check) {
   if ((listing.location_text || null) !== (check.location_text || null)) {
     throw new VerificationError(409, 'The listing’s address changed after this proof was sent. Send it back so the host can prove the new address.');
   }
+  // The pin is the property's real location and the host can move it without
+  // touching location_text, so a pin saved after the proof was sent means the
+  // proof may be for a different property.
+  const { data: pin, error: pinError } = await db.from('listing_locations').select('updated_at').eq('listing_id', check.listing_id).maybeSingle();
+  if (pinError) throw pinError;
+  if (pin && pin.updated_at && check.submitted_at && new Date(pin.updated_at) > new Date(check.submitted_at)) {
+    throw new VerificationError(409, 'The listing’s location on the map moved after this proof was sent. Send it back so the host can prove the new address.');
+  }
   const { error: updateError } = await db.from('listings').update({ rights_verified: true }).eq('id', listing.id);
   if (updateError) throw updateError;
   return listing;

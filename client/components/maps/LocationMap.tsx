@@ -3,10 +3,12 @@ import { loadGoogleMaps, type LocationView } from '../../lib/maps/maps';
 import MapIllustration from './MapIllustration';
 
 // The map for a location (the map card and /map): a pin for an exact location,
-// or an approximate circle (never a pin) for the general area. The general
-// area has no coordinates, so the map looks the area up by its name ("Nyali,
-// Mombasa, Kenya") and draws the circle there; if the name can't be found it
-// shows Kenya without a circle rather than a circle in the wrong city.
+// or an approximate circle (never a pin) for the general area. The circle goes
+// on the property's ~1.1 km cell, which is the most the server gives out until
+// a booking is approved. For a listing whose host has not pinned it yet there
+// is no point to draw on, so the map looks the area up by its name ("Nyali,
+// Mombasa, Kenya") instead; if the name can't be found it shows Kenya without
+// a circle rather than a circle in the wrong city.
 //
 // A drawn map sits underneath: it shows while the live map loads, and stays
 // (with "Live map coming soon") when Google Maps is not configured or can't
@@ -68,6 +70,16 @@ export default function LocationMap({ view, loadingText }: {
         new sdk.Marker({ position: view.center, map });
         return;
       }
+      // Approximate circle only, never a precise pin, for the general area.
+      const drawCircle = (center: unknown) => {
+        new sdk.Circle({
+          center, radius: 1200, map,
+          fillColor: '#C41E3A', fillOpacity: 0.15, strokeColor: '#C41E3A', strokeOpacity: 0.4, strokeWeight: 1,
+        });
+      };
+      // The host has pinned the property: its ~1.1 km cell is already the centre.
+      if (view.circle) { drawCircle(view.center); return; }
+      // Not pinned yet: find the area by name, as before.
       const showKenya = () => { map.setCenter(KENYA); map.setZoom(6); };
       if (!view.areaQuery || !sdk.Geocoder) { showKenya(); return; }
       // Only the area's name is looked up: the general area never reveals an address.
@@ -77,11 +89,7 @@ export default function LocationMap({ view, loadingText }: {
         const center = results[0].geometry.location;
         map.setCenter(center);
         map.setZoom(13);
-        // Approximate circle only, never a precise pin, for the general area.
-        new sdk.Circle({
-          center, radius: 1200, map,
-          fillColor: '#C41E3A', fillOpacity: 0.15, strokeColor: '#C41E3A', strokeOpacity: 0.4, strokeWeight: 1,
-        });
+        drawCircle(center);
       });
     });
     return () => {
