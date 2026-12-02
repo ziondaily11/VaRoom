@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { listingMatchesInterests, normalizeInterests } from '../clientInterests';
 import { pathFilter, pathFromQuery, type StepKey } from './drilldown';
 import { postedAt } from '../discover/feedCursor';
+import { boundingBox, nearestFirst, NEAR_SCAN_LIMIT, type ViewerPoint } from './nearMe';
 
 // Marketplace listings (migrated from legacy-pages/marketplace.html): what is
 // publicly listed, the search, the card display rules and the ordering.
@@ -57,7 +58,7 @@ export function pageItems(current: number, total: number, siblings = 1): Array<n
   return items;
 }
 
-export const MARKETPLACE_SELECT = 'id,title,description,location_text,category,listing_purpose,under_offer,verified,rights_verified,created_at,live_since,tier_rank,host_id,'
+export const MARKETPLACE_SELECT = 'id,title,description,location_text,category,listing_purpose,under_offer,verified,rights_verified,created_at,live_since,tier_rank,host_id,approx_lat,approx_lng,'
   + 'host:profiles!listings_host_id_fkey(full_name,verified,avatar_url,username),'
   + 'listing_photos(storage_path),listing_booking_details(*)';
 
@@ -106,6 +107,11 @@ export interface MarketplaceListing {
   /** When it goes offline (its Silver / Gold term or the host's plan ends). */
   live_until?: string | null;
   publication_state?: string | null;
+  /** The pin snapped to a ~1.1 km cell: how far it is, and nearest first. Null until its host pins it. */
+  approx_lat?: number | null;
+  approx_lng?: number | null;
+  /** unset / pending / confirmed: read on the owner's own cards, to ask for a missing pin. */
+  location_status?: string | null;
 }
 
 export interface MarketplaceSearch {
@@ -280,7 +286,7 @@ export function interestGroups(preferred: readonly string[]): { match: string; r
 }
 
 type RowsResult = { data: unknown[] | null; error: { code?: string } | null; count: number | null };
-type RowsFrom = (start: number, rows?: number, group?: string | null, head?: boolean) => PromiseLike<RowsResult>;
+type RowsFrom = (start: number, rows?: number, group?: string | null, head?: boolean, columns?: string) => PromiseLike<RowsResult>;
 
 /** A page of the matching listings first, then the rest: one request round when the matches fill it, two when it reaches the rest. */
 async function groupedPage(offset: number, size: number, groups: { match: string; rest: string }, rowsFrom: RowsFrom): Promise<ListingPage> {
@@ -308,6 +314,38 @@ async function groupedPage(offset: number, size: number, groups: { match: string
   return { listings: rows, total };
 }
 
+/** The cards for one page of ids, in the order the ids were given. */
+async function pageRows(client: SupabaseClient, ids: string[], filtersDetails: boolean): Promise<MarketplaceListing[]> {
+  if (!ids.length) return [];
+  const columns = filtersDetails
+    ? MARKETPLACE_SELECT.replace('listing_booking_details(*)', 'listing_booking_details!inner(*)')
+    : MARKETPLACE_SELECT;
+  const { data, error } = await client.from('listings').select(columns).in('id', ids);
+  if (error) throw error;
+  const rows = (data || []) as unknown as MarketplaceListing[];
+  const order = new Map(ids.map((id, index) => [id, index]));
+  return rows.slice().sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+}
+
+/**
+ * One page of "near me": the points inside the box, ordered by distance, and
+ * the cards for this page only. The scan reads two numbers per listing, so
+ * ordering the whole box costs one small query.
+ */
+async function nearPage(
+  offset: number,
+  size: number,
+  near: ViewerPoint,
+  rowsFrom: RowsFrom,
+  cards: (ids: string[]) => Promise<MarketplaceListing[]>,
+): Promise<ListingPage> {
+  const scan = await rowsFrom(0, NEAR_SCAN_LIMIT, null, false, 'id,approx_lat,approx_lng,listing_booking_details(listing_id)');
+  if (scan.error) throw scan.error;
+  const sorted = nearestFirst((scan.data || []) as Array<{ id: string; approx_lat?: number | null; approx_lng?: number | null }>, near);
+  const ids = sorted.slice(offset, offset + size).map((entry) => entry.id);
+  return { listings: await cards(ids), total: sorted.length };
+}
+
 /**
  * One page (`page` from 1, `size` listings) of publicly listed spaces:
  * active, available and within any paid term, with the total for the pager.
@@ -315,7 +353,7 @@ async function groupedPage(offset: number, size: number, groups: { match: string
  * first across every page: the matching listings, then the rest, each in
  * the usual order.
  */
-export async function fetchListingPage(client: SupabaseClient, search: MarketplaceSearch, page: number, size: number, now: Date = new Date(), preferred: readonly string[] = []): Promise<ListingPage> {
+export async function fetchListingPage(client: SupabaseClient, search: MarketplaceSearch, page: number, size: number, now: Date = new Date(), preferred: readonly string[] = [], near: ViewerPoint | null = null): Promise<ListingPage> {
   const offset = (Math.max(1, page) - 1) * size;
   const filter = pathFilter(search.category, searchPath(search));
   const guests = parseInt(search.guests, 10);
@@ -325,11 +363,11 @@ export async function fetchListingPage(client: SupabaseClient, search: Marketpla
   // pager's count) untouched.
   const filtersDetails = Boolean(filter.propertyType || filter.sizeOrType || minGuests);
   const term = searchTerm(search.q);
-  const rowsFrom = (start: number, rows: number = size, group: string | null = null, head = false) => {
+  const rowsFrom = (start: number, rows: number = size, group: string | null = null, head = false, columns: string = MARKETPLACE_SELECT) => {
     let query = client
       .from('listings')
       // A filter on the details row (a drill-down step, or guests) must narrow the listings themselves, so it joins them (!inner).
-      .select(filtersDetails ? MARKETPLACE_SELECT.replace('listing_booking_details(*)', 'listing_booking_details!inner(*)') : MARKETPLACE_SELECT, head ? { count: 'exact', head } : { count: 'exact' })
+      .select(filtersDetails ? columns.replace('listing_booking_details(*)', 'listing_booking_details!inner(*)') : columns, head ? { count: 'exact', head } : { count: 'exact' })
       .range(start, start + rows - 1)
       .eq('moderation_status', 'active')
       .eq('availability_status', 'available')
@@ -351,9 +389,20 @@ export async function fetchListingPage(client: SupabaseClient, search: Marketpla
     if (minGuests) {
       query = query.or(`max_guests.gte.${minGuests},max_guests.is.null`, { referencedTable: 'listing_booking_details' });
     }
+    // Near me: only pinned places, and only those in the box around the viewer.
+    if (near) {
+      const box = boundingBox(near);
+      query = query.gte('approx_lat', box.minLat).lte('approx_lat', box.maxLat)
+        .gte('approx_lng', box.minLng).lte('approx_lng', box.maxLng);
+    }
     // Gold listings (tier_rank 1) come before Silver and every other listing, newest posted first within each.
     return query.order('tier_rank', { ascending: false }).order('live_since', { ascending: false, nullsFirst: false });
   };
+  // Nearest first: the box narrows the set in the database, then the pinned
+  // places are ordered by distance here (no SQL ordering can express it) and
+  // only this page's rows are read in full. A listing nobody has pinned has no
+  // point to measure, so it is not in a "near me" result at all.
+  if (near) return nearPage(offset, size, near, rowsFrom, (ids) => pageRows(client, ids, filtersDetails));
   // Only the default view ranks interests (it has no other top-level filter to combine with).
   const groups = search.category === 'all' && !term ? interestGroups(preferred) : null;
   if (groups) return groupedPage(offset, size, groups, rowsFrom);
@@ -376,15 +425,19 @@ export async function fetchListingPage(client: SupabaseClient, search: Marketpla
 const PAGE_TTL_MS = 2 * 60 * 1000;
 const pages = new Map<string, { page: ListingPage; at: number }>();
 
-export const pageKey = (search: MarketplaceSearch, page: number, size: number, preferred: readonly string[] = []) => JSON.stringify([search.q, search.category, search.guests, searchPath(search), page, size, preferred]);
+export const pageKey = (search: MarketplaceSearch, page: number, size: number, preferred: readonly string[] = [], near: ViewerPoint | null = null) => JSON.stringify([
+  search.q, search.category, search.guests, searchPath(search), page, size, preferred,
+  // Rounded: a step of a few metres is the same page of results.
+  near ? [Math.round(near.lat * 100) / 100, Math.round(near.lng * 100) / 100] : null,
+]);
 
-export function getCachedPage(search: MarketplaceSearch, page: number, size: number, preferred: readonly string[] = [], now: number = Date.now()): ListingPage | null {
-  const entry = pages.get(pageKey(search, page, size, preferred));
+export function getCachedPage(search: MarketplaceSearch, page: number, size: number, preferred: readonly string[] = [], now: number = Date.now(), near: ViewerPoint | null = null): ListingPage | null {
+  const entry = pages.get(pageKey(search, page, size, preferred, near));
   return entry && now - entry.at < PAGE_TTL_MS ? entry.page : null;
 }
 
-export function setCachedPage(search: MarketplaceSearch, page: number, size: number, value: ListingPage, preferred: readonly string[] = [], now: number = Date.now()): void {
-  pages.set(pageKey(search, page, size, preferred), { page: value, at: now });
+export function setCachedPage(search: MarketplaceSearch, page: number, size: number, value: ListingPage, preferred: readonly string[] = [], now: number = Date.now(), near: ViewerPoint | null = null): void {
+  pages.set(pageKey(search, page, size, preferred, near), { page: value, at: now });
   if (pages.size > 60) pages.delete(pages.keys().next().value as string);
 }
 

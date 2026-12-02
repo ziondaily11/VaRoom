@@ -14,6 +14,52 @@ import { areaFromComponents, insideKenya, loadPlaces, type AddressComponent, typ
 
 export type PickerStatus = 'loading' | 'ready' | 'unavailable';
 
+// The picker carries its own styles, so it works in the wizard's step and in
+// the dialog that pins a listing already published. Inside the wizard the
+// step's own input rules win on specificity (#listing-page), which keeps the
+// search box looking like every other box in the form.
+const STYLE_ID = 'vr-location-picker-styles';
+const STYLES = `
+  .lw-pin{ display:flex; flex-direction:column; gap:.4rem; min-width:0; }
+  .lw-pin-help{ margin:0; font-size:.78rem; color:#6b665e; line-height:1.5; }
+  .lw-pin-search gmp-place-autocomplete{ display:block; width:100%; }
+  .lw-pin-search input{ width:100%; box-sizing:border-box; padding:.75rem .9rem; font:inherit; font-size:.95rem;
+    color:#24211E; background:#F7F6F3; border:1px solid rgba(36,33,30,.12); border-radius:12px; }
+  .lw-pin-map{ position:relative; height:clamp(220px, 32vh, 320px); border:1px solid rgba(36,33,30,.12); border-radius:14px;
+    background:#F7F6F3; overflow:hidden; }
+  .lw-pin-map.is-ready{ background:#F1EEE9; }
+  .lw-pin-map-state{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    margin:0; padding:1.2rem; text-align:center; font-size:.82rem; color:#6b665e; }
+  .lw-pin-foot{ display:flex; flex-wrap:wrap; align-items:center; gap:.5rem .8rem; }
+  .lw-pin-locate{ display:inline-flex; align-items:center; gap:6px; padding:6px 12px; border:1px solid rgba(36,33,30,.12);
+    border-radius:999px; background:transparent; color:inherit; font:inherit; font-size:.8rem; font-weight:600; cursor:pointer; }
+  .lw-pin-locate:hover:not(:disabled){ border-color:#24211E; }
+  .lw-pin-locate:disabled{ opacity:.55; cursor:not-allowed; }
+  .lw-pin-state{ flex:1; min-width:0; font-size:.78rem; color:#6b665e; overflow-wrap:anywhere; }
+  .lw-pin-state.is-set{ color:#1e7a4a; font-weight:600; }
+  .lw-pin-alert{ margin:0; font-size:.8rem; font-weight:600; color:#C41E3A; }
+  html[data-theme="dark"] .lw-pin-help,
+  html[data-theme="dark"] .lw-pin-map-state,
+  html[data-theme="dark"] .lw-pin-state{ color:#8b98a5; }
+  html[data-theme="dark"] .lw-pin-search input{ color:#E7E9EA; background:#000; border-color:rgba(255,255,255,.12); }
+  html[data-theme="dark"] .lw-pin-map{ background:#000; border-color:rgba(255,255,255,.12); }
+  html[data-theme="dark"] .lw-pin-map.is-ready{ background:#232323; }
+  html[data-theme="dark"] .lw-pin-locate{ border-color:rgba(255,255,255,.12); }
+  html[data-theme="dark"] .lw-pin-locate:hover:not(:disabled){ border-color:#E7E9EA; }
+  html[data-theme="dark"] .lw-pin-state.is-set{ color:#3fb950; }
+  html[data-theme="dark"] .lw-pin-alert{ color:#ff9aa7; }
+`;
+
+function usePickerStyles() {
+  useEffect(() => {
+    if (typeof document === 'undefined' || document.getElementById(STYLE_ID)) return;
+    const style = document.createElement('style');
+    style.id = STYLE_ID;
+    style.textContent = STYLES;
+    document.head.appendChild(style);
+  }, []);
+}
+
 interface MapsListener { remove(): void }
 interface LatLngLike { lat: number | (() => number); lng: number | (() => number) }
 interface GoogleMarker {
@@ -74,6 +120,7 @@ export interface LocationPickerProps {
 }
 
 export default function LocationPicker({ pin, areaQuery, onPick, onStatus, alert }: LocationPickerProps) {
+  usePickerStyles();
   const mapRef = useRef<HTMLDivElement | null>(null);
   const searchRef = useRef<HTMLDivElement | null>(null);
   const map = useRef<GoogleMap | null>(null);

@@ -15,6 +15,9 @@ import {
 } from '../lib/marketplace/marketplace';
 import { choose, crumbs, currentStep, encodeTrail, pathQuery } from '../lib/marketplace/drilldown';
 import TrailNav, { TRAIL_STYLES } from '../components/marketplace/TrailNav';
+import {
+  distanceLabel, forgetViewerPoint, listingDistanceKm, NEAR_PROBLEMS, readViewerPoint, rememberViewerPoint, requestViewerPoint, type ViewerPoint,
+} from '../lib/marketplace/nearMe';
 import MarketplaceCard from '../components/marketplace/MarketplaceCard';
 import CategoryStrip, { type CategoryTile } from '../components/marketplace/CategoryStrip';
 import MenuButton from '../components/shell/MenuButton';
@@ -114,6 +117,10 @@ export default function MarketplacePage() {
   const accountKnown = status === 'signed-out' || Boolean(profile) || Boolean(profileError);
 
   const [search, setSearch] = useState<MarketplaceSearch | null>(null);
+  // Near me: where the viewer is (this tab only, never sent anywhere), and why not.
+  const [near, setNear] = useState<ViewerPoint | null>(null);
+  const [nearProblem, setNearProblem] = useState<string | null>(null);
+  const [locating, setLocating] = useState(false);
   const [draft, setDraft] = useState('');
   const [listings, setListings] = useState<MarketplaceListing[]>([]);
   const [total, setTotal] = useState(0);
@@ -129,6 +136,24 @@ export default function MarketplacePage() {
   const requestRef = useRef(0);
   const gridRef = useRef<HTMLDivElement>(null);
   useCardGrid(gridRef, { onColumns: setColumns });
+
+  // A fix this tab already has (asked for before a reload or a page change).
+  useEffect(() => { setNear(readViewerPoint(user?.id || null)); }, [user?.id]);
+
+  /** Near me on (asking the browser the first time) or off again. */
+  const toggleNear = useCallback(() => {
+    setNearProblem(null);
+    if (near) { setNear(null); forgetViewerPoint(user?.id || null); return; }
+    const known = readViewerPoint(user?.id || null);
+    if (known) { setNear(known); return; }
+    setLocating(true);
+    void requestViewerPoint().then((outcome) => {
+      setLocating(false);
+      if (outcome.kind !== 'ok') { setNearProblem(NEAR_PROBLEMS[outcome.kind]); return; }
+      rememberViewerPoint(user?.id || null, outcome.point);
+      setNear(outcome.point);
+    });
+  }, [near, user?.id]);
 
   // The search starts from the URL (client home's "Browse as Marketplace", the 404 page, the landing page).
   useEffect(() => {
@@ -219,16 +244,16 @@ export default function MarketplacePage() {
       setTotal(result.total);
       setLoadState('idle');
       placeScroll(search, page);
-      if (page < pages && !getCachedPage(search, page + 1, pageSize, preferred)) {
-        fetchListingPage(client, search, page + 1, pageSize, undefined, preferred)
-          .then((next) => setCachedPage(search, page + 1, pageSize, next, preferred), () => { /* Fetched again when opened. */ });
+      if (page < pages && !getCachedPage(search, page + 1, pageSize, preferred, undefined, near)) {
+        fetchListingPage(client, search, page + 1, pageSize, undefined, preferred, near)
+          .then((next) => setCachedPage(search, page + 1, pageSize, next, preferred, undefined, near), () => { /* Fetched again when opened. */ });
       }
     };
-    const cached = getCachedPage(search, page, pageSize, preferred);
+    const cached = getCachedPage(search, page, pageSize, preferred, undefined, near);
     if (cached) { show(cached); return undefined; }
     setLoadState('loading');
-    fetchListingPage(client, search, page, pageSize, undefined, preferred).then((result) => {
-      setCachedPage(search, page, pageSize, result, preferred);
+    fetchListingPage(client, search, page, pageSize, undefined, preferred, near).then((result) => {
+      setCachedPage(search, page, pageSize, result, preferred, undefined, near);
       if (request !== requestRef.current) return;
       show(result);
       setRevealing(true);
@@ -238,7 +263,7 @@ export default function MarketplacePage() {
       setLoadState('error');
     });
     return undefined;
-  }, [search, page, pageSize, goToPage, placeScroll, accountKnown, preferred]);
+  }, [search, page, pageSize, goToPage, placeScroll, accountKnown, preferred, near]);
 
   // The reveal plays once per network load.
   useEffect(() => {
@@ -315,7 +340,10 @@ export default function MarketplacePage() {
     runSearch({ ...active, guests: '' });
   };
   const clearAll = () => { setDraft(''); runSearch({ q: '', category: 'all', guests: '', path: [] }, { step: true }); };
-  const ordered = useMemo(() => orderListings(listings, active, preferred), [listings, active, preferred]);
+  const ordered = useMemo(
+    () => (near ? listings : orderListings(listings, active, preferred)),
+    [listings, active, preferred, near],
+  );
   const summary = searchSummary(active);
   const isPublic = status === 'signed-out';
 
@@ -330,7 +358,9 @@ export default function MarketplacePage() {
       </div>
     );
   } else if (!ordered.length) {
-    const empty = emptyMessage(active);
+    const empty = near
+      ? { title: 'Nothing nearby yet', text: 'No place within 50 km of you is on the map yet. Turn Near me off to see everywhere.' }
+      : emptyMessage(active);
     grid = (
       <div className="empty-state">
         <h2>{empty.title}</h2>
@@ -340,7 +370,8 @@ export default function MarketplacePage() {
     );
   } else {
     grid = ordered.map((listing) => (
-      <MarketplaceCard key={listing.id} listing={listing} saved={saved.has(listing.id)} token={token} onOpen={openListing} onSave={save} />
+      <MarketplaceCard key={listing.id} listing={listing} saved={saved.has(listing.id)} token={token} onOpen={openListing} onSave={save}
+        distance={distanceLabel(listingDistanceKm(listing, near))} />
     ));
   }
 
@@ -405,6 +436,18 @@ export default function MarketplacePage() {
         <div className="mkt-body">
           <main className="results-col">
             <TrailNav crumbs={trail} onBack={backTo} />
+            <div className="mkt-near">
+              <button
+                type="button"
+                className={`mkt-near-btn${near ? ' is-on' : ''}`}
+                aria-pressed={Boolean(near)}
+                disabled={locating}
+                onClick={toggleNear}
+              >{locating ? 'Finding you…' : near ? 'Near me · on' : 'Near me'}</button>
+              <span className="mkt-near-note" aria-live="polite">
+                {nearProblem || (near ? 'Closest first, within 50 km. Places are shown to about a kilometre.' : '')}
+              </span>
+            </div>
             {summary.length > 0 && (
               <div className="mkt-summary" aria-live="polite">
                 <span className="mkt-summary-label">Showing</span>

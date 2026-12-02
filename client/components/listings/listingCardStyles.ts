@@ -121,6 +121,8 @@ export const listingCardStyles = (scope: string): string => `
   ${scope} .card-loc-pin{ flex:none; display:inline-flex; width:clamp(9px, 4.2cqw, 13px); height:clamp(9px, 4.2cqw, 13px); color:var(--mkt-accent); }
   ${scope} .card-loc-pin svg{ width:100%; height:100%; }
   ${scope} .card-loc-text{ min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  /* How far it is: after the area, and the first thing dropped when the card is narrow. */
+  ${scope} .card-loc-distance{ flex:none; padding-left:1.4cqw; border-left:1px solid currentColor; opacity:.55; white-space:nowrap; }
   ${scope} .card-price{
     margin-top:1.4cqw; font-weight:800; font-size:clamp(.74rem, 5.6cqw, 1.1rem); line-height:1.15;
     color:inherit; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;

@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import { useRouter } from 'next/router';
 import { FolderCog, FolderPlus, Home, RefreshCw, Star } from 'lucide-react';
 import type { MarketplaceListing } from '../../lib/marketplace/marketplace';
@@ -6,6 +6,7 @@ import type { HostReview, ListingDraft, ProfileCategory } from '../../lib/profil
 import { listingStatus } from '../../lib/profile/profilePage';
 import MarketplaceCard from '../marketplace/MarketplaceCard';
 import HostListingMenu from '../listings/HostListingMenu';
+import ListingLocationDialog from '../listings/ListingLocationDialog';
 import type { ListingPatch, ToastAction } from '../../lib/listings/hostListingActions';
 import SegmentedTabs from '../ui/SegmentedTabs';
 import { CardGrid, CardSkeletons, DraftCard, EmptyState } from './ProfileCards';
@@ -72,6 +73,8 @@ export default function HostListings(props: HostListingsProps) {
   const { userId, listings, listingsError, drafts, categories, reviews, tab, onTab, token, notify, onChange, onDeleted, onDraftDiscarded, onRetry, onManage, onSelectListings, onCategoryMenu } = props;
   const router = useRouter();
   const longPress = useRef<{ timer: number | null; suppressUntil: number }>({ timer: null, suppressUntil: 0 });
+  // Which listing is being pinned (the card's chip and the menu open the same dialog).
+  const [pinning, setPinning] = useState<MarketplaceListing | null>(null);
   const rows = listings || [];
   const listed = new Set(rows.map((listing) => listing.id));
   const draftFor = (listingId: string) => drafts.find((draft) => draft.listing_id === listingId) || null;
@@ -152,6 +155,17 @@ export default function HostListings(props: HostListingsProps) {
         <button type="button" className="profile-manage-categories category-manage" onClick={onManage}><FolderCog size={15} aria-hidden="true" /> Manage categories</button>
       </div>
       {tab.kind === 'reviews' && <Reviews reviews={reviews} />}
+      {pinning && (
+        <ListingLocationDialog
+          listing={pinning}
+          onClose={() => setPinning(null)}
+          onSaved={() => {
+            onChange(pinning.id, { location_status: 'confirmed' });
+            notify('Exact location saved');
+            setPinning(null);
+          }}
+        />
+      )}
       {tab.kind === 'saved' && <SavedListings userId={userId} notify={notify} />}
       {tab.kind !== 'reviews' && tab.kind !== 'saved' && (listingsError && !listings
         ? (
@@ -178,6 +192,11 @@ export default function HostListings(props: HostListingsProps) {
                     owner={{
                       href: draft ? `/list?draft=${encodeURIComponent(draft.id)}` : undefined,
                       status: listingStatus(listing.availability_status, listing.live_until ?? null, Date.now(), Boolean(listing.under_offer)),
+                      notice: listing.location_status === 'confirmed' ? undefined : {
+                        label: 'Add location',
+                        title: 'This listing is not pinned on the map, so guests cannot be given directions and it cannot appear in “near me” searches.',
+                        onClick: () => setPinning(listing),
+                      },
                       menu: (
                         <HostListingMenu
                           listing={{ ...listing, listing_draft_id: draft ? draft.id : null }}

@@ -132,18 +132,60 @@ Google Cloud Project"). Until it is enabled:
   Kenya at zoom 6 instead of the area, since that path looks the area up by
   name. Pinned listings are unaffected — they use the approximate cell.
 
-### 3. The 23 existing listings
+### 3. The listings that predate the picker — done
 
-None are pinned. "Set exact location" in the listing ⋮ menu, and a prompt on
-Host home, so the 14 live ones can be pinned without going through the wizard.
+None of the 23 are pinned, and 14 of them are live. They cannot be asked to
+walk the wizard again, so:
 
-### 4. Near you
+- the ⋮ menu on a host’s own listing card offers **Set exact location**
+  (**Move the map pin** once there is one), everywhere that menu appears:
+  Host home, the profile grid and the bookings view;
+- an unpinned listing carries an **Add location** chip on the host’s own card,
+  which opens the same dialog, so the host finds out without going looking;
+- the dialog reads the listing’s own pin through the level-4 endpoint, saves it
+  with a `PATCH`, and clears the location cache so a moved pin is never shown
+  from a stale answer. It pins only — it never rewrites the area the host wrote.
 
-`approx_lat/approx_lng` join the Marketplace card query; a "Near me" control
-asks for the browser's location only on tap and keeps it in `sessionStorage`
-per account; distances are computed in the browser from the public cell, so
-sorting and labels cost no requests. The booking page gets the exact distance
-from `/api/listings/:id/distance`.
+The picker now carries its own stylesheet, so it renders the same in the
+wizard’s step and in the dialog. The ⋮ menu’s styles moved to
+`components/listings/listingMenuStyles.ts` so the dialog can use them without
+importing the menu that opens it.
+
+### 4. Near you — done
+
+A **Near me** button above the results, beside the breadcrumb. It asks the
+browser for the viewer's position only on a tap, keeps it in `sessionStorage`
+under the signed-in account (never `localStorage`, never sent anywhere, dropped
+after 15 minutes or when Near me is switched off), and says plainly when the
+browser refuses.
+
+With it on, the Marketplace is ordered nearest first within 50 km and each card
+says how far it is. Distances are **rounded to the kilometre** ("Under 1 km
+away", "~3 km away"): the public point is a ~1.1 km cell, so "4.8 km" would
+claim precision the data does not have.
+
+How a page is built: the box around the viewer narrows the set in the database
+(the same filters as any other search, plus the box, over
+`listings_approx_point_idx`), the scan reads only `id, approx_lat, approx_lng`,
+those are ordered by distance in the browser, and then only this page's ids are
+read in full. Two small requests instead of one large one, and correct at any
+size — no SQL ordering can express distance. A near page is cached under its
+own key, rounded to about a kilometre, so it is never served as the ordinary
+page.
+
+A listing nobody has pinned has no point to measure, so it is not in a near
+result at all, and the empty state says that rather than claiming nothing is
+listed. The usual Gold-first ranking is skipped while Near me is on, since it
+would undo the distance order.
+
+**Verified on production data:** a real live listing was pinned inside a
+rolled-back transaction, the trigger produced its cell, and the scan query
+found it from a viewer in Kilimani at 2.74 km — the same figure the browser
+works out, shown as "~3 km away". The PostgREST query the browser actually
+sends was run with the public key and answered 200.
+
+Still to come: the exact distance on a booking page, from
+`/api/listings/:id/distance`, which now works but has no caller.
 
 ### 5. Later
 

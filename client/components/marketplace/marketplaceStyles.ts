@@ -68,6 +68,13 @@ export const MARKETPLACE_STYLES = `
   .marketplace-page .category-strip{ display:flex; min-width:0; }
 
   /* ---------- Summary line ---------- */
+  .marketplace-page .mkt-near{ display:flex; flex-wrap:wrap; align-items:center; gap:.5rem .75rem; margin:0 0 .9rem; }
+  .marketplace-page .mkt-near-btn{ display:inline-flex; align-items:center; gap:6px; padding:.4rem .9rem; border:1px solid var(--mkt-line, rgba(36,33,30,.14));
+    border-radius:999px; background:transparent; color:inherit; font:inherit; font-size:.8rem; font-weight:600; cursor:pointer; }
+  .marketplace-page .mkt-near-btn:hover:not(:disabled){ border-color:currentColor; }
+  .marketplace-page .mkt-near-btn.is-on{ background:var(--mkt-accent, #C41E3A); border-color:transparent; color:#fff; }
+  .marketplace-page .mkt-near-btn:disabled{ opacity:.6; cursor:progress; }
+  .marketplace-page .mkt-near-note{ flex:1; min-width:0; font-size:.76rem; opacity:.7; }
   .marketplace-page .mkt-summary{ display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:14px; }
   .marketplace-page .mkt-summary-label{ font-size:.85rem; color:var(--muted); }
   .marketplace-page .mkt-summary-chip{

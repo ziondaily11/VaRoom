@@ -394,7 +394,7 @@ test('paged for fast scanning: three full rows on laptops and desktops, twelve o
   assert.match(page, /const pageSize = columns !== null && phone !== null \? pageSizeFor\(columns, phone\) : null;/);
   assert.match(page, /const page = router\.isReady \? pageFromQuery\(router\.query\.page\) : 1;/);
   // The next page waits in the cache, so Next is instant.
-  assert.match(page, /if \(page < pages && !getCachedPage\(search, page \+ 1, pageSize, preferred\)\) \{\s*fetchListingPage\(client, search, page \+ 1, pageSize, undefined, preferred\)/);
+  assert.match(page, /if \(page < pages && !getCachedPage\(search, page \+ 1, pageSize, preferred, undefined, near\)\) \{\s*fetchListingPage\(client, search, page \+ 1, pageSize, undefined, preferred, near\)/);
   // The client's interests order every page, so the first request waits for the account.
   assert.match(page, /if \(!search \|\| !pageSize \|\| !accountKnown\) return undefined;/);
   // A column more or fewer keeps the first listing that was showing.

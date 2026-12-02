@@ -51,6 +51,8 @@ export interface CardOwnerControls {
   status: { label: string; className: string; style?: Record<string, string> };
   /** Where opening the card goes (a listing with a saved draft opens the draft). */
   href?: string;
+  /** Something this listing still needs, as a chip that does it (an unpinned location). */
+  notice?: { label: string; title?: string; onClick: () => void };
 }
 
 interface Props {
@@ -63,6 +65,8 @@ interface Props {
   owner?: CardOwnerControls;
   /** A look-only card (behind client onboarding): photos only, no video lookup. */
   preview?: boolean;
+  /** How far it is from the viewer ("~5 km away"), when they have shared where they are. */
+  distance?: string | null;
 }
 
 /** One photo slide, with its own loading and failure states. */
@@ -85,7 +89,7 @@ function CardPhoto({ url, alt, fallback, eager }: { url: string; alt: string; fa
   );
 }
 
-export default function MarketplaceCard({ listing, saved, token, onOpen, onSave, owner, preview = false }: Props) {
+export default function MarketplaceCard({ listing, saved, token, onOpen, onSave, owner, preview = false, distance = null }: Props) {
   const mediaRef = useRef<HTMLDivElement>(null);
   const slidesRef = useRef<HTMLDivElement>(null);
   const [slide, setSlide] = useState(0);
@@ -202,10 +206,11 @@ export default function MarketplaceCard({ listing, saved, token, onOpen, onSave,
       <div className="card-body">
         <div className="card-text">
           <div className="card-title"><MarkedText mark={<VerifiedListingMark verified={listing.host?.verified && listing.rights_verified} size={14} />}>{title}</MarkedText></div>
-          {location && (
+          {(location || distance) && (
             <div className="card-loc">
               <span className="card-loc-pin" aria-hidden="true" dangerouslySetInnerHTML={svg(ICON_PIN)} />
               <span className="card-loc-text">{location}</span>
+              {distance && <span className="card-loc-distance">{distance}</span>}
             </div>
           )}
           {(rooms.beds || rooms.baths != null) && (
@@ -230,7 +235,17 @@ export default function MarketplaceCard({ listing, saved, token, onOpen, onSave,
           {!owner && flag && <div className="card-flag">{flag}</div>}
         </div>
         {owner ? (
-          <span className={`card-status ${owner.status.className}`.trim()} data-listing-status style={owner.status.style}>{owner.status.label}</span>
+          <>
+            {owner.notice && (
+              <button
+                type="button"
+                className="vr-listing-pin-notice card-nav"
+                title={owner.notice.title}
+                onClick={(event) => { event.preventDefault(); event.stopPropagation(); owner.notice?.onClick(); }}
+              >{owner.notice.label}</button>
+            )}
+            <span className={`card-status ${owner.status.className}`.trim()} data-listing-status style={owner.status.style}>{owner.status.label}</span>
+          </>
         ) : (
         <button
           type="button"
