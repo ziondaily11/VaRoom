@@ -218,3 +218,92 @@ test('opening the map card does not reload the page behind it', () => {
   assert.match(approved, /Router\.replace\(loginUrl\(Router\.asPath\)\)/);
   assert.match(read('pages', 'host-home.tsx'), /\}, \[client, userId, notify\]\);/);
 });
+
+// The SDK is only usable once Google says so. The bootstrap script defines
+// `google.maps` within milliseconds but fills in Map, Marker, Geocoder and
+// Places afterwards, so resolving on the script's own `onload` handed every
+// caller classes that did not exist yet: the host's picker sat on "Loading the
+// map..." for ever, because `new sdk.Map(...)` threw.
+function fakeBrowser() {
+  const scripts = [];
+  const timers = new Map();
+  let nextTimer = 0;
+  global.window = {
+    setTimeout: (fn) => { nextTimer += 1; timers.set(nextTimer, fn); return nextTimer; },
+    clearTimeout: (id) => { timers.delete(id); },
+  };
+  global.document = {
+    createElement: () => ({}),
+    head: { appendChild: (script) => scripts.push(script) },
+  };
+  return { scripts, timers };
+}
+const withKey = async () => ({ ok: true, json: async () => ({ apiKey: 'test-key' }) });
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+test('the SDK is ready only when the API says so, not when its loader arrives', async () => {
+  const { scripts } = fakeBrowser();
+  try {
+    maps.resetGoogleMapsLoad();
+    const loading = maps.loadGoogleMaps(withKey);
+    await settle();
+    assert.equal(scripts.length, 1);
+    assert.match(scripts[0].src, /callback=__varoomMapsReady/, 'the API tells us when it is loaded');
+    assert.match(scripts[0].src, /libraries=places&loading=async&v=quarterly&region=KE/);
+    assert.equal(scripts[0].async, true);
+
+    // The loader has run, but nothing in it exists yet: still not ready.
+    global.window.google = { maps: { Load: () => {}, modules: {} } };
+    assert.equal(maps.mapsReady(), false, 'the namespace alone proves nothing');
+
+    // Google loaded its modules and called back.
+    global.window.google = { maps: { Map: function Map() {}, Marker: function Marker() {} } };
+    assert.equal(maps.mapsReady(), true);
+    global.window.__varoomMapsReady();
+    assert.equal(await loading, true);
+    assert.equal(global.window.__varoomMapsReady, undefined, 'the callback is cleaned up');
+  } finally {
+    delete global.window;
+    delete global.document;
+  }
+});
+
+test('a map that cannot load says so instead of spinning for ever', async () => {
+  const first = fakeBrowser();
+  try {
+    // The callback fires but the classes are missing: not ready, not a hang.
+    maps.resetGoogleMapsLoad();
+    const broken = maps.loadGoogleMaps(withKey);
+    await settle();
+    global.window.__varoomMapsReady();
+    assert.equal(await broken, false);
+
+    // The script itself fails (blocked, offline, a bad key).
+    maps.resetGoogleMapsLoad();
+    const failed = maps.loadGoogleMaps(withKey);
+    await settle();
+    first.scripts[first.scripts.length - 1].onerror();
+    assert.equal(await failed, false);
+
+    // Nothing answers at all: the wait ends rather than running on.
+    maps.resetGoogleMapsLoad();
+    const hung = maps.loadGoogleMaps(withKey);
+    await settle();
+    assert.equal(first.timers.size, 1, 'a load has a time limit');
+    [...first.timers.values()][0]();
+    assert.equal(await hung, false);
+  } finally {
+    delete global.window;
+    delete global.document;
+    maps.resetGoogleMapsLoad();
+  }
+});
+
+test('both maps check the class, not the namespace, before drawing', () => {
+  const picker = read('components', 'listWizard', 'LocationPicker.tsx');
+  assert.match(picker, /typeof sdk\.Map !== 'function'\) \{ setStatus\('unavailable'\); return; \}/);
+  assert.match(picker, /\.catch\(\(\) => \{ if \(!cancelled\) setStatus\('unavailable'\); \}\)/);
+  const live = read('components', 'maps', 'LocationMap.tsx');
+  assert.match(live, /typeof sdk\.Map !== 'function'\) \{ setLive\('unavailable'\); return; \}/);
+  assert.match(live, /\.catch\(\(\) => \{ if \(!cancelled\) setLive\('unavailable'\); \}\)/);
+});
