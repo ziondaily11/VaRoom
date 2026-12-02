@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { listingMatchesInterests, normalizeInterests } from '../clientInterests';
+import { interestCovers, listingMatchesInterests, normalizeInterests } from '../clientInterests';
 import { pathFilter, pathFromQuery, type StepKey } from './drilldown';
 import { postedAt } from '../discover/feedCursor';
 import { boundingBox, nearestFirst, NEAR_SCAN_LIMIT, type ViewerPoint } from './nearMe';
@@ -14,17 +14,12 @@ export const CATEGORY_LABELS: Record<string, string> = {
 export const CATEGORIES = ['all', ...Object.keys(CATEGORY_LABELS)];
 
 /**
- * Shops and Offices are one choice for a guest, the way onboarding shows
- * them, though a listing is still one or the other. A search may name this
- * joined category; a listing never has it.
+ * Addresses from the short-lived joined 'Shops & offices' tile. Shops and
+ * Offices are their own tiles again, so such a link lands on Offices — one
+ * tap from Shops — rather than falling back to the whole Marketplace.
  */
-export const OFFICE_SHOP = 'officeshop';
+const LEGACY_CATEGORIES: Record<string, string> = { officeshop: 'office' };
 
-/** The categories a search may name: the listing categories, and the joined one. */
-export const SEARCH_CATEGORY_LABELS: Record<string, string> = { ...CATEGORY_LABELS, [OFFICE_SHOP]: 'Shops & offices' };
-
-/** The listing categories a search category covers (the joined one covers two). */
-export const categoryKeys = (category: string): string[] => (category === OFFICE_SHOP ? ['office', 'shop'] : [category]);
 // Marketplace is for fast scanning, so it is paged (Discover is the
 // endless, social feed). Laptops and desktops: three full rows, whatever
 // the columns (9 at three, 12 at four, 18 at six). Phones and tablets, two
@@ -132,8 +127,9 @@ export const searchPath = (search: MarketplaceSearch): string[] => search.path |
 const first = <T,>(value: T | T[] | null | undefined): T | null => (Array.isArray(value) ? value[0] || null : value || null);
 
 export function normalizeCategory(value: unknown): string {
-  const category = String(value || 'all').trim().toLowerCase();
-  return category === 'all' || Object.prototype.hasOwnProperty.call(SEARCH_CATEGORY_LABELS, category) ? category : 'all';
+  const raw = String(value || 'all').trim().toLowerCase();
+  const category = LEGACY_CATEGORIES[raw] || raw;
+  return category === 'all' || Object.prototype.hasOwnProperty.call(CATEGORY_LABELS, category) ? category : 'all';
 }
 
 /** The search seeded from the URL (client home's "Browse as Marketplace" sends q and category). */
@@ -264,12 +260,17 @@ export interface ListingPage {
 /**
  * PostgREST filters that split listings into those matching a client's
  * interests (the isPreferred rule; property without a purpose counts as to
- * let) and the rest. Every listing is in exactly one of the two.
+ * let) and the rest. Every listing is in exactly one of the two. Each
+ * interest expands through interestCovers, so these two queries and the card
+ * rule always agree about the same listing.
  */
 export function interestGroups(preferred: readonly string[]): { match: string; rest: string } | null {
   if (!preferred.length) return null;
   const wholeProperty = preferred.includes('property');
-  const whole = preferred.filter((key) => key !== 'buy' && key !== 'rent' && key !== 'property').concat(wholeProperty ? ['property'] : []);
+  const whole = Array.from(new Set(preferred
+    .filter((key) => key !== 'buy' && key !== 'rent' && key !== 'property')
+    .flatMap(interestCovers)
+    .concat(wholeProperty ? ['property'] : [])));
   const match = whole.length ? [`category.in.(${whole.join(',')})`] : [];
   const rest = [`category.not.in.(${Array.from(new Set([...whole, 'property'])).join(',')})`, 'category.is.null'];
   const rent = preferred.includes('rent');
@@ -370,10 +371,7 @@ export async function fetchListingPage(client: SupabaseClient, search: Marketpla
       .eq('availability_status', 'available')
       // Online only: within its Silver / Gold term or the host's plan (listings.live_until).
       .gt('live_until', now.toISOString());
-    if (search.category !== 'all') {
-      const keys = categoryKeys(search.category);
-      query = keys.length > 1 ? query.in('category', keys) : query.eq('category', keys[0]);
-    }
+    if (search.category !== 'all') query = query.eq('category', search.category);
     if (group) query = query.or(group);
     if (filter.purposes) {
       query = filter.includeNoPurpose

@@ -72,7 +72,7 @@ export const CATEGORY_STRIP_STYLES = `
     background:#1B1D21; color:#FFFFFF; font-size:.85rem; font-weight:700; line-height:1.2; white-space:nowrap;
     transition:transform var(--motion-press,120ms) var(--ease-out,ease), box-shadow var(--motion-quick,200ms) var(--ease-out,ease);
   }
-  /* All and the drill-down options have no photo: a flat tile in the page's own ink. */
+  /* Every tile carries a photo; this is the fallback if one is ever missing. */
   .marketplace-page .mkt-cat.is-plain{ background:var(--soft); color:var(--ink); }
   .marketplace-page .mkt-cat-photo{
     position:absolute; inset:0; width:100%; height:100%; object-fit:cover; z-index:0;

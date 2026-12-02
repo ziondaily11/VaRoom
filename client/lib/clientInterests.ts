@@ -7,6 +7,17 @@ export type PropertyInterest = 'buy' | 'rent';
 
 const PROPERTY_INTERESTS: readonly string[] = ['buy', 'rent', 'property'];
 
+/**
+ * The listing categories one saved interest covers. Onboarding offers a
+ * single 'Shops & offices' tile saved as 'office', so that interest has to
+ * reach shop listings as well: without this a shop never ranks for the client
+ * who asked for shops. A saved 'shop' covers only shops, so this stays
+ * correct if onboarding ever offers the two separately.
+ */
+const INTEREST_COVERS: Record<string, readonly string[]> = { office: ['office', 'shop'] };
+
+export const interestCovers = (interest: string): readonly string[] => INTEREST_COVERS[interest] || [interest];
+
 /** Trimmed, lower-case, without blanks or repeats. */
 export function normalizeInterests(values: readonly unknown[] | null | undefined): string[] {
   const seen = new Set<string>();
@@ -19,7 +30,8 @@ export function normalizeInterests(values: readonly unknown[] | null | undefined
 
 /** The listing categories the interests point to ('buy' and 'rent' are property). */
 export function interestCategories(values: readonly unknown[] | null | undefined): string[] {
-  const categories = normalizeInterests(values).map((key) => (PROPERTY_INTERESTS.includes(key) ? 'property' : key));
+  const categories = normalizeInterests(values)
+    .flatMap((key) => (PROPERTY_INTERESTS.includes(key) ? ['property'] : interestCovers(key)));
   return Array.from(new Set(categories));
 }
 
@@ -33,7 +45,7 @@ export function listingMatchesInterests(
   interests: readonly string[],
 ): boolean {
   const category = listing.category || '';
-  if (category !== 'property') return interests.includes(category);
+  if (category !== 'property') return interests.some((key) => interestCovers(key).includes(category));
   if (interests.includes('property')) return true;
   const purpose = listing.purpose || 'rent';
   return (interests.includes('buy') && (purpose === 'sale' || purpose === 'both'))

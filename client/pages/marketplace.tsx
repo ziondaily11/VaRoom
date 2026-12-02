@@ -11,7 +11,7 @@ import { toggleBookmark } from '../lib/bookmarks/bookmarks';
 import { useSavedListingIds } from '../lib/bookmarks/useSavedListingIds';
 import {
   emptyMessage, fetchListingPage, getCachedPage, getListScroll, orderListings, pageCount, pageFromQuery, pageSizeFor,
-  PHONE_QUERY, preferredCategories, searchFromQuery, SEARCH_CATEGORY_LABELS, searchPath, searchSummary, setCachedPage, setListScroll, type ListingPage, type MarketplaceListing,
+  PHONE_QUERY, preferredCategories, searchFromQuery, CATEGORY_LABELS, searchPath, searchSummary, setCachedPage, setListScroll, type ListingPage, type MarketplaceListing,
   type MarketplaceSearch,
 } from '../lib/marketplace/marketplace';
 import { choose, crumbs, currentStep, encodeTrail, pathQuery } from '../lib/marketplace/drilldown';
@@ -358,7 +358,7 @@ export default function MarketplacePage() {
   const stepRow = currentStep(active.category, path);
   const chooseStep = (index: number, value: string) => runSearch({ ...active, path: choose(path, index, value) }, { step: true });
   const words: Record<string, string> = { q: active.q, guests: active.guests };
-  const trail = crumbs(active.category, SEARCH_CATEGORY_LABELS[active.category] || active.category, path, words);
+  const trail = crumbs(active.category, CATEGORY_LABELS[active.category] || active.category, path, words);
   /** A breadcrumb part goes back to that step here (Marketplace, the category, then each step). */
   const backTo = (index: number) => {
     if (index === 0) runSearch({ ...active, category: 'all', path: [] }, { step: true });
