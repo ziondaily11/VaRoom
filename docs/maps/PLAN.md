@@ -187,10 +187,29 @@ sends was run with the public key and answered 200.
 Still to come: the exact distance on a booking page, from
 `/api/listings/:id/distance`, which now works but has no caller.
 
-### 5. Later
+### 5. Held until launch
 
-A map view of search results with clustered circles. Deferred: it bills per
-map load and the rest is worth more first.
+Decided by the owner on 2026-12-02: these three wait until VaRoom is public,
+when the Google key is on a standard, billed footing. None of them blocks
+hosts pinning or guests seeing distances today.
+
+1. **The exact distance on a booking page.** `/api/listings/:id/distance`
+   works and has no caller. An approved guest should see how far the real
+   address is, not the ~1.1 km cell the Marketplace uses.
+2. **The `anon` write grants on `listings`.** `anon` holds table-wide
+   `INSERT`, `UPDATE`, `DELETE` and `TRUNCATE`. Not reachable through the
+   public API — the write policies require `auth.uid() = host_id`, and
+   PostgREST never issues `TRUNCATE` — so it is safe to hold, but the grants
+   should not exist and this belongs on the launch checklist rather than in
+   someone's memory.
+3. **A map view of search results**, with clustered circles. It bills per map
+   load, so it waits for the billed key.
+
+Outstanding on the Google project itself (owner's, not code): the **Geocoding
+API is denied** ("enable Billing"), while Places works on the same key. Until
+it is enabled, searching pins a place and fills the area (Place Details carries
+the components) but dragging the pin saves the point without naming it, and an
+unpinned listing's area circle falls back to showing Kenya.
 
 ## How the SDK is loaded (and the bug that taught us)
 
