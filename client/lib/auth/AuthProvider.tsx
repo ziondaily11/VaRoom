@@ -6,6 +6,7 @@ import { browserClearOptions, clearUserData, hasStaleAccountData } from './clear
 import { isAddAccountCallback, profileStore } from './session';
 import { ACCOUNT_RESTORED_MESSAGE, profileIsDeactivated, reactivateAccount } from './reactivation';
 import { setSignedInUser } from '../team/team';
+import { clearDrawnGooglePicture } from './googlePicture';
 
 // Owns the session and the signed-in user's profile for the whole app. One
 // getSession + onAuthStateChange here replaces per-page session and profile
@@ -142,6 +143,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       });
     };
 
+    // A saved Google picture that Google drew (a letter) is not a photo: clear
+    // it so everyone sees VaRoom's default picture (lib/auth/googlePicture.ts).
+    const checkedPictures = new Set<string>();
+    const clearDrawnPicture = (userId: string, profile: Profile | null) => {
+      const url = profile?.avatar_url;
+      if (!url || checkedPictures.has(url)) return;
+      checkedPictures.add(url);
+      void clearDrawnGooglePicture(client, userId, url).then((cleared) => {
+        if (cleared && !disposed && currentUserId === userId) void store.get(userId, { force: true });
+      });
+    };
+
     // Successful fetches arrive through the store subscription below; this
     // handles cache hits (no fetch) and errors.
     const loadProfile = (user: User) => {
@@ -151,6 +164,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           writeLegacyCachedProfile(result.data, user);
           applyRoleAttribute(result.data);
           restoreIfDeactivated(user.id, result.data);
+          clearDrawnPicture(user.id, result.data);
         }
         setState((previous) => (previous.user?.id === user.id
           ? { ...previous, profile: result.data || previous.profile, profileError: result.error }
@@ -208,6 +222,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (profile) writeLegacyCachedProfile(profile, currentUser);
       applyRoleAttribute(profile);
       restoreIfDeactivated(userId, profile);
+      clearDrawnPicture(userId, profile);
       setState((previous) => (previous.user?.id === userId ? { ...previous, profile, profileError: null } : previous));
     });
 

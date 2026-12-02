@@ -69,6 +69,7 @@ async function run(search, options = {}) {
     replace: (url) => log.replaced.push(url),
     close: () => { log.closed += 1; },
     now: () => 1000,
+    isDrawnPicture: async () => (options.drawn === undefined ? false : options.drawn),
   };
   await cb.runAuthCallback(env);
   return { log, client, storage: env.storage };
@@ -309,4 +310,8 @@ test('a new Google client starts with their Google profile photo; hosts, other l
   assert.equal('avatar_url' in kept.client.calls.upsert[0].row, false, 'never over a photo already there');
   const plain = await run('', { client: fakeClient({ sessionResult: { data: { session: session({ user: user({ user_metadata: { role: 'client', name: 'Z' } }) }) }, error: null } }) });
   assert.equal('avatar_url' in plain.client.calls.upsert[0].row, false, 'no Google photo: the app shows the default picture');
+  const letter = await run('', { client: signedUp('client'), drawn: true });
+  assert.equal('avatar_url' in letter.client.calls.upsert[0].row, false, 'a letter Google drew is not a photo');
+  const unchecked = await run('', { client: signedUp('client'), drawn: null });
+  assert.equal('avatar_url' in unchecked.client.calls.upsert[0].row, false, 'a picture that could not be checked is not saved');
 });

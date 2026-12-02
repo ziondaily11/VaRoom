@@ -51,3 +51,53 @@ test('migration 000110 gives existing Google clients their Google photo, once, a
   assert.match(sql, /-- Check first \(must work/);
   assert.match(sql, /-- Undo/);
 });
+
+const google = loadTs(path.join(root, 'lib', 'auth', 'googlePicture.ts'));
+
+// A 24x24 RGBA picture: a plain colour with a block "letter" whose edges blend into it.
+function drawn(back, front) {
+  const px = [];
+  for (let y = 0; y < 24; y += 1) for (let x = 0; x < 24; x += 1) {
+    const t = x >= 8 && x <= 15 && y >= 6 && y <= 17 ? (x === 8 || x === 15 ? 0.5 : 1) : 0;
+    px.push(...back.map((c, k) => Math.round(c + t * (front[k] - c))), 255);
+  }
+  return px;
+}
+function photo() {
+  const px = [];
+  for (let y = 0; y < 24; y += 1) for (let x = 0; x < 24; x += 1) px.push((x * 37 + y * 11) % 256, (x * 7 + y * 53) % 256, (x * y * 13) % 256, 255);
+  return px;
+}
+
+test("a picture Google drew (a letter on a plain colour) is told apart from a photo", () => {
+  assert.equal(google.isFlatPicture(drawn([0, 137, 123], [255, 255, 255])), true, 'a white letter on teal');
+  assert.equal(google.isFlatPicture(drawn([161, 194, 250], [68, 117, 225])), true, "Google's blue figure");
+  assert.equal(google.isFlatPicture(drawn([200, 200, 200], [200, 200, 200])), true, 'one colour');
+  assert.equal(google.isFlatPicture(photo()), false, 'a photo');
+  const noisy = drawn([0, 137, 123], [255, 255, 255]);
+  for (const p of [50, 90, 130, 170, 210, 250, 290]) noisy.splice(p * 4, 3, 255, 0, 0);
+  assert.equal(google.isFlatPicture(noisy), false, 'more than a few stray pixels is a photo');
+  assert.equal(google.googleHostedUrl('https://lh3.googleusercontent.com/a/x=s96-c'), 'https://lh3.googleusercontent.com/a/x=s96-c');
+  for (const bad of ['http://lh3.googleusercontent.com/a/x', 'https://googleusercontent.com.evil.example/a', 'photos/production/avatars/u1.jpg', null]) assert.equal(google.googleHostedUrl(bad), null, String(bad));
+});
+
+test('a saved Google picture is cleared only when Google drew it, and only that same picture', async () => {
+  const updates = [];
+  const client = { from: (table) => ({ update: (row) => ({ eq: (a, x) => ({ eq: async (b, y) => { updates.push({ table, row, [a]: x, [b]: y }); return { error: null }; } }) }) }) };
+  // No browser here: the picture cannot be checked, so nothing changes.
+  assert.equal(await google.clearDrawnGooglePicture(client, 'u1', 'https://lh3.googleusercontent.com/a/x'), false);
+  assert.equal(await google.clearDrawnGooglePicture(client, 'u1', 'photos/production/avatars/u1.jpg'), false, 'an uploaded photo is never checked');
+  assert.deepEqual(updates, []);
+  const source = read('lib', 'auth', 'googlePicture.ts');
+  assert.match(source, /update\(\{ avatar_url: null \}\)\.eq\('id', userId\)\.eq\('avatar_url', avatarUrl as string\)/, 'only clears the picture it checked');
+  const provider = read('lib', 'auth', 'AuthProvider.tsx');
+  assert.equal((provider.match(/clearDrawnPicture\((user\.id|userId), (result\.data|profile)\);/g) || []).length, 2, 'checked on every profile load');
+});
+
+test("your own sidebar shows your saved photo, not the Google sign-in picture", () => {
+  const identity = loadTs(path.join(root, 'lib', 'shell', 'shellIdentity.ts'));
+  const base = { hasMounted: true, stored: null, initial: { full_name: 'i' }, fallback: { full_name: 'f', username: 'f' } };
+  const authUser = { id: 'u1', email: 'z@example.com', user_metadata: { avatar_url: 'https://lh3.googleusercontent.com/a/letter' } };
+  assert.equal(identity.resolveShellIdentity({ ...base, authUser, profile: { id: 'u1', role: 'client', avatar_url: null } }).avatar_url, null);
+  assert.equal(identity.resolveShellIdentity({ ...base, authUser, profile: { id: 'u1', role: 'client', avatar_url: 'photos/a.jpg' } }).avatar_url, 'photos/a.jpg');
+});
