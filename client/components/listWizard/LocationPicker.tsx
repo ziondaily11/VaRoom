@@ -22,12 +22,15 @@ const STYLE_ID = 'vr-location-picker-styles';
 const STYLES = `
   .lw-pin{ display:flex; flex-direction:column; gap:.4rem; min-width:0; }
   .lw-pin-help{ margin:0; font-size:.78rem; color:#6b665e; line-height:1.5; }
+  .lw-pin-search-mount:empty{ display:none; }
   .lw-pin-search gmp-place-autocomplete{ display:block; width:100%; }
   .lw-pin-search input{ width:100%; box-sizing:border-box; padding:.75rem .9rem; font:inherit; font-size:.95rem;
     color:#24211E; background:#F7F6F3; border:1px solid rgba(36,33,30,.12); border-radius:12px; }
   .lw-pin-map{ position:relative; height:clamp(220px, 32vh, 320px); border:1px solid rgba(36,33,30,.12); border-radius:14px;
     background:#F7F6F3; overflow:hidden; }
   .lw-pin-map.is-ready{ background:#F1EEE9; }
+  /* Google's own element: left empty for it to fill. */
+  .lw-pin-map-canvas{ position:absolute; inset:0; }
   .lw-pin-map-state{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
     margin:0; padding:1.2rem; text-align:center; font-size:.82rem; color:#6b665e; }
   .lw-pin-foot{ display:flex; flex-wrap:wrap; align-items:center; gap:.5rem .8rem; }
@@ -314,7 +317,15 @@ export default function LocationPicker({ pin, areaQuery, onPick, onStatus, alert
         Search for the building, estate or road, then drag the pin onto the property. Guests see only
         the general area — the exact location is shared once you approve their booking.
       </p>
-      <div className="lw-pin-search" ref={searchRef}>
+      {/*
+        Google empties the elements it is given and fills them with its own
+        DOM. React must therefore never render anything inside one of them:
+        a child placed there is detached behind React's back, and the next
+        commit throws NotFoundError on removeChild, which takes the whole page
+        down. Each handed-over element is its own empty node, and everything
+        React draws is a sibling of it.
+      */}
+      <div className="lw-pin-search">
         {!hasElement && (
           <input
             type="text" id="location-pin-search" placeholder="e.g. Rose Avenue, Kilimani" autoComplete="off"
@@ -322,8 +333,10 @@ export default function LocationPicker({ pin, areaQuery, onPick, onStatus, alert
             onBlur={(event) => { if (!pin && event.currentTarget.value.trim()) searchTyped(event.currentTarget.value); }}
           />
         )}
+        <div className="lw-pin-search-mount" ref={searchRef} />
       </div>
-      <div className={`lw-pin-map${status === 'ready' ? ' is-ready' : ''}`} ref={mapRef} data-pinned={pin ? 'yes' : 'no'}>
+      <div className={`lw-pin-map${status === 'ready' ? ' is-ready' : ''}`} data-pinned={pin ? 'yes' : 'no'}>
+        <div className="lw-pin-map-canvas" ref={mapRef} />
         {status !== 'ready' && (
           <p className="lw-pin-map-state">
             {status === 'loading' ? 'Loading the map…' : 'The map is unavailable right now, so the property cannot be pinned. Please try again shortly.'}
