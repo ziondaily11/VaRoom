@@ -12,7 +12,7 @@ import {
   phoneForInput, phoneValid, readListingDraft, saveAvatar, writeListingDraft,
   type Category, type HostExtras, type Interest,
 } from '../lib/onboarding/onboarding';
-import { HomeBackdrop } from '../components/onboarding/HomeBackdrop';
+import { HostBackdrop } from '../components/onboarding/HostBackdrop';
 import { MarketplaceBackdrop } from '../components/onboarding/MarketplaceBackdrop';
 import { OnboardingLayout, type PhotoState, type StepDirection } from '../components/onboarding/OnboardingParts';
 import {
@@ -172,10 +172,15 @@ export default function OnboardingPage() {
 
   const ready = Boolean(userId && profile && role && !profile.onboarding_completed && !leaving && (role === 'client' || (extras && step)));
   if (!ready || !userId || !profile || !role) {
+    const spinner = <div className="onb-loading" role="status" aria-label="Loading"><span className="onb-spinner" /></div>;
     return (
       <>
         {head}{styles}
-        <div className={`onb${role ? ' has-home' : ''}`}>{role === 'host' ? <HomeBackdrop /> : role === 'client' ? <MarketplaceBackdrop interests={NO_INTERESTS} /> : null}<div className="onb-loading" role="status" aria-label="Loading"><span className="onb-spinner" /></div></div>
+        {role === 'host' ? (
+          <div className="onb is-split"><HostBackdrop /><main className="onb-main">{spinner}</main></div>
+        ) : (
+          <div className={`onb${role ? ' has-home' : ''}`}>{role === 'client' && <MarketplaceBackdrop interests={NO_INTERESTS} />}{spinner}</div>
+        )}
       </>
     );
   }
@@ -212,7 +217,8 @@ export default function OnboardingPage() {
     <>
       {head}{styles}
       <OnboardingLayout
-        backdrop={<HomeBackdrop />}
+        backdrop={<HostBackdrop />}
+        split
         progress={hostProgress}
         onBack={step === 2 ? () => goToStep(1) : undefined}
         backLabel="Back to profile setup"

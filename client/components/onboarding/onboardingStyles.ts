@@ -1,5 +1,4 @@
-// Onboarding: one light column centred on the page (no side panel), light in
-// every theme, over a blurred outline of the account's home (HomeBackdrop). Each step sits under a back arrow and a progress bar; what people list or
+// Onboarding: one light column, light in every theme: hosts' card is a panel over a room photo (HostBackdrop), clients' sits over Marketplace. Each step sits under a back arrow and a progress bar; what people list or
 // look for is picked from photo tiles. Motion follows animation.md (C4 step
 // slides, B9 progress, B4 press, B3 stagger) with a reduced-motion fallback.
 
@@ -18,31 +17,6 @@ export const ONBOARDING_STYLES = `
   /* The blurred home behind the card, under a light veil so the text stays readable. */
   .onb-home{ position:fixed; inset:0; z-index:0; overflow:hidden; pointer-events:none; background:var(--paper); }
   .onb-home::after{ content:''; position:absolute; inset:0; background:rgba(251,250,248,.5); }
-  .onb-home-frame{ position:absolute; inset:-32px; display:grid; grid-template-columns:250px minmax(0,1fr) 330px; gap:32px; padding:40px; filter:blur(14px); }
-  .onb-home b{ display:block; height:10px; border-radius:6px; background:#DDD8CF; }
-  .onb-home-nav{ display:flex; flex-direction:column; gap:18px; padding:8px 18px 24px 8px; border-right:1px solid var(--line); }
-  .onb-home-logo{ font:900 1.5rem Fraunces, Georgia, serif; color:var(--ink); margin-bottom:8px; }
-  .onb-home-logo span{ color:var(--red); }
-  .onb-home-cta{ height:44px; border-radius:999px; background:var(--red); }
-  .onb-home-navrow{ display:flex; align-items:center; gap:14px; }
-  .onb-home-navrow i{ width:22px; height:22px; border-radius:7px; background:#CFC9BF; flex-shrink:0; }
-  .onb-home-navrow b{ width:60%; }
-  .onb-home-navrow.is-identity{ margin-top:auto; }
-  .onb-home-navrow.is-identity i{ width:44px; height:44px; border-radius:50%; }
-  .onb-home-feed{ display:flex; flex-direction:column; align-items:center; gap:28px; }
-  .onb-home-tabs{ display:flex; gap:12px; width:min(620px, 100%); }
-  .onb-home-tabs b{ width:90px; height:34px; border-radius:999px; }
-  .onb-home-card{ display:flex; flex-direction:column; gap:10px; width:min(620px, 100%); }
-  .onb-home-card b{ width:55%; }
-  .onb-home-card b + b{ width:35%; }
-  .onb-home-media{ aspect-ratio:16/10; border-radius:22px; }
-  .onb-home-media.tone-0{ background:linear-gradient(140deg, #d9b48f, #8c5b3f 55%, #3d2b22); }
-  .onb-home-media.tone-1{ background:linear-gradient(140deg, #a9c3d3, #4f6f82 55%, #26323b); }
-  .onb-home-media.tone-2{ background:linear-gradient(140deg, #e3c7b5, #b06d55 55%, #5a3328); }
-  .onb-home-rail{ display:flex; flex-direction:column; gap:20px; }
-  .onb-home-railcard{ display:flex; flex-direction:column; gap:14px; padding:22px; border-radius:20px; background:var(--card); border:1px solid var(--line); }
-  .onb-home-railcard b:first-child{ width:50%; height:14px; background:#CFC9BF; }
-  .onb-home-railcard b:nth-child(odd):not(:first-child){ width:80%; }
   /* Clients: Marketplace itself, blurred less so its cards can be seen moving to the picks. */
   .onb-mkt::after{ background:rgba(251,250,248,.4); }
   .onb-mkt-frame{ position:absolute; inset:0; display:flex; filter:blur(3px); }
@@ -52,8 +26,21 @@ export const ONBOARDING_STYLES = `
   .onb-mkt .marketplace-page{ flex:1; min-width:0; height:100%; overflow:hidden; }
   .onb-mkt .grid > .card{ transition:opacity .35s ease; }
   @media (max-width: 900px){ .onb-mkt-rail{ display:none; } }
-  @media (max-width: 1180px){ .onb-home-frame{ grid-template-columns:230px minmax(0,1fr); } .onb-home-rail{ display:none; } }
-  @media (max-width: 900px){ .onb-home-frame{ grid-template-columns:minmax(0,1fr); padding:24px; } .onb-home-nav{ display:none; } }
+  /* Hosts: the room photo fills the page with the name on the left; the card is a panel on the right with 8px corners. */
+  .onb.is-split{ --panel-w:clamp(560px, 44vw, 720px); --panel-gap:max(24px, calc(25vw - var(--panel-w) / 2)); background:#1f1c19; }
+  .onb-host{ position:fixed; inset:0; z-index:0; overflow:hidden; pointer-events:none; background:#1f1c19; }
+  .onb-host img{ display:block; width:100%; height:100%; object-fit:cover; object-position:left center; }
+  .onb-host::after{ content:''; position:absolute; inset:0; background:linear-gradient(90deg, rgba(20,17,15,.55), rgba(20,17,15,.15) 55%, rgba(20,17,15,.35)); }
+  .onb-host-name{ position:absolute; z-index:1; inset:0 calc(var(--panel-w) + var(--panel-gap)) 0 0; display:flex; align-items:center; justify-content:center; font:900 clamp(3rem, 5.5vw, 5.25rem)/1 Fraunces, Georgia, serif; letter-spacing:-.02em; color:#fff; text-shadow:0 2px 24px rgba(0,0,0,.35); }
+  .onb-host-name span{ color:var(--red); }
+  .onb.is-split .onb-main{ flex:none; width:var(--panel-w); min-height:calc(100vh - 32px); min-height:calc(100dvh - 32px); margin:16px var(--panel-gap) 16px auto; padding:48px clamp(36px, 3.5vw, 56px); border-radius:8px; box-shadow:0 24px 60px -20px rgba(0,0,0,.5); }
+  @media (min-width: 901px) and (max-height: 860px){ .onb.is-split .onb-main{ padding-top:28px; padding-bottom:28px; } }
+  @media (max-width: 900px){
+    .onb.is-split{ flex-direction:column; }
+    .onb-host{ position:relative; inset:auto; height:180px; flex-shrink:0; }
+    .onb-host-name{ inset:0 0 8px; font-size:2.75rem; }
+    .onb.is-split .onb-main{ flex:1; width:auto; min-height:0; margin:-8px 0 0; padding:24px 20px 32px; border-radius:8px 8px 0 0; box-shadow:none; }
+  }
   .onb-flow{ width:min(480px, 100%); display:flex; flex-direction:column; gap:22px; }
   .onb-flow.is-wide{ width:min(640px, 100%); }
   .onb-topbar{ display:flex; align-items:center; gap:14px; }

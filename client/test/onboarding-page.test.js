@@ -226,19 +226,25 @@ test('no side panel on any step: one centred column for hosts and clients', () =
   assert.match(styles, /\.onb-main\{ position:relative; z-index:1; flex:1; min-width:0; min-height:100vh; min-height:100dvh; display:flex; justify-content:center; align-items:center;/);
 });
 
-test('hosts: the card sits over a blurred outline of Host Home; Become a Host keeps its plain page', () => {
+test('hosts: the card is a panel on the right over a room photo with the name on the left; Become a Host keeps its plain page', () => {
   const page = read('pages', 'onboarding.tsx');
   const parts = read('components', 'onboarding', 'OnboardingParts.tsx');
-  const backdrop = read('components', 'onboarding', 'HomeBackdrop.tsx');
+  const backdrop = read('components', 'onboarding', 'HostBackdrop.tsx');
   const styles = read('components', 'onboarding', 'onboardingStyles.ts');
-  assert.match(page, /<OnboardingLayout\s+backdrop=\{<HomeBackdrop \/>\}/);
+  assert.match(page, /<OnboardingLayout\s+backdrop=\{<HostBackdrop \/>\}\s+split/);
+  assert.match(page, /<div className="onb is-split"><HostBackdrop \/><main className="onb-main">\{spinner\}<\/main><\/div>/, 'loading shows the same photo and an empty panel');
   assert.match(parts, /\{backdrop\}/);
+  assert.match(parts, /split \? ' is-split' : backdrop \? ' has-home' : ''/);
   assert.match(backdrop, /aria-hidden="true"/);
-  assert.match(backdrop, /<div className="onb-home-cta" \/>/);
-  assert.doesNotMatch(backdrop, /<img|<a |<button|fetch|useEffect/, 'markup only: nothing loads, nothing to focus');
-  assert.match(styles, /\.onb-home\{ position:fixed; inset:0; z-index:0; overflow:hidden; pointer-events:none;/);
-  assert.match(styles, /filter:blur\(14px\)/);
-  assert.match(styles, /\.onb\.has-home \.onb-main, html\[data-theme="dark"\] \.onb\.has-home \.onb-main\{ background:transparent !important; \}/);
+  assert.match(backdrop, /<div className="onb-host-name"><span>Va<\/span>Room<\/div>/);
+  for (const file of ['host-onboarding.webp', 'host-onboarding-900.webp']) {
+    assert.ok(backdrop.includes(`/assets/onboarding/${file}`), file);
+    assert.ok(fs.statSync(path.join(root, 'public', 'assets', 'onboarding', file)).size < 160 * 1024, `${file} stays light`);
+  }
+  assert.doesNotMatch(backdrop, /<a |<button|fetch\(|useEffect/, 'nothing to focus, no data');
+  assert.match(styles, /\.onb\.is-split \.onb-main\{ flex:none; width:var\(--panel-w\);[^}]*border-radius:8px;/);
+  assert.match(styles, /\.onb-host-name\{ position:absolute; z-index:1; inset:0 calc\(var\(--panel-w\) \+ var\(--panel-gap\)\) 0 0;/, 'the name centres in the space left of the panel');
+  assert.doesNotMatch(styles, /onb-home-(frame|cta|nav|feed|rail)/, 'the blurred Host Home outline is gone');
   assert.doesNotMatch(read('components', 'becomeHost', 'BecomeHostOverlay.tsx'), /backdrop=/);
 });
 
@@ -247,7 +253,7 @@ test('clients: the card sits over Marketplace, whose cards move to the picks as 
   const backdrop = read('components', 'onboarding', 'MarketplaceBackdrop.tsx');
   const card = read('components', 'marketplace', 'MarketplaceCard.tsx');
   assert.match(page, /<OnboardingLayout\s+backdrop=\{<MarketplaceBackdrop interests=\{clientDraft\} \/>\}/, 'the live picks, before saving');
-  assert.match(page, /role === 'client' \? <MarketplaceBackdrop interests=\{NO_INTERESTS\} \/>/, 'also while the step loads');
+  assert.match(page, /role === 'client' && <MarketplaceBackdrop interests=\{NO_INTERESTS\} \/>/, 'also while the step loads');
   // Look only: unreachable and hidden from assistive technology; one shared listings request; no video lookups.
   assert.match(backdrop, /aria-hidden="true" inert/);
   assert.match(backdrop, /let pool: Promise<MarketplaceListing\[\]> \| null = null;/);
