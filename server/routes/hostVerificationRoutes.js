@@ -2,6 +2,7 @@
 
 const express = require('express');
 const verification = require('../lib/hostVerification');
+const { bearerToken, accountUser } = require('../lib/requestUser');
 
 // The host's side of verification (lib/hostVerification.js): their status,
 // a file's upload link, sending the step 1 application, and sending a
@@ -17,10 +18,7 @@ function createHostVerificationRoutes({
 
   const handle = (work) => async (req, res) => {
     try {
-      const header = req.headers.authorization || '';
-      const token = header.startsWith('Bearer ') ? header.slice(7) : null;
-      const { data, error } = token ? await db.auth.getUser(token) : { data: null, error: true };
-      const user = !error && data && data.user;
+      const user = await accountUser(bearerToken(req), db);
       if (!user) return res.status(401).json({ error: 'Invalid or expired session' });
       res.set('Cache-Control', 'private, no-store');
       return res.json(await work(user, req, res));

@@ -7,6 +7,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
 const supabaseAdmin = require('../lib/supabaseClient');
+require('./helpers/fakeClaims').followGetUser(supabaseAdmin.auth);
 const listingRoutes = require('../routes/listingRoutes');
 const { getListingLocation, getListingDistance } = require('../lib/locationAccess');
 

@@ -1,5 +1,6 @@
 const express = require('express');
 const supabaseAdmin = require('../lib/supabaseClient');
+const { bearerToken, tokenUser } = require('../lib/requestUser');
 const { createNotification } = require('../lib/notifications');
 const { ValidationError, assertAllowedKeys, text, uuid, number } = require('../lib/inputValidation');
 const { rejectSuspendedActor } = require('../lib/accountAccess');
@@ -8,11 +9,10 @@ const { actingHostId } = require('../lib/team');
 const router = express.Router();
 
 async function authenticatedUser(req, res, requiredRole) {
-  const header = req.headers.authorization || '';
-  const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+  const token = bearerToken(req);
   if (!token) { res.status(401).json({ error: 'Missing access token' }); return null; }
-  const { data: { user }, error } = await supabaseAdmin.auth.getUser(token);
-  if (error || !user) { res.status(401).json({ error: 'Invalid or expired session' }); return null; }
+  const user = await tokenUser(token);
+  if (!user) { res.status(401).json({ error: 'Invalid or expired session' }); return null; }
   const { data: profile, error: profileError } = await supabaseAdmin
     .from('profiles').select('id,role,full_name,phone').eq('id', user.id).maybeSingle();
   if (profileError || !profile || (requiredRole && profile.role !== requiredRole)) {

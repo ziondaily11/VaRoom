@@ -1,5 +1,6 @@
 const express = require('express');
 const supabaseAdmin = require('../lib/supabaseClient');
+const { bearerToken, tokenUser } = require('../lib/requestUser');
 const { createNotification } = require('../lib/notifications');
 const holds = require('../lib/verificationHolds');
 const { ValidationError, uuid, text, number } = require('../lib/inputValidation');
@@ -35,12 +36,11 @@ async function loadReviewsWithClients(column, value) {
 
 // Submit a review for a booking (server-side validated)
 router.post('/bookings/:bookingId/review', async (req, res) => {
-  const authHeader = req.headers.authorization || '';
-  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
+  const token = bearerToken(req);
   if (!token) return res.status(401).json({ error: 'Missing access token' });
 
-  const { data: { user }, error: authError } = await supabaseAdmin.auth.getUser(token);
-  if (authError || !user) return res.status(401).json({ error: 'Invalid or expired session' });
+  const user = await tokenUser(token);
+  if (!user) return res.status(401).json({ error: 'Invalid or expired session' });
 
   try {
     const bookingId = uuid(req.params.bookingId, 'booking id');

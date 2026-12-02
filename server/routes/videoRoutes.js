@@ -13,6 +13,7 @@
 const express = require('express');
 const { v4: uuidv4 } = require('uuid');
 const supabaseAdmin = require('../lib/supabaseClient');
+const { bearerToken, tokenUser } = require('../lib/requestUser');
 const { actAsHost } = require('../lib/team');
 const mediaStorageService = require('../lib/mediaStorageService');
 const mediaOptimizationService = require('../lib/mediaOptimizationService');
@@ -27,15 +28,14 @@ const router = express.Router();
  * Extract and verify user from Authorization header
  */
 async function getAuthenticatedUser(req) {
-  const authHeader = req.headers.authorization || '';
-  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
+  const token = bearerToken(req);
 
   if (!token) {
     return { user: null, error: 'Missing access token' };
   }
 
-  const { data: { user }, error } = await supabaseAdmin.auth.getUser(token);
-  if (error || !user) {
+  const user = await tokenUser(token);
+  if (!user) {
     return { user: null, error: 'Invalid or expired session' };
   }
   // A team Manager working as a company acts for it.
@@ -76,11 +76,10 @@ async function verifyPropertyOwnership(propertyId, userId) {
 }
 
 async function optionalMediaViewer(req, res) {
-  const authHeader = req.headers.authorization || '';
-  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
+  const token = bearerToken(req);
   if (!token) return { userId: null };
-  const { data: { user }, error } = await supabaseAdmin.auth.getUser(token);
-  if (error || !user) {
+  const user = await tokenUser(token);
+  if (!user) {
     res.status(401).json({ error: 'Invalid or expired session' });
     return null;
   }

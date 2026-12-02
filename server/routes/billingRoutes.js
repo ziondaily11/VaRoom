@@ -2,6 +2,7 @@
 
 const express = require('express');
 const supabaseDefault = require('../lib/supabaseClient');
+const { bearerToken, accountUser } = require('../lib/requestUser');
 const { actAsHost } = require('../lib/team');
 const { createPaystackClient } = require('../lib/paystackClient');
 const { getCurrentSubscription, getHostEntitlements } = require('../lib/billingEntitlement');
@@ -124,11 +125,10 @@ function billingHistoryEntry(row) {
 }
 
 async function authenticatedHost(req, supabaseAdmin) {
-  const header = req.headers.authorization || '';
-  const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+  const token = bearerToken(req);
   if (!token) return { error: [401, 'Missing access token'] };
-  const { data: { user }, error } = await supabaseAdmin.auth.getUser(token);
-  if (error || !user) return { error: [401, 'Invalid or expired session'] };
+  const user = await accountUser(token, supabaseAdmin);
+  if (!user) return { error: [401, 'Invalid or expired session'] };
   // A Finance member working as a company acts for it (X-VaRoom-Host).
   const host = await actAsHost(req, user, 'finance', supabaseAdmin);
   if (!host) return { error: [403, 'You are not on Finance for this team'] };

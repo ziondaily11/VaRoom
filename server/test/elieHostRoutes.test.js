@@ -9,6 +9,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
 const supabaseAdmin = require('../lib/supabaseClient');
+require('./helpers/fakeClaims').followGetUser(supabaseAdmin.auth);
 const { createElieHostRoutes } = require('../routes/elieHostRoutes');
 const { ELIE_HOST_ACTION_LIMIT } = require('../lib/elieHost');
 
@@ -20,7 +21,7 @@ function fakeSupabase({ elie = 'included', used = 12 } = {}) {
   const empty = { select() { return this; }, eq() { return this; }, in() { return this; }, maybeSingle: async () => ({ data: null, error: null }), then: (resolve) => resolve({ data: [], error: null }) };
   return {
     state,
-    auth: { getUser: async (token) => (token === 'host-token' ? { data: { user: { id: HOST } }, error: null } : { data: { user: null }, error: { message: 'invalid' } }) },
+    auth: require('./helpers/fakeClaims').followGetUser({ getUser: async (token) => (token === 'host-token' ? { data: { user: { id: HOST } }, error: null } : { data: { user: null }, error: { message: 'invalid' } }) }),
     from: () => empty,
     rpc: async (name, params) => {
       state.rpcCalls.push([name, params]);

@@ -4,6 +4,7 @@ const express = require('express');
 const crypto = require('crypto');
 const path = require('path');
 const supabaseAdmin = require('./lib/supabaseClient');
+const { bearerToken, tokenUser, accountUser } = require('./lib/requestUser');
 const { getListingLocation, getBookingLocation, getListingDistance } = require('./lib/locationAccess');
 const videoRoutes = require('./routes/videoRoutes');
 const listingRoutes = require('./routes/listingRoutes');
@@ -148,11 +149,6 @@ app.get(['/property-news.html', '/legacy-pages/property-news.html'], (req, res) 
   res.redirect(301, `/property-news${query}`);
 });
 
-function bearerToken(req) {
-  const authHeader = req.headers.authorization || '';
-  return authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
-}
-
 function readCookie(req, name) {
   const prefix = `${name}=`;
   const cookie = String(req.headers.cookie || '').split(';').map((value) => value.trim()).find((value) => value.startsWith(prefix));
@@ -196,10 +192,7 @@ function hasGoogleProvider(user) {
 }
 
 async function getAuthenticatedUser(req) {
-  const token = bearerToken(req);
-  if (!token) return null;
-  const { data: { user }, error } = await supabaseAdmin.auth.getUser(token);
-  return error ? null : user;
+  return accountUser(bearerToken(req));
 }
 
 // These endpoints only issue and consume a short-lived signed server state.
@@ -261,15 +254,14 @@ app.post('/api/account-information/google-verification/complete', async (req, re
 // A narrow authenticated read endpoint keeps account_controls private while
 // allowing the normal home experience to explain browse-only suspension.
 app.get('/api/account-status', async (req, res) => {
-  const authHeader = req.headers.authorization || '';
-  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
+  const token = bearerToken(req);
 
   if (!token) {
     return res.json({ status: 'active', suspended: false });
   }
 
-  const { data: { user }, error: authError } = await supabaseAdmin.auth.getUser(token);
-  if (authError || !user) {
+  const user = await tokenUser(token);
+  if (!user) {
     return res.json({ status: 'active', suspended: false });
   }
 
@@ -282,12 +274,11 @@ app.get('/api/account-status', async (req, res) => {
 
 app.post('/api/listing-reports', async (req, res) => {
   const { listing_id: listingId, reason, details } = req.body || {};
-  const authHeader = req.headers.authorization || '';
-  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
+  const token = bearerToken(req);
   if (!token) return sendError(res, 401, 'Missing access token', ERROR_CODES.UNAUTHORIZED);
 
-  const { data: { user }, error: authError } = await supabaseAdmin.auth.getUser(token);
-  if (authError || !user) return sendError(res, 401, 'Invalid or expired session', ERROR_CODES.UNAUTHORIZED);
+  const user = await tokenUser(token);
+  if (!user) return sendError(res, 401, 'Invalid or expired session', ERROR_CODES.UNAUTHORIZED);
   if (await rejectSuspendedActivity(res, user.id)) return;
 
   try {
@@ -311,14 +302,7 @@ app.post('/api/listing-reports', async (req, res) => {
 
 app.post(['/support/tickets', '/api/support/tickets'], async (req, res) => {
   const { name, email, subject, message, priority = 'normal' } = req.body || {};
-  const authHeader = req.headers.authorization || '';
-  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
-
-  let authUser = null;
-  if (token) {
-    const { data: { user }, error: authError } = await supabaseAdmin.auth.getUser(token);
-    if (!authError) authUser = user;
-  }
+  const authUser = await tokenUser(bearerToken(req));
 
   let profileName = null;
   if (authUser && authUser.id) {
@@ -739,13 +723,8 @@ app.get('/api/health', (req, res) => {
 // (not an error) when there is no token — location endpoints allow
 // anonymous callers and just fall back to Level 1 Public data for them.
 async function getRequestingUserId(req) {
-  const authHeader = req.headers.authorization || '';
-  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
-  if (!token) return null;
-
-  const { data: { user }, error } = await supabaseAdmin.auth.getUser(token);
-  if (error || !user) return null;
-  return user.id;
+  const user = await tokenUser(bearerToken(req));
+  return user ? user.id : null;
 }
 
 // Google Maps Integration, Phase 1: the only routes allowed to read

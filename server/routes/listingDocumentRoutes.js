@@ -3,6 +3,7 @@
 const express = require('express');
 const { v4: uuidv4 } = require('uuid');
 const supabaseAdmin = require('../lib/supabaseClient');
+const { bearerToken, tokenUser } = require('../lib/requestUser');
 const { actAsHost } = require('../lib/team');
 const mediaStorageService = require('../lib/mediaStorageService');
 const { assertAllowedKeys, enumValue, number, text, uuid, ValidationError } = require('../lib/inputValidation');
@@ -41,11 +42,7 @@ function hasSupportedContent(buffer, mimeType) {
 }
 
 async function authenticatedUser(req) {
-  const header = req.headers.authorization || '';
-  const token = header.startsWith('Bearer ') ? header.slice(7) : null;
-  if (!token) return null;
-  const { data: { user }, error } = await supabaseAdmin.auth.getUser(token);
-  return error ? null : actAsHost(req, user);
+  return actAsHost(req, await tokenUser(bearerToken(req)));
 }
 
 async function listingForDocument(listingId) {

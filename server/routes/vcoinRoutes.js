@@ -2,6 +2,7 @@
 
 const express = require('express');
 const supabaseDefault = require('../lib/supabaseClient');
+const { bearerToken, accountUser } = require('../lib/requestUser');
 const { createPaystackClient } = require('../lib/paystackClient');
 const { applyVerifiedTransaction } = require('../lib/billingService');
 const { VCOIN_PACKS, vcoinWallet, creditVcoinPurchase } = require('../lib/vcoins');
@@ -17,11 +18,9 @@ function createVcoinRoutes({ supabaseAdmin = supabaseDefault, paystack = createP
   const router = express.Router();
   const callbackOrigin = resolvePaymentCallbackOrigin(baseUrl, { nodeEnv, port });
   const requireUser = async (req, res) => {
-    const header = req.headers.authorization || '';
-    const token = header.startsWith('Bearer ') ? header.slice(7) : null;
-    const { data, error } = token ? await supabaseAdmin.auth.getUser(token) : { data: {}, error: true };
-    if (error || !data || !data.user) { res.status(401).json({ error: 'Invalid or expired session' }); return null; }
-    return data.user;
+    const user = await accountUser(bearerToken(req), supabaseAdmin);
+    if (!user) { res.status(401).json({ error: 'Invalid or expired session' }); return null; }
+    return user;
   };
   const walletOrError = async (res, userId) => {
     try { return await vcoinWallet(supabaseAdmin, userId); }

@@ -2,6 +2,7 @@
 
 const express = require('express');
 const supabaseAdmin = require('../lib/supabaseClient');
+const { bearerToken, tokenUser } = require('../lib/requestUser');
 const { ValidationError, assertAllowedKeys, uuid, enumValue } = require('../lib/inputValidation');
 const { rejectSuspendedActor } = require('../lib/accountAccess');
 const { actAsHost } = require('../lib/team');
@@ -16,10 +17,8 @@ const router = express.Router();
 // Approving also posts a message from the host in the chat with the guest.
 router.post('/bookings/:bookingId/respond', async (req, res) => {
   try {
-    const header = req.headers.authorization || '';
-    const token = header.startsWith('Bearer ') ? header.slice(7) : null;
-    const { data: { user } = {}, error: authError } = token ? await supabaseAdmin.auth.getUser(token) : { data: {} };
-    if (authError || !user) return res.status(401).json({ error: 'Invalid or expired session' });
+    const user = await tokenUser(bearerToken(req));
+    if (!user) return res.status(401).json({ error: 'Invalid or expired session' });
     const host = await actAsHost(req, user, 'manager');
     if (!host) return res.status(403).json({ error: 'You can’t answer this company’s bookings.' });
     // The person signed in (the database's suspension check used auth.uid()),

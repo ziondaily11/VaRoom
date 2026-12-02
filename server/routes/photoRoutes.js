@@ -1,6 +1,7 @@
 const express = require('express');
 const { v4: uuidv4 } = require('uuid');
 const supabaseAdmin = require('../lib/supabaseClient');
+const { bearerToken, tokenUser } = require('../lib/requestUser');
 const { actAsHost } = require('../lib/team');
 const mediaStorageService = require('../lib/mediaStorageService');
 const mediaOptimizationService = require('../lib/mediaOptimizationService');
@@ -29,11 +30,7 @@ function hasImageSignature(buffer, mimeType) {
 }
 
 async function authenticatedUser(req) {
-  const header = req.headers.authorization || '';
-  const token = header.startsWith('Bearer ') ? header.slice(7) : null;
-  if (!token) return null;
-  const { data: { user }, error } = await supabaseAdmin.auth.getUser(token);
-  return error ? null : actAsHost(req, user);
+  return actAsHost(req, await tokenUser(bearerToken(req)));
 }
 
 async function requireHost(userId, res) {
@@ -280,12 +277,11 @@ router.get('/photos/:category/*', async (req, res) => {
       if (cached) return sendPublicPhotoRedirect(res, cached);
     }
     if (category === 'listing-photos') {
-      const authHeader = req.headers.authorization || '';
-      const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
+      const token = bearerToken(req);
       let userId = null;
       if (token) {
-        const { data: { user }, error: authError } = await supabaseAdmin.auth.getUser(token);
-        if (authError || !user) return res.status(401).json({ error: 'Invalid or expired session' });
+        const user = await tokenUser(token);
+        if (!user) return res.status(401).json({ error: 'Invalid or expired session' });
         userId = user.id;
       }
       if (key.includes('..') || key.includes('\\')) return res.sendStatus(404);

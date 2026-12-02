@@ -6,6 +6,7 @@
 
 const express = require('express');
 const supabaseAdmin = require('../lib/supabaseClient');
+const { bearerToken, tokenUser } = require('../lib/requestUser');
 const { actingHostId } = require('../lib/team');
 const { FEED_COLUMNS, syncFeed } = require('../lib/calendarSync');
 
@@ -17,11 +18,10 @@ function createCalendarSyncRoutes({ admin = supabaseAdmin, sync = syncFeed } = {
   const lastRun = new Map();
 
   router.post('/calendar/feeds/:id/sync', async (req, res) => {
-    const header = req.headers.authorization || '';
-    const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+    const token = bearerToken(req);
     if (!token) return res.status(401).json({ error: 'Missing access token' });
-    const { data: { user } = {}, error: authError } = await admin.auth.getUser(token);
-    if (authError || !user) return res.status(401).json({ error: 'Invalid or expired session' });
+    const user = await tokenUser(token, admin);
+    if (!user) return res.status(401).json({ error: 'Invalid or expired session' });
     if (!UUID.test(req.params.id)) return res.status(400).json({ error: 'Invalid link' });
     try {
       const hostId = await actingHostId(req, user.id, 'manager', admin);
