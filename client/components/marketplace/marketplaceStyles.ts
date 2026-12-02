@@ -16,6 +16,7 @@
 
 import { listingCardStyles } from '../listings/listingCardStyles';
 import { CATEGORY_STRIP_STYLES } from './CategoryStrip';
+import { pagerStyles } from '../ui/Pager';
 
 export const MARKETPLACE_STYLES = `
   .marketplace-page{
@@ -149,6 +150,7 @@ export const MARKETPLACE_STYLES = `
   }
 
   ${CATEGORY_STRIP_STYLES}
+  ${pagerStyles('.marketplace-page')}
   ${listingCardStyles('.marketplace-page')}
 
   @media (prefers-reduced-motion:reduce){

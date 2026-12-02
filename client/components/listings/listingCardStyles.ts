@@ -7,7 +7,8 @@
 // Cards aim for 280px wide: useCardGrid's ResizeObserver sets the column
 // count as CSS variables on the .grid; the minmax fallback gives the same
 // result before it runs. Their corners are a flat --mkt-card-radius at every
-// width, and the details panel sits close to the photo's bottom edge.
+// width, and the details panel sits an even 2cqw from the photo's bottom
+// and side edges.
 
 export const listingCardStyles = (scope: string): string => `
   ${scope} .image-fallback{ display:block; width:100%; height:100%; }
@@ -104,7 +105,7 @@ export const listingCardStyles = (scope: string): string => `
   [data-theme="dark"] ${scope} .card-category--teal{ color:#2DD4BF; }
 
   ${scope} .card-body{
-    position:absolute; z-index:2; left:4cqw; right:4cqw; bottom:2cqw;
+    position:absolute; z-index:2; left:2cqw; right:2cqw; bottom:2cqw;
     display:flex; align-items:flex-start; gap:3cqw; padding:4.4cqw 4.4cqw 4cqw;
     border-radius:clamp(8px, 3.4cqw, 10px); background:var(--mkt-panel-bg); color:var(--mkt-panel-ink);
     box-shadow:0 6px 18px rgba(15,19,24,.12);

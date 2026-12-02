@@ -14,14 +14,17 @@ export const CATEGORY_LABELS: Record<string, string> = {
 export const CATEGORIES = ['all', ...Object.keys(CATEGORY_LABELS)];
 
 /**
- * The category picker's photos — the same pictures onboarding shows for what
- * a host lists and a client is looking for (lib/onboarding). All has none:
- * it is the plain tile. Offices and Shops share onboarding's one picture.
+ * Shops and Offices are one choice for a guest, the way onboarding shows
+ * them, though a listing is still one or the other. A search may name this
+ * joined category; a listing never has it.
  */
-export const CATEGORY_IMAGES: Record<string, string> = {
-  airbnb: '/assets/bnb.jpg', hotel: '/assets/hote.jpg', venue: '/assets/event.jpg',
-  office: '/assets/officea.jpg', shop: '/assets/officea.jpg', property: '/assets/property-home.jpg',
-};
+export const OFFICE_SHOP = 'officeshop';
+
+/** The categories a search may name: the listing categories, and the joined one. */
+export const SEARCH_CATEGORY_LABELS: Record<string, string> = { ...CATEGORY_LABELS, [OFFICE_SHOP]: 'Shops & offices' };
+
+/** The listing categories a search category covers (the joined one covers two). */
+export const categoryKeys = (category: string): string[] => (category === OFFICE_SHOP ? ['office', 'shop'] : [category]);
 // Marketplace is for fast scanning, so it is paged (Discover is the
 // endless, social feed). Laptops and desktops: three full rows, whatever
 // the columns (9 at three, 12 at four, 18 at six). Phones and tablets, two
@@ -130,7 +133,7 @@ const first = <T,>(value: T | T[] | null | undefined): T | null => (Array.isArra
 
 export function normalizeCategory(value: unknown): string {
   const category = String(value || 'all').trim().toLowerCase();
-  return category === 'all' || Object.prototype.hasOwnProperty.call(CATEGORY_LABELS, category) ? category : 'all';
+  return category === 'all' || Object.prototype.hasOwnProperty.call(SEARCH_CATEGORY_LABELS, category) ? category : 'all';
 }
 
 /** The search seeded from the URL (client home's "Browse as Marketplace" sends q and category). */
@@ -373,7 +376,10 @@ export async function fetchListingPage(client: SupabaseClient, search: Marketpla
       .eq('availability_status', 'available')
       // Online only: within its Silver / Gold term or the host's plan (listings.live_until).
       .gt('live_until', now.toISOString());
-    if (search.category !== 'all') query = query.eq('category', search.category);
+    if (search.category !== 'all') {
+      const keys = categoryKeys(search.category);
+      query = keys.length > 1 ? query.in('category', keys) : query.eq('category', keys[0]);
+    }
     if (group) query = query.or(group);
     if (filter.purposes) {
       query = filter.includeNoPurpose

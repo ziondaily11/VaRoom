@@ -407,18 +407,18 @@ test('paged for fast scanning: three full rows on laptops and desktops, twelve o
 test('the pager: Previous, the numbers with the current page marked, Next; nothing for a single page', () => {
   const React = require('react');
   const { renderToStaticMarkup } = require('react-dom/server');
-  const Pager = loadTs(path.join(root, 'components', 'marketplace', 'Pager.tsx')).default;
+  const Pager = loadTs(path.join(root, 'components', 'ui', 'Pager.tsx')).default;
   const html = (props) => renderToStaticMarkup(React.createElement(Pager, { onPage: () => {}, ...props }));
   assert.equal(html({ page: 1, pages: 1, phone: false }), '');
   const desk = html({ page: 5, pages: 20, phone: false });
-  assert.match(desk, /^<nav class="mkt-pager" aria-label="Pages"><button type="button" class="mkt-pager-step" aria-label="Previous page">/);
+  assert.match(desk, /^<nav class="vr-pager" aria-label="Pages"><button type="button" class="vr-pager-step" aria-label="Previous page">/);
   assert.deepEqual([...desk.matchAll(/aria-label="Page (\d+)"/g)].map((m) => Number(m[1])), [1, 2, 3, 4, 5, 6, 7, 20]);
   assert.match(desk, /aria-label="Page 5" aria-current="page">5</);
-  assert.equal((desk.match(/mkt-pager-gap/g) || []).length, 1);
+  assert.equal((desk.match(/vr-pager-gap/g) || []).length, 1);
   const phone = html({ page: 5, pages: 20, phone: true });
   assert.deepEqual([...phone.matchAll(/aria-label="Page (\d+)"/g)].map((m) => Number(m[1])), [1, 4, 5, 6, 20], 'phones: one either side');
-  assert.match(html({ page: 1, pages: 3, phone: false }), /class="mkt-pager-step" disabled="" aria-label="Previous page"/);
-  assert.match(html({ page: 3, pages: 3, phone: false }), /class="mkt-pager-step" disabled="" aria-label="Next page"/);
+  assert.match(html({ page: 1, pages: 3, phone: false }), /class="vr-pager-step" disabled="" aria-label="Previous page"/);
+  assert.match(html({ page: 3, pages: 3, phone: false }), /class="vr-pager-step" disabled="" aria-label="Next page"/);
 });
 
 test('a page past the end (an old link): the server refuses the range, so the first page gives the total and the page moves to the last one', async () => {
@@ -434,4 +434,49 @@ test('a page past the end (an old link): the server refuses the range, so the fi
   assert.deepEqual({ ...page, listings: [...page.listings] }, { listings: [], total: 10 });
   assert.deepEqual(ranges, [[72, 80], [0, 8]]);
   assert.match(read('pages', 'marketplace.tsx'), /if \(page > pages && result\.listings\.length === 0\) \{ goToPage\(pages, \{ replace: true \}\); return; \}/);
+});
+
+test('the picker: Shops and Offices are one tile over both categories, Property is split into Buy and Rent', async () => {
+  const tiles = loadTs(path.join(root, 'lib', 'marketplace', 'categoryTiles.ts'));
+  const drill = loadTs(path.join(root, 'lib', 'marketplace', 'drilldown.ts'));
+
+  // The top row: All, the three single categories, the joined one, then Buy and Rent.
+  assert.deepEqual(tiles.PICKER_TILES.map((t) => t.value), ['all', 'airbnb', 'hotel', 'venue', 'officeshop', 'buy', 'rent']);
+  assert.deepEqual(tiles.PICKER_TILES.filter((t) => !t.image).map((t) => t.value), ['all'], 'only All is a plain tile');
+  const buy = tiles.PICKER_TILES.find((t) => t.value === 'buy');
+  const rent = tiles.PICKER_TILES.find((t) => t.value === 'rent');
+  assert.deepEqual([buy.category, buy.path], ['property', ['buy']], 'Buy is Property with the purpose already chosen');
+  assert.deepEqual([rent.category, rent.path], ['property', ['rent']]);
+  assert.notEqual(buy.image, rent.image, 'Buy and Rent have their own pictures');
+
+  // The selected tile follows the search, so Back and a shared link light the right one.
+  assert.equal(tiles.selectedTile('property', ['buy']), 'buy');
+  assert.equal(tiles.selectedTile('property', ['rent', 'apartment']), 'rent');
+  assert.equal(tiles.selectedTile('property', []), '', 'a bare category link selects no tile');
+  assert.equal(tiles.selectedTile('officeshop', []), 'officeshop');
+  assert.equal(tiles.selectedTile('all', []), 'all');
+
+  // Choosing Buy goes straight to the property type, skipping the purpose step.
+  assert.equal(drill.currentStep('property', ['buy']).step.key, 'type');
+  // The joined tile's one step lists the office types then the shop types.
+  const subtypes = drill.currentStep('officeshop', []).step.options.map(([value]) => value);
+  assert.deepEqual(subtypes.slice(0, 5), ['private_office', 'shared_office', 'serviced_office', 'coworking_desk', 'meeting_room']);
+  assert.ok(subtypes.includes('showroom') && subtypes.includes('mall_unit'), 'the shop types are reachable too');
+
+  // Every office type and every property type has its own picture.
+  assert.deepEqual(subtypes.slice(0, 5).filter((v) => !tiles.stepImage('subtype', v)), [], 'the office types all have pictures');
+  const types = drill.currentStep('property', ['buy']).step.options.map(([value]) => value);
+  assert.deepEqual(types.filter((v) => !tiles.stepImage('type', v)), [], 'the property types all have pictures');
+
+  // The joined category asks the database for both, and is a category a link may name.
+  assert.deepEqual(mkt.categoryKeys('officeshop'), ['office', 'shop']);
+  assert.deepEqual(mkt.categoryKeys('hotel'), ['hotel']);
+  assert.equal(mkt.searchFromQuery({ category: 'officeshop' }).category, 'officeshop');
+  const client = fakeClient({ data: [listing()], error: null, count: 2 });
+  await mkt.fetchListingPage(client, { q: '', category: 'officeshop', guests: '', path: [] }, 1, 9);
+  assert.deepEqual(client.calls.find((c) => c[0] === 'in' && c[1] === 'category'), ['in', 'category', ['office', 'shop']]);
+  assert.equal(client.calls.find((c) => c[0] === 'eq' && c[1] === 'category'), undefined, 'never one category');
+  // A listing still carries its own category on its card.
+  assert.equal(mkt.categoryLabel('shop'), 'Shops');
+  assert.equal(mkt.SEARCH_CATEGORY_LABELS.officeshop, 'Shops & offices');
 });

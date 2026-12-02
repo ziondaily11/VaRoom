@@ -9,11 +9,12 @@ import { accountRole } from '../lib/types/profile';
 import { toggleBookmark } from '../lib/bookmarks/bookmarks';
 import { useSavedListingIds } from '../lib/bookmarks/useSavedListingIds';
 import {
-  CATEGORIES, CATEGORY_IMAGES, CATEGORY_LABELS, emptyMessage, fetchListingPage, getCachedPage, getListScroll, orderListings, pageCount, pageFromQuery, pageSizeFor,
-  PHONE_QUERY, preferredCategories, searchFromQuery, searchPath, searchSummary, setCachedPage, setListScroll, type ListingPage, type MarketplaceListing,
+  emptyMessage, fetchListingPage, getCachedPage, getListScroll, orderListings, pageCount, pageFromQuery, pageSizeFor,
+  PHONE_QUERY, preferredCategories, searchFromQuery, SEARCH_CATEGORY_LABELS, searchPath, searchSummary, setCachedPage, setListScroll, type ListingPage, type MarketplaceListing,
   type MarketplaceSearch,
 } from '../lib/marketplace/marketplace';
 import { choose, crumbs, currentStep, encodeTrail, pathQuery } from '../lib/marketplace/drilldown';
+import { PICKER_TILES, selectedTile, stepImage } from '../lib/marketplace/categoryTiles';
 import TrailNav, { TRAIL_STYLES } from '../components/marketplace/TrailNav';
 import {
   distanceLabel, forgetViewerPoint, listingDistanceKm, NEAR_PROBLEMS, readViewerPoint, rememberViewerPoint, requestViewerPoint, type ViewerPoint,
@@ -23,7 +24,7 @@ import CategoryStrip, { type CategoryTile } from '../components/marketplace/Cate
 import MenuButton from '../components/shell/MenuButton';
 import { MARKETPLACE_STYLES } from '../components/marketplace/marketplaceStyles';
 import { useCardGrid } from '../components/marketplace/useCardGrid';
-import Pager, { PAGER_STYLES } from '../components/marketplace/Pager';
+import Pager from '../components/ui/Pager';
 
 // Marketplace (migrated from legacy-pages/marketplace.html): every publicly
 // listed space, searchable and by category, for visitors, clients and
@@ -52,12 +53,8 @@ const SEARCH_DELAY_MS = 350;
 /** How long the first-load card reveal runs (rows arriving later appear at once). */
 const REVEAL_MS = 800;
 
-/** The category picker's tiles: All, then each category with its onboarding photo. */
-const CATEGORY_TILES: CategoryTile[] = CATEGORIES.map((category) => ({
-  value: category,
-  label: category === 'all' ? 'All' : CATEGORY_LABELS[category],
-  image: CATEGORY_IMAGES[category],
-}));
+/** The picker's tiles (lib/marketplace/categoryTiles), as the strip draws them. */
+const CATEGORY_TILES: CategoryTile[] = PICKER_TILES.map(({ value, label, image }) => ({ value, label, image }));
 
 /** Whether the screen is a phone or tablet (the page size changes there); null before the browser says. */
 function usePhone(): boolean | null {
@@ -322,12 +319,15 @@ export default function MarketplacePage() {
   };
 
   const active = useMemo<MarketplaceSearch>(() => search || { q: '', category: 'all', guests: '', path: [] }, [search]);
-  const chooseCategory = (category: string) => runSearch({ ...active, category, path: [] }, { step: true });
+  const chooseTile = (value: string) => {
+    const tile = PICKER_TILES.find((option) => option.value === value);
+    if (tile) runSearch({ ...active, category: tile.category, path: [...tile.path] }, { step: true });
+  };
   const path = searchPath(active);
   const stepRow = currentStep(active.category, path);
   const chooseStep = (index: number, value: string) => runSearch({ ...active, path: choose(path, index, value) }, { step: true });
   const words: Record<string, string> = { q: active.q, guests: active.guests };
-  const trail = crumbs(active.category, CATEGORY_LABELS[active.category] || active.category, path, words);
+  const trail = crumbs(active.category, SEARCH_CATEGORY_LABELS[active.category] || active.category, path, words);
   /** A breadcrumb part goes back to that step here (Marketplace, the category, then each step). */
   const backTo = (index: number) => {
     if (index === 0) runSearch({ ...active, category: 'all', path: [] }, { step: true });
@@ -380,7 +380,7 @@ export default function MarketplacePage() {
       <Head>
         <title>Marketplace · VaRoom</title>
       </Head>
-      <style dangerouslySetInnerHTML={{ __html: MARKETPLACE_STYLES + TRAIL_STYLES + PAGER_STYLES }} />
+      <style dangerouslySetInnerHTML={{ __html: MARKETPLACE_STYLES + TRAIL_STYLES }} />
       <div className={`marketplace-page${isPublic ? ' public-marketplace' : ''}`}>
         {isPublic && (
           <div className="mkt-visitor">
@@ -415,7 +415,7 @@ export default function MarketplacePage() {
               <CategoryStrip
                 key={`${active.category}-${stepRow.index}`}
                 label={stepRow.step.label}
-                tiles={stepRow.step.options.map(([value, label]) => ({ value, label }))}
+                tiles={stepRow.step.options.map(([value, label]) => ({ value, label, image: stepImage(stepRow.step.key, value) }))}
                 active={path[stepRow.index] || ''}
                 controls="results-grid"
                 stepKey={stepRow.step.key}
@@ -425,9 +425,9 @@ export default function MarketplacePage() {
               <CategoryStrip
                 label="Property categories"
                 tiles={CATEGORY_TILES}
-                active={active.category}
+                active={selectedTile(active.category, path)}
                 controls="results-grid"
-                onPick={chooseCategory}
+                onPick={chooseTile}
               />
             )}
           </div>
