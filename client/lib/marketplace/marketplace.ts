@@ -211,6 +211,12 @@ export function isPreferred(listing: MarketplaceListing, preferred: string[]): b
   return listingMatchesInterests({ category: listing.category, purpose: listing.listing_purpose || (details && details.listing_purpose) || null }, preferred);
 }
 
+/** The listings matching the interests first, then the rest, each keeping its order; and how many match. */
+export function picksFirst(listings: MarketplaceListing[], interests: readonly string[]): { listings: MarketplaceListing[]; matches: number } {
+  const picked = interests.length ? listings.filter((listing) => isPreferred(listing, [...interests])) : [];
+  return { listings: [...picked, ...listings.filter((listing) => !picked.includes(listing))], matches: picked.length };
+}
+
 /** Preferred categories first while browsing all without a search, then Gold before Silver and the rest, then newest posted. */
 export function orderListings(listings: MarketplaceListing[], search: MarketplaceSearch, preferred: string[]): MarketplaceListing[] {
   const seen = new Set<string>();
@@ -243,11 +249,63 @@ export interface ListingPage {
 }
 
 /**
- * One page (`page` from 1, `size` listings) of publicly listed spaces:
- * active, available and within any paid term, with the total for the pager
- * counted in the same request.
+ * PostgREST filters that split listings into those matching a client's
+ * interests (the isPreferred rule; property without a purpose counts as to
+ * let) and the rest. Every listing is in exactly one of the two.
  */
-export async function fetchListingPage(client: SupabaseClient, search: MarketplaceSearch, page: number, size: number, now: Date = new Date()): Promise<ListingPage> {
+export function interestGroups(preferred: readonly string[]): { match: string; rest: string } | null {
+  if (!preferred.length) return null;
+  const wholeProperty = preferred.includes('property');
+  const whole = preferred.filter((key) => key !== 'buy' && key !== 'rent' && key !== 'property').concat(wholeProperty ? ['property'] : []);
+  const match = whole.length ? [`category.in.(${whole.join(',')})`] : [];
+  const rest = [`category.not.in.(${Array.from(new Set([...whole, 'property'])).join(',')})`, 'category.is.null'];
+  const rent = preferred.includes('rent');
+  const purposes = Array.from(new Set([...(preferred.includes('buy') ? ['sale', 'both'] : []), ...(rent ? ['rent', 'both'] : [])])).join(',');
+  if (!wholeProperty && purposes) {
+    // Property by purpose; one with no purpose is to let.
+    match.push(`and(category.eq.property,${rent ? `or(listing_purpose.in.(${purposes}),listing_purpose.is.null)` : `listing_purpose.in.(${purposes})`})`);
+    rest.push(`and(category.eq.property,${rent ? `listing_purpose.not.in.(${purposes})` : `or(listing_purpose.not.in.(${purposes}),listing_purpose.is.null)`})`);
+  } else if (!wholeProperty) rest.push('category.eq.property');
+  return { match: match.join(','), rest: rest.join(',') };
+}
+
+type RowsResult = { data: unknown[] | null; error: { code?: string } | null; count: number | null };
+type RowsFrom = (start: number, rows?: number, group?: string | null, head?: boolean) => PromiseLike<RowsResult>;
+
+/** A page of the matching listings first, then the rest: one request round when the matches fill it, two when it reaches the rest. */
+async function groupedPage(offset: number, size: number, groups: { match: string; rest: string }, rowsFrom: RowsFrom): Promise<ListingPage> {
+  const [matched, restHead] = await Promise.all([rowsFrom(offset, size, groups.match), rowsFrom(0, 1, groups.rest, true)]);
+  if (restHead.error) throw restHead.error;
+  let rows: MarketplaceListing[] = [];
+  let matchCount: number;
+  if (matched.error && matched.error.code === 'PGRST103') {
+    // A later page, past the matches: only how many there are is needed.
+    const counted = await rowsFrom(0, 1, groups.match, true);
+    if (counted.error) throw counted.error;
+    matchCount = counted.count || 0;
+  } else if (matched.error) {
+    throw matched.error;
+  } else {
+    rows = (matched.data || []) as unknown as MarketplaceListing[];
+    matchCount = typeof matched.count === 'number' ? matched.count : offset + rows.length;
+  }
+  const total = matchCount + (restHead.count || 0);
+  if (rows.length < size && offset + rows.length < total) {
+    const more = await rowsFrom(Math.max(0, offset - matchCount), size - rows.length, groups.rest);
+    if (more.error) throw more.error;
+    rows = rows.concat((more.data || []) as unknown as MarketplaceListing[]);
+  }
+  return { listings: rows, total };
+}
+
+/**
+ * One page (`page` from 1, `size` listings) of publicly listed spaces:
+ * active, available and within any paid term, with the total for the pager.
+ * In the default view (all categories, no search) a client's interests come
+ * first across every page: the matching listings, then the rest, each in
+ * the usual order.
+ */
+export async function fetchListingPage(client: SupabaseClient, search: MarketplaceSearch, page: number, size: number, now: Date = new Date(), preferred: readonly string[] = []): Promise<ListingPage> {
   const offset = (Math.max(1, page) - 1) * size;
   const filter = pathFilter(search.category, searchPath(search));
   const guests = parseInt(search.guests, 10);
@@ -256,17 +314,19 @@ export async function fetchListingPage(client: SupabaseClient, search: Marketpla
   // only the details inside each listing and leave the listings (and the
   // pager's count) untouched.
   const filtersDetails = Boolean(filter.propertyType || filter.sizeOrType || minGuests);
-  const rowsFrom = (start: number) => {
+  const term = searchTerm(search.q);
+  const rowsFrom = (start: number, rows: number = size, group: string | null = null, head = false) => {
     let query = client
       .from('listings')
       // A filter on the details row (a drill-down step, or guests) must narrow the listings themselves, so it joins them (!inner).
-      .select(filtersDetails ? MARKETPLACE_SELECT.replace('listing_booking_details(*)', 'listing_booking_details!inner(*)') : MARKETPLACE_SELECT, { count: 'exact' })
-      .range(start, start + size - 1)
+      .select(filtersDetails ? MARKETPLACE_SELECT.replace('listing_booking_details(*)', 'listing_booking_details!inner(*)') : MARKETPLACE_SELECT, head ? { count: 'exact', head } : { count: 'exact' })
+      .range(start, start + rows - 1)
       .eq('moderation_status', 'active')
       .eq('availability_status', 'available')
       // Online only: within its Silver / Gold term or the host's plan (listings.live_until).
       .gt('live_until', now.toISOString());
     if (search.category !== 'all') query = query.eq('category', search.category);
+    if (group) query = query.or(group);
     if (filter.purposes) {
       query = filter.includeNoPurpose
         ? query.or(`listing_purpose.in.(${filter.purposes.join(',')}),listing_purpose.is.null`)
@@ -274,7 +334,6 @@ export async function fetchListingPage(client: SupabaseClient, search: Marketpla
     }
     if (filter.propertyType) query = query.eq('listing_booking_details.property_type', filter.propertyType);
     if (filter.sizeOrType) query = query.ilike('listing_booking_details.size_or_type', filter.sizeOrType);
-    const term = searchTerm(search.q);
     if (term) query = query.or(`title.ilike.%${term}%,location_text.ilike.%${term}%,category.ilike.%${term}%`);
     // A place that has not said how many guests it takes still matches (an
     // office or a shop never does): this rules out the ones too small, not the
@@ -285,6 +344,9 @@ export async function fetchListingPage(client: SupabaseClient, search: Marketpla
     // Gold listings (tier_rank 1) come before Silver and every other listing, newest posted first within each.
     return query.order('tier_rank', { ascending: false }).order('live_since', { ascending: false, nullsFirst: false });
   };
+  // Only the default view ranks interests (it has no other top-level filter to combine with).
+  const groups = search.category === 'all' && !term ? interestGroups(preferred) : null;
+  if (groups) return groupedPage(offset, size, groups, rowsFrom);
   const { data, error, count } = await rowsFrom(offset);
   // A page past the end (an old link, fewer places now): the server refuses the range,
   // so the first page says how many there are, and the page moves to the last one.
@@ -300,19 +362,19 @@ export async function fetchListingPage(client: SupabaseClient, search: Marketpla
   return { listings, total: typeof count === 'number' ? count : offset + listings.length };
 }
 
-// Recent pages per search, for returning to the Marketplace (public data).
+// Recent pages per search and interests (the order differs per client), for returning to the Marketplace (public data).
 const PAGE_TTL_MS = 2 * 60 * 1000;
 const pages = new Map<string, { page: ListingPage; at: number }>();
 
-export const pageKey = (search: MarketplaceSearch, page: number, size: number) => JSON.stringify([search.q, search.category, search.guests, searchPath(search), page, size]);
+export const pageKey = (search: MarketplaceSearch, page: number, size: number, preferred: readonly string[] = []) => JSON.stringify([search.q, search.category, search.guests, searchPath(search), page, size, preferred]);
 
-export function getCachedPage(search: MarketplaceSearch, page: number, size: number, now: number = Date.now()): ListingPage | null {
-  const entry = pages.get(pageKey(search, page, size));
+export function getCachedPage(search: MarketplaceSearch, page: number, size: number, preferred: readonly string[] = [], now: number = Date.now()): ListingPage | null {
+  const entry = pages.get(pageKey(search, page, size, preferred));
   return entry && now - entry.at < PAGE_TTL_MS ? entry.page : null;
 }
 
-export function setCachedPage(search: MarketplaceSearch, page: number, size: number, value: ListingPage, now: number = Date.now()): void {
-  pages.set(pageKey(search, page, size), { page: value, at: now });
+export function setCachedPage(search: MarketplaceSearch, page: number, size: number, value: ListingPage, preferred: readonly string[] = [], now: number = Date.now()): void {
+  pages.set(pageKey(search, page, size, preferred), { page: value, at: now });
   if (pages.size > 60) pages.delete(pages.keys().next().value as string);
 }
 

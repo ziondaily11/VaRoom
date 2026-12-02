@@ -150,11 +150,109 @@ test('newest first; a looking-soon client sees their categories first only in th
 test('recent pages are reused for two minutes', () => {
   const search = { q: '', category: 'all', guests: '' };
   const page = { listings: [listing()], total: 1 };
-  mkt.setCachedPage(search, 2, 9, page, 1000);
-  assert.equal(mkt.getCachedPage(search, 2, 9, 1000 + 119000), page);
-  assert.equal(mkt.getCachedPage(search, 2, 9, 1000 + 121000), null);
-  assert.equal(mkt.getCachedPage({ ...search, category: 'hotel' }, 2, 9, 1000), null);
-  assert.equal(mkt.getCachedPage(search, 2, 12, 1000), null, 'another page size is another page');
+  mkt.setCachedPage(search, 2, 9, page, ['hotel'], 1000);
+  assert.equal(mkt.getCachedPage(search, 2, 9, ['hotel'], 1000 + 119000), page);
+  assert.equal(mkt.getCachedPage(search, 2, 9, ['hotel'], 1000 + 121000), null);
+  assert.equal(mkt.getCachedPage({ ...search, category: 'hotel' }, 2, 9, ['hotel'], 1000), null);
+  assert.equal(mkt.getCachedPage(search, 2, 12, ['hotel'], 1000), null, 'another page size is another page');
+  assert.equal(mkt.getCachedPage(search, 2, 9, [], 1000), null, 'other interests order the pages differently');
+});
+
+// Evaluates the PostgREST filter subset interestGroups writes, on one row.
+function rowMatches(filter, row) {
+  const split = (text) => {
+    const parts = [];
+    let depth = 0; let start = 0;
+    for (let i = 0; i < text.length; i += 1) {
+      if (text[i] === '(') depth += 1;
+      else if (text[i] === ')') depth -= 1;
+      else if (text[i] === ',' && depth === 0) { parts.push(text.slice(start, i)); start = i + 1; }
+    }
+    return parts.concat(text.slice(start));
+  };
+  const one = (cond) => {
+    const group = cond.match(/^(and|or)\((.*)\)$/);
+    if (group) return group[1] === 'and' ? split(group[2]).every(one) : split(group[2]).some(one);
+    const [, field, not, op, value] = cond.match(/^(\w+)\.(not\.)?(eq|in|is)\.(.*)$/);
+    const v = row[field] ?? null;
+    let result;
+    if (op === 'is') result = v === null;
+    else if (op === 'eq') result = v !== null && v === value;
+    else result = v !== null && value.slice(1, -1).split(',').includes(v);
+    // SQL: NOT on a null value is still not true.
+    return not ? (op === 'is' ? !result : v !== null && !result) : result;
+  };
+  return split(filter).some(one);
+}
+
+test('interests first across every page: the two filters split every listing exactly once, by the card rule', () => {
+  const rows = [];
+  for (const category of ['airbnb', 'hotel', 'venue', 'office', 'shop', 'property', null]) {
+    for (const purpose of ['rent', 'sale', 'both', 'lease', null]) rows.push({ category, listing_purpose: purpose });
+  }
+  const picks = [['hotel'], ['buy'], ['rent'], ['buy', 'rent'], ['property'], ['airbnb', 'buy'], ['office', 'rent', 'venue'], ['airbnb', 'hotel', 'buy', 'rent', 'office', 'venue']];
+  for (const preferred of picks) {
+    const { match, rest } = mkt.interestGroups(preferred);
+    for (const row of rows) {
+      const inMatch = rowMatches(match, row);
+      assert.notEqual(inMatch, rowMatches(rest, row), `${preferred} / ${row.category} ${row.listing_purpose}: in exactly one group`);
+      if (row.category) assert.equal(inMatch, mkt.isPreferred(listing({ ...row, listing_booking_details: [] }), preferred), `${preferred} / ${row.category} ${row.listing_purpose}: same as the card rule`);
+    }
+  }
+  assert.equal(mkt.interestGroups([]), null);
+});
+
+// Serves the default view from two in-memory groups, as PostgREST would (count, range, 416 past the end).
+function groupedClient(match, rest) {
+  const calls = [];
+  return {
+    calls,
+    from() {
+      const q = { group: null, head: false, start: 0, end: 0 };
+      const builder = new Proxy({}, {
+        get(_, prop) {
+          if (prop === 'then') {
+            return (resolve) => {
+              calls.push({ ...q });
+              const rows = q.group && q.group.startsWith('category.not.in') ? rest : match;
+              if (q.start > 0 && q.start >= rows.length) return resolve({ data: null, error: { code: 'PGRST103' }, count: null });
+              resolve({ data: q.head ? null : rows.slice(q.start, q.end + 1), error: null, count: rows.length });
+            };
+          }
+          return (...args) => {
+            if (prop === 'select') q.head = Boolean(args[1] && args[1].head);
+            if (prop === 'range') { q.start = args[0]; q.end = args[1]; }
+            if (prop === 'or' && !args[1]) q.group = args[0];
+            return builder;
+          };
+        },
+      });
+      return builder;
+    },
+  };
+}
+
+test('a page spans the matches and then the rest; the total counts both; later pages skip the matches', async () => {
+  const all = { q: '', category: 'all', guests: '', path: [] };
+  const match = Array.from({ length: 5 }, (_, i) => listing({ id: `m${i}`, category: 'hotel' }));
+  const rest = Array.from({ length: 7 }, (_, i) => listing({ id: `r${i}`, category: 'office' }));
+  const ids = (page) => page.listings.map((l) => l.id);
+  let client = groupedClient(match, rest);
+  let page = await mkt.fetchListingPage(client, all, 1, 4, undefined, ['hotel']);
+  assert.deepEqual(ids(page), ['m0', 'm1', 'm2', 'm3']);
+  assert.equal(page.total, 12);
+  assert.equal(client.calls.length, 2, 'matches fill the page: one round (rows and the rest counted together)');
+  page = await mkt.fetchListingPage(groupedClient(match, rest), all, 2, 4, undefined, ['hotel']);
+  assert.deepEqual(ids(page), ['m4', 'r0', 'r1', 'r2']);
+  page = await mkt.fetchListingPage(groupedClient(match, rest), all, 3, 4, undefined, ['hotel']);
+  assert.deepEqual(ids(page), ['r3', 'r4', 'r5', 'r6'], 'past the matches: the rest from where page 2 stopped');
+  page = await mkt.fetchListingPage(groupedClient(match, rest), all, 4, 4, undefined, ['hotel']);
+  assert.deepEqual(page, { listings: [], total: 12 }, 'past the end: empty with the total, so the page moves back');
+  // A search or a category keeps the usual single query.
+  client = groupedClient(match, rest);
+  await mkt.fetchListingPage(client, { ...all, category: 'hotel' }, 1, 4, undefined, ['hotel']);
+  assert.equal(client.calls.length, 1);
+  assert.equal(client.calls[0].group, null);
 });
 
 test('bookmarks: loaded once per account, shared, optimistic with rollback, cleared on sign-out', async () => {
@@ -295,7 +393,9 @@ test('paged for fast scanning: three full rows on laptops and desktops, twelve o
   assert.match(page, /const pageSize = columns !== null && phone !== null \? pageSizeFor\(columns, phone\) : null;/);
   assert.match(page, /const page = router\.isReady \? pageFromQuery\(router\.query\.page\) : 1;/);
   // The next page waits in the cache, so Next is instant.
-  assert.match(page, /if \(page < pages && !getCachedPage\(search, page \+ 1, pageSize\)\) \{\s*fetchListingPage\(client, search, page \+ 1, pageSize\)/);
+  assert.match(page, /if \(page < pages && !getCachedPage\(search, page \+ 1, pageSize, preferred\)\) \{\s*fetchListingPage\(client, search, page \+ 1, pageSize, undefined, preferred\)/);
+  // The client's interests order every page, so the first request waits for the account.
+  assert.match(page, /if \(!search \|\| !pageSize \|\| !accountKnown\) return undefined;/);
   // A column more or fewer keeps the first listing that was showing.
   assert.match(page, /const next = Math\.floor\(\(\(page - 1\) \* previous\) \/ pageSize\) \+ 1;/);
   assert.match(page, /if \(page > pages && result\.listings\.length === 0\) \{ goToPage\(pages, \{ replace: true \}\); return; \}/, 'past the end: the last page');
