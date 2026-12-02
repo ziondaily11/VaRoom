@@ -61,6 +61,8 @@ interface Props {
   onSave: (listingId: string) => void;
   /** Present on the owner's own profile: replaces the save button. */
   owner?: CardOwnerControls;
+  /** A look-only card (behind client onboarding): photos only, no video lookup. */
+  preview?: boolean;
 }
 
 /** One photo slide, with its own loading and failure states. */
@@ -83,7 +85,7 @@ function CardPhoto({ url, alt, fallback, eager }: { url: string; alt: string; fa
   );
 }
 
-export default function MarketplaceCard({ listing, saved, token, onOpen, onSave, owner }: Props) {
+export default function MarketplaceCard({ listing, saved, token, onOpen, onSave, owner, preview = false }: Props) {
   const mediaRef = useRef<HTMLDivElement>(null);
   const slidesRef = useRef<HTMLDivElement>(null);
   const [slide, setSlide] = useState(0);
@@ -94,7 +96,7 @@ export default function MarketplaceCard({ listing, saved, token, onOpen, onSave,
 
   useEffect(() => {
     const element = mediaRef.current;
-    if (!element) return undefined;
+    if (!element || preview) return undefined;
     let cancelled = false;
     const stop = observeNearView(element, () => {
       setVideoPending(true);

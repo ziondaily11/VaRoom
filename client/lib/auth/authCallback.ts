@@ -1,6 +1,6 @@
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import { getSafeRedirect } from '../safeRedirect';
-import { startPageFor } from '../navigation/startPage';
+import { signInHome } from '../navigation/startPage';
 
 // What /auth-callback does after a Google sign-in or adding a Google account
 // (migrated from legacy-pages/auth-callback.html; email sign-up and password
@@ -50,13 +50,10 @@ export interface AuthCallbackEnv {
 
 type Role = 'host' | 'client';
 
-/** Where a signed-in account goes: onboarding, the requested page, a host's pinned start page, or the role's home. */
+/** Where a signed-in account goes: onboarding, the requested page, then signInHome (a host's pin or Host Home; clients Marketplace). */
 export function roleDestination(role: string, onboardingCompleted: boolean, redirect: string, startPage: string | null = null): string {
   if (!onboardingCompleted) return `/onboarding${redirect ? `?redirect=${encodeURIComponent(redirect)}` : ''}`;
-  if (redirect) return redirect;
-  const pinned = startPageFor({ role, start_page: startPage });
-  if (pinned) return pinned;
-  return role === 'host' ? '/host-home' : '/client-home';
+  return redirect || signInHome({ role, start_page: startPage });
 }
 
 function read(storage: AuthCallbackEnv['storage'], key: string): string | null {

@@ -1,7 +1,6 @@
 import React, { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useRef, useState } from 'react';
 import { usePresence } from '../../lib/motion/usePresence';
 import { DURATION, exitMs } from '../../lib/motion/tokens';
-import { HomeBackdrop } from './HomeBackdrop';
 import { constrainCrop, cropDraw, MESSAGES, PHOTO_MAX_BYTES, startCrop, type Crop, type Tile } from '../../lib/onboarding/onboarding';
 
 // Onboarding building blocks: icons, the layout (one centred column with the
@@ -26,9 +25,9 @@ export const BackIcon = () => svg(20, <path d="M15 5l-7 7 7 7" />, 2.2);
 /** How the step got here: forward slides in from the right, back from the left; null on first paint. */
 export type StepDirection = 'forward' | 'back' | null;
 
-export function OnboardingLayout({ home, progress, onBack, backLabel = 'Back', stageKey, direction, wide = false, children }: {
-  /** Onboarding: whose home shows, blurred, behind the card (Become a Host sits over the real one). */
-  home?: 'host' | 'client';
+export function OnboardingLayout({ backdrop, progress, onBack, backLabel = 'Back', stageKey, direction, wide = false, children }: {
+  /** Onboarding: the page the account lands on, behind the card (Become a Host sits over the real one). */
+  backdrop?: React.ReactNode;
   /** 0–1: the share of onboarding done (the account counts as the first step). */
   progress: number;
   /** The step before this one; no arrow when there is none. */
@@ -43,8 +42,8 @@ export function OnboardingLayout({ home, progress, onBack, backLabel = 'Back', s
 }) {
   const percent = Math.round(Math.max(0, Math.min(1, progress)) * 100);
   return (
-    <div className={`onb${home ? ' has-home' : ''}`}>
-      {home && <HomeBackdrop role={home} />}
+    <div className={`onb${backdrop ? ' has-home' : ''}`}>
+      {backdrop}
       <main className="onb-main">
         <div className={`onb-flow${wide ? ' is-wide' : ''}`}>
           <div className="onb-topbar">

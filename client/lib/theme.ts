@@ -9,7 +9,7 @@ export const LIGHT_WHITE = '#FAFAFA';
 export const FIXED_THEME_ATTR = 'data-theme-fixed';
 
 /** Pages that always render light, whatever the saved preference. (Property News follows the theme: it has its own dark newspaper.) */
-export const FORCED_LIGHT_ROUTES = ['/', '/payments', '/privacy', '/terms'];
+export const FORCED_LIGHT_ROUTES = ['/', '/payments', '/privacy', '/terms', '/onboarding'];
 const FORCED_LIGHT_PREFIXES: string[] = [];
 
 /** Pages designed dark-first: dark unless the user chose Light in Settings. */

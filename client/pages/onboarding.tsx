@@ -4,14 +4,16 @@ import { useRouter } from 'next/router';
 import { useAuth } from '../lib/auth/AuthProvider';
 import { getSupabaseClient } from '../lib/supabase/client';
 import { loginUrl } from '../lib/safeRedirect';
+import { signInHome } from '../lib/navigation/startPage';
 import { accountRole } from '../lib/types/profile';
 import { resolveAvatarUrl, PHOTO_WIDTH } from '../components/resolveStoredPhotoUrl';
 import {
   destination, discoverNameValid, hostStepKey, onboardingRedirect, photoAllowsFinish, initialHostStep, initialInterests, initialNiche, loadHostExtras, locationValid,
-  phoneForInput, phoneValid, readListingDraft, roleHome, saveAvatar, writeListingDraft,
+  phoneForInput, phoneValid, readListingDraft, saveAvatar, writeListingDraft,
   type Category, type HostExtras, type Interest,
 } from '../lib/onboarding/onboarding';
 import { HomeBackdrop } from '../components/onboarding/HomeBackdrop';
+import { MarketplaceBackdrop } from '../components/onboarding/MarketplaceBackdrop';
 import { OnboardingLayout, type PhotoState, type StepDirection } from '../components/onboarding/OnboardingParts';
 import {
   ClientStep, HostListingStep, HostProfileStep, PhotoUploadNotice, type PhotoUpload, type ProfileDraft,
@@ -27,6 +29,8 @@ import { ONBOARDING_STYLES } from '../components/onboarding/onboardingStyles';
 
 const storage = () => { try { return window.localStorage; } catch { return null; } };
 const session = () => { try { return window.sessionStorage; } catch { return null; } };
+
+const NO_INTERESTS: Interest[] = [];
 
 type ListingDraft = { niche: Category | null; name: string };
 
@@ -75,7 +79,7 @@ export default function OnboardingPage() {
       if (recheck === 'done') void router.replace(loginUrl(router.asPath));
       return;
     }
-    if (profile.onboarding_completed) void router.replace(redirect || roleHome(role));
+    if (profile.onboarding_completed) void router.replace(redirect || signInHome(profile));
   }, [router, router.isReady, status, profile, profileError, role, redirect, leaving, recheck, refreshProfile]);
 
   // Hosts: the rest of their profile, and which step to resume.
@@ -171,7 +175,7 @@ export default function OnboardingPage() {
     return (
       <>
         {head}{styles}
-        <div className={`onb${role ? ' has-home' : ''}`}>{role && <HomeBackdrop role={role} />}<div className="onb-loading" role="status" aria-label="Loading"><span className="onb-spinner" /></div></div>
+        <div className={`onb${role ? ' has-home' : ''}`}>{role === 'host' ? <HomeBackdrop /> : role === 'client' ? <MarketplaceBackdrop interests={NO_INTERESTS} /> : null}<div className="onb-loading" role="status" aria-label="Loading"><span className="onb-spinner" /></div></div>
       </>
     );
   }
@@ -181,7 +185,7 @@ export default function OnboardingPage() {
       <>
         {head}{styles}
         <OnboardingLayout
-          home="client"
+          backdrop={<MarketplaceBackdrop interests={clientDraft} />}
           progress={(1 + (clientDraft.length ? 1 : 0)) / 2}
           stageKey="client"
           direction={null}
@@ -208,7 +212,7 @@ export default function OnboardingPage() {
     <>
       {head}{styles}
       <OnboardingLayout
-        home="host"
+        backdrop={<HomeBackdrop />}
         progress={hostProgress}
         onBack={step === 2 ? () => goToStep(1) : undefined}
         backLabel="Back to profile setup"

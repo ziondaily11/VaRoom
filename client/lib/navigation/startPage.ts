@@ -32,6 +32,11 @@ export function startPageFor(profile: { role?: string | null; start_page?: strin
   return isHostStartPage(profile.start_page) ? profile.start_page : null;
 }
 
+/** Where an account starts after signing in: a host's pinned page, else Host Home; clients always Marketplace. */
+export function signInHome(profile: { role?: string | null; start_page?: string | null } | null | undefined): string {
+  return startPageFor(profile) || (profile && profile.role === 'host' ? '/host-home' : '/marketplace');
+}
+
 /** Pin a page (or null to unpin). Throws on failure. */
 export async function saveStartPage(client: SupabaseClient, userId: string, page: HostStartPage | null): Promise<void> {
   const { error } = await client.from('profiles').update({ start_page: page }).eq('id', userId);

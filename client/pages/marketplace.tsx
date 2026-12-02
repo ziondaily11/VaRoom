@@ -100,10 +100,13 @@ const ClearIcon = () => (
 
 export default function MarketplacePage() {
   const router = useRouter();
-  const { status, user, session, profile } = useAuth();
+  const { status, user, session, profile, profileError } = useAuth();
   const userId = user?.id || null;
   const token = session?.access_token || null;
-  const preferred = useMemo(() => preferredCategories(profile), [profile]);
+  const preferredKey = preferredCategories(profile).join(',');
+  const preferred = useMemo(() => (preferredKey ? preferredKey.split(',') : []), [preferredKey]);
+  // A client's interests order the pages, so the first request waits for the account (no reshuffle after it loads).
+  const accountKnown = status === 'signed-out' || Boolean(profile) || Boolean(profileError);
 
   const [search, setSearch] = useState<MarketplaceSearch | null>(null);
   const [draft, setDraft] = useState('');
@@ -197,7 +200,7 @@ export default function MarketplacePage() {
   // The page for each search, page number and size: remembered pages at once,
   // otherwise from the server; then the next page is fetched in the background.
   useEffect(() => {
-    if (!search || !pageSize) return undefined;
+    if (!search || !pageSize || !accountKnown) return undefined;
     if (remapRef.current !== null && remapRef.current !== page) return undefined;
     remapRef.current = null;
     const client = getSupabaseClient();
@@ -211,16 +214,16 @@ export default function MarketplacePage() {
       setTotal(result.total);
       setLoadState('idle');
       placeScroll(search, page);
-      if (page < pages && !getCachedPage(search, page + 1, pageSize)) {
-        fetchListingPage(client, search, page + 1, pageSize)
-          .then((next) => setCachedPage(search, page + 1, pageSize, next), () => { /* Fetched again when opened. */ });
+      if (page < pages && !getCachedPage(search, page + 1, pageSize, preferred)) {
+        fetchListingPage(client, search, page + 1, pageSize, undefined, preferred)
+          .then((next) => setCachedPage(search, page + 1, pageSize, next, preferred), () => { /* Fetched again when opened. */ });
       }
     };
-    const cached = getCachedPage(search, page, pageSize);
+    const cached = getCachedPage(search, page, pageSize, preferred);
     if (cached) { show(cached); return undefined; }
     setLoadState('loading');
-    fetchListingPage(client, search, page, pageSize).then((result) => {
-      setCachedPage(search, page, pageSize, result);
+    fetchListingPage(client, search, page, pageSize, undefined, preferred).then((result) => {
+      setCachedPage(search, page, pageSize, result, preferred);
       if (request !== requestRef.current) return;
       show(result);
       setRevealing(true);
@@ -230,7 +233,7 @@ export default function MarketplacePage() {
       setLoadState('error');
     });
     return undefined;
-  }, [search, page, pageSize, goToPage, placeScroll]);
+  }, [search, page, pageSize, goToPage, placeScroll, accountKnown, preferred]);
 
   // The reveal plays once per network load.
   useEffect(() => {
