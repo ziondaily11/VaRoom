@@ -51,17 +51,19 @@ export type ThemeChoice = 'light' | 'dark' | 'system';
 export const THEME_KEY = 'varoom_theme';
 export const FONT_SIZE_KEY = 'varoom_font_size';
 
-// Five stages (like X), Default in the middle. It scales the root font size,
-// and VaRoom sizes text in rem, so the choice applies on every page (the
-// same scales are in _app's boot script).
+// Five stages (like X). Small is where everyone starts: VaRoom's type reads
+// large at full size. It scales the root font size, and VaRoom sizes text in
+// rem, so the choice applies on every page (the same scales are in _app's
+// boot script). The old full-size Default is Medium now; a saved 'default'
+// (or nothing saved) counts as Small.
 export const FONT_SIZES = [
   { key: 'xsmall', label: 'Extra small', scale: '0.85' },
   { key: 'small', label: 'Small', scale: '0.9' },
-  { key: 'default', label: 'Default', scale: '1' },
+  { key: 'medium', label: 'Medium', scale: '1' },
   { key: 'large', label: 'Large', scale: '1.1' },
   { key: 'xlarge', label: 'Extra large', scale: '1.2' },
 ];
-export const DEFAULT_FONT_INDEX = 2;
+export const DEFAULT_FONT_INDEX = 1;
 
 export function savedTheme(storage: Pick<Storage, 'getItem'> | null): ThemeChoice {
   try {
@@ -73,8 +75,8 @@ export function savedTheme(storage: Pick<Storage, 'getItem'> | null): ThemeChoic
 }
 
 export function fontSizeIndex(storage: Pick<Storage, 'getItem'> | null): number {
-  let key = 'default';
-  try { key = storage?.getItem(FONT_SIZE_KEY) || 'default'; } catch { /* default */ }
+  let key = '';
+  try { key = storage?.getItem(FONT_SIZE_KEY) || ''; } catch { /* Small */ }
   const index = FONT_SIZES.findIndex((size) => size.key === key);
   return index >= 0 ? index : DEFAULT_FONT_INDEX;
 }

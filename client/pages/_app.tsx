@@ -102,7 +102,7 @@ const designTokensStyle = `
 
     --transition-fast: 150ms ease;
     --transition-base: 220ms ease;
-    --varoom-font-scale: 1;
+    --varoom-font-scale: 0.9;
     --varoom-type-xs: 0.75rem;
     --varoom-type-sm: 0.875rem;
     --varoom-type-body: 1rem;
@@ -404,19 +404,21 @@ const designTokensStyle = `
 const fontSizeScript = `
   (function () {
     try {
-      var scales = { xsmall: '0.85', small: '0.9', default: '1', large: '1.1', xlarge: '1.2' };
+      // Small unless another size was chosen (a saved 'default' was the old full size: Small now).
+      var scales = { xsmall: '0.85', small: '0.9', medium: '1', large: '1.1', xlarge: '1.2' };
       var apply = function (choice) {
-        document.documentElement.style.setProperty('--varoom-font-scale', scales[choice] || scales.default);
-        document.documentElement.setAttribute('data-font-size', scales[choice] ? choice : 'default');
+        var key = Object.prototype.hasOwnProperty.call(scales, choice) ? choice : 'small';
+        document.documentElement.style.setProperty('--varoom-font-scale', scales[key]);
+        document.documentElement.setAttribute('data-font-size', key);
       };
-      apply(localStorage.getItem('varoom_font_size') || 'default');
+      apply(localStorage.getItem('varoom_font_size'));
       // Changed in another tab: every open VaRoom tab follows.
       window.addEventListener('storage', function (event) {
-        if (event.key === 'varoom_font_size') apply(event.newValue || 'default');
+        if (event.key === 'varoom_font_size') apply(event.newValue);
       });
     } catch (error) {
-      document.documentElement.style.setProperty('--varoom-font-scale', '1');
-      document.documentElement.setAttribute('data-font-size', 'default');
+      document.documentElement.style.setProperty('--varoom-font-scale', '0.9');
+      document.documentElement.setAttribute('data-font-size', 'small');
     }
   })();
 `;

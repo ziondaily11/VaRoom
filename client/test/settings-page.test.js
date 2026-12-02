@@ -36,7 +36,10 @@ test('display: saved theme and font size, applied app-wide', () => {
   assert.equal(st.savedTheme(storage({ varoom_theme: 'dark' })), 'dark');
   assert.equal(st.savedTheme(storage({ varoom_theme: 'nonsense' })), 'system');
   assert.equal(st.fontSizeIndex(storage({ varoom_font_size: 'xlarge' })), 4);
-  assert.equal(st.fontSizeIndex(storage({})), 2, 'Default is the middle of five stages');
+  assert.equal(st.fontSizeIndex(storage({})), 1, 'Small is where everyone starts');
+  assert.equal(st.fontSizeIndex(storage({ varoom_font_size: 'default' })), 1, 'the old full-size Default moves to Small');
+  assert.equal(st.fontSizeIndex(storage({ varoom_font_size: 'medium' })), 2, 'full size is Medium, by choice');
+  assert.equal(st.fontSizeIndex(storage({ varoom_font_size: 'constructor' })), 1);
   const attrs = {}; const props = {};
   const doc = { documentElement: { style: { setProperty: (k, v) => { props[k] = v; } }, setAttribute: (k, v) => { attrs[k] = v; } } };
   assert.equal(st.applyFontSize(doc, 3).label, 'Large');
@@ -208,12 +211,31 @@ test('page: in the shell, legacy wording, phone menu opens the app drawer, legac
 });
 
 test('font size: five stages like X, a VaRoom preview, and the same scales in the boot script (with cross-tab sync)', () => {
-  assert.deepEqual(st.FONT_SIZES.map((size) => size.key), ['xsmall', 'small', 'default', 'large', 'xlarge']);
-  assert.equal(st.FONT_SIZES[st.DEFAULT_FONT_INDEX].key, 'default');
+  assert.deepEqual(st.FONT_SIZES.map((size) => size.key), ['xsmall', 'small', 'medium', 'large', 'xlarge']);
+  assert.equal(st.FONT_SIZES[st.DEFAULT_FONT_INDEX].key, 'small', 'Small by default');
+  assert.equal(st.FONT_SIZES[st.DEFAULT_FONT_INDEX].scale, '0.9');
   const app = read('pages', '_app.tsx');
   const scales = app.match(/var scales = (\{[^}]+\});/)[1];
   for (const size of st.FONT_SIZES) assert.ok(scales.includes(`${size.key}: '${size.scale}'`), `_app knows ${size.key}`);
-  assert.match(app, /if \(event\.key === 'varoom_font_size'\) apply\(event\.newValue \|\| 'default'\);/, 'other open tabs follow');
+  assert.match(app, /var key = Object\.prototype\.hasOwnProperty\.call\(scales, choice\) \? choice : 'small';/, 'nothing saved, or the old default: Small');
+  assert.match(app, /--varoom-font-scale: 0\.9;/, 'Small before the boot script runs too');
+  assert.match(app, /if \(event\.key === 'varoom_font_size'\) apply\(event\.newValue\);/, 'other open tabs follow');
+  // The boot script itself: run it against each saved value.
+  const boot = app.match(/const fontSizeScript = `([\s\S]*?)`;/)[1];
+  const runBoot = (saved) => {
+    const attrs = {}; const props = {};
+    const sandbox = {
+      document: { documentElement: { style: { setProperty: (k, v) => { props[k] = v; } }, setAttribute: (k, v) => { attrs[k] = v; } } },
+      localStorage: { getItem: () => saved }, window: { addEventListener: () => {} },
+    };
+    new Function('document', 'localStorage', 'window', boot)(sandbox.document, sandbox.localStorage, sandbox.window);
+    return [attrs['data-font-size'], props['--varoom-font-scale']];
+  };
+  assert.deepEqual(runBoot(null), ['small', '0.9']);
+  assert.deepEqual(runBoot('default'), ['small', '0.9']);
+  assert.deepEqual(runBoot('medium'), ['medium', '1']);
+  assert.deepEqual(runBoot('xlarge'), ['xlarge', '1.2']);
+  assert.deepEqual(runBoot('__proto__'), ['small', '0.9']);
   assert.match(app, /font-size: calc\(100% \* var\(--varoom-font-scale\)\);/);
   const display = read('components', 'settings', 'SettingsSections.tsx');
   assert.match(display, /VaRoom is home to every space you&apos;re looking for/);
