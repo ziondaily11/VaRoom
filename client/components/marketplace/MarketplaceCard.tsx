@@ -63,8 +63,6 @@ interface Props {
   onSave: (listingId: string) => void;
   /** Present on the owner's own profile: replaces the save button. */
   owner?: CardOwnerControls;
-  /** A look-only card (behind client onboarding): photos only, no video lookup. */
-  preview?: boolean;
   /** How far it is from the viewer ("~5 km away"), when they have shared where they are. */
   distance?: string | null;
 }
@@ -89,7 +87,7 @@ function CardPhoto({ url, alt, fallback, eager }: { url: string; alt: string; fa
   );
 }
 
-export default function MarketplaceCard({ listing, saved, token, onOpen, onSave, owner, preview = false, distance = null }: Props) {
+export default function MarketplaceCard({ listing, saved, token, onOpen, onSave, owner, distance = null }: Props) {
   const mediaRef = useRef<HTMLDivElement>(null);
   const slidesRef = useRef<HTMLDivElement>(null);
   const [slide, setSlide] = useState(0);
@@ -100,7 +98,7 @@ export default function MarketplaceCard({ listing, saved, token, onOpen, onSave,
 
   useEffect(() => {
     const element = mediaRef.current;
-    if (!element || preview) return undefined;
+    if (!element) return undefined;
     let cancelled = false;
     const stop = observeNearView(element, () => {
       setVideoPending(true);

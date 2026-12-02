@@ -230,12 +230,6 @@ export function isPreferred(listing: MarketplaceListing, preferred: string[]): b
   return listingMatchesInterests({ category: listing.category, purpose: listing.listing_purpose || (details && details.listing_purpose) || null }, preferred);
 }
 
-/** The listings matching the interests first, then the rest, each keeping its order; and how many match. */
-export function picksFirst(listings: MarketplaceListing[], interests: readonly string[]): { listings: MarketplaceListing[]; matches: number } {
-  const picked = interests.length ? listings.filter((listing) => isPreferred(listing, [...interests])) : [];
-  return { listings: [...picked, ...listings.filter((listing) => !picked.includes(listing))], matches: picked.length };
-}
-
 /** Preferred categories first while browsing all without a search, then Gold before Silver and the rest, then newest posted. */
 export function orderListings(listings: MarketplaceListing[], search: MarketplaceSearch, preferred: string[]): MarketplaceListing[] {
   const seen = new Set<string>();

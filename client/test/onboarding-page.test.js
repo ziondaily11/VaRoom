@@ -232,9 +232,12 @@ test('hosts: the card is a panel on the right over a room photo with the name on
   const backdrop = read('components', 'onboarding', 'HostBackdrop.tsx');
   const styles = read('components', 'onboarding', 'onboardingStyles.ts');
   assert.match(page, /<OnboardingLayout\s+backdrop=\{<HostBackdrop \/>\}/);
-  assert.match(page, /<div className="onb is-split">\s*\{role === 'host' \? <HostBackdrop \/> : <MarketplaceBackdrop interests=\{NO_INTERESTS\} \/>\}\s*<main className="onb-main">\{spinner\}<\/main>/, 'loading shows the same background and an empty panel');
+  assert.match(page, /\? <div className="onb is-split"><HostBackdrop \/><main className="onb-main">\{spinner\}<\/main><\/div>/, 'loading shows the same photo and an empty panel');
+  const { resolveTheme, FORCED_LIGHT_ROUTES } = loadTs(path.join(root, 'lib', 'theme.ts'));
+  assert.ok(FORCED_LIGHT_ROUTES.includes('/onboarding'), 'host onboarding stays light');
+  assert.equal(resolveTheme('/onboarding', 'dark', true), 'light');
   assert.match(parts, /\{backdrop\}/);
-  assert.match(parts, /backdrop \? ' is-split' : ''/, 'any backdrop puts the card in the panel on the right');
+  assert.match(parts, /backdrop \? ' is-split' : ''/, 'the photo puts the card in the panel on the right');
   assert.doesNotMatch(parts + styles, /has-home/);
   assert.match(backdrop, /aria-hidden="true"/);
   assert.match(backdrop, /<div className="onb-host-name"><span>Va<\/span>Room<\/div>/);
@@ -252,40 +255,57 @@ test('hosts: the card is a panel on the right over a room photo with the name on
   assert.doesNotMatch(read('components', 'becomeHost', 'BecomeHostOverlay.tsx'), /backdrop=/);
 });
 
-test('clients: the card sits over Marketplace, whose cards move to the picks as they are made; always light', () => {
+test('clients: the interests card opens centred over the real Marketplace, whose listings re-rank as they pick', () => {
+  const sp = loadTs(path.join(root, 'lib', 'navigation', 'startPage.ts'));
+  assert.equal(sp.onboardingPath('client', null), '/marketplace?setup=interests');
+  assert.equal(sp.onboardingPath('client', '/booking?listing=1'), '/marketplace?setup=interests&redirect=%2Fbooking%3Flisting%3D1');
+  assert.equal(sp.onboardingPath('host', '/bookings'), '/onboarding?redirect=%2Fbookings');
+  assert.equal(sp.onboardingPath(null, null), '/onboarding', 'an unknown role is settled by /onboarding');
+  // Every way in sends an unfinished client there.
+  assert.match(read('lib', 'auth', 'authCallback.ts'), /if \(!onboardingCompleted\) return onboardingPath\(role, redirect\);/);
+  assert.match(read('components', 'landing', 'AuthPanel.tsx'), /window\.location\.assign\(onboardingPath\(role, redirect\)\);/);
+  assert.match(read('pages', 'client-home.tsx'), /Router\.replace\(onboardingPath\('client', null\)\);/);
   const page = read('pages', 'onboarding.tsx');
-  const backdrop = read('components', 'onboarding', 'MarketplaceBackdrop.tsx');
-  const card = read('components', 'marketplace', 'MarketplaceCard.tsx');
-  assert.match(page, /<OnboardingLayout\s+backdrop=\{<MarketplaceBackdrop interests=\{clientDraft\} \/>\}/, 'the live picks, before saving');
+  assert.match(page, /else if \(role === 'client'\) void router\.replace\(onboardingPath\(role, redirect\)\);/);
+  assert.doesNotMatch(page, /ClientStep|MarketplaceBackdrop/);
+  // No copy of Marketplace: the real page, in the client shell, hosts the card.
+  for (const file of ['components/onboarding/MarketplaceBackdrop.tsx', 'components/marketplace/MarketplaceHeader.tsx']) assert.equal(fs.existsSync(path.join(root, file)), false, file);
+  assert.doesNotMatch(read('components', 'marketplace', 'MarketplaceCard.tsx'), /preview/);
+  const mkt = read('pages', 'marketplace.tsx');
+  assert.match(mkt, /const settingUp = router\.query\.setup === CLIENT_SETUP && role === 'client' && Boolean\(profile\) && !profile\?\.onboarding_completed;/);
+  assert.match(mkt, /const preferredKey = \(settingUp \? picks : preferredCategories\(profile\)\)\.join\(','\);/, 'the picks rank Marketplace until saved');
+  assert.match(mkt, /\{settingUp && <InterestsOverlay onPicks=\{setPicks\} \/>\}/);
+  assert.match(mkt, /dynamic\(\(\) => import\('\.\.\/components\/onboarding\/InterestsOverlay'\), \{ ssr: false \}\)/, 'its code loads only when it opens');
+  assert.match(mkt, /useCardMoves\(gridRef, settingUp, /, 'the cards glide to their new places');
+  assert.match(mkt, /const picking = pickingRef\.current && shownRef\.current;/, 'the listings stay on screen while re-ranking');
+  assert.match(mkt, /const timer = window\.setTimeout\(\(\) => \{ void load\(\); \}, PICK_DELAY_MS\);\s*return \(\) => window\.clearTimeout\(timer\);/, 'picks close together share one request');
+  assert.match(mkt, /if \(!pickingRef\.current && page < pages/, 'no fetching ahead while picking');
+  assert.match(read('components', 'marketplace', 'useCardMoves.ts'), /prefers-reduced-motion: reduce/);
+  const overlay = read('components', 'onboarding', 'InterestsOverlay.tsx');
+  assert.match(overlay, /role="dialog" aria-modal="true"/);
+  assert.match(overlay, /createPortal\(/);
+  assert.match(overlay, /document\.body\.style\.overflow = 'hidden';/, 'Marketplace stays still behind the card');
+  // Saving reuses what is on screen: the picks rank by the same rule and order the saved profile does.
+  assert.match(overlay, /preferredCategories\(\{ role: 'client', looking_timeline: 'soon', interested_categories: orderedInterests\(draft\) \}\)/);
+  assert.match(read('components', 'onboarding', 'OnboardingSteps.tsx'), /saveClientPreferences\(client, userId, orderedInterests\(interests\)\)/);
+  assert.match(read('lib', 'onboarding', 'onboarding.ts'), /interested_categories: interests, looking_timeline: 'soon', onboarding_completed: true/);
+  // Done: on to the safe link they came from, else the same Marketplace without the card.
+  assert.match(overlay, /const redirect = onboardingRedirect\(router\.query\.redirect\);/);
+  assert.match(overlay, /await refreshProfile\(\)/);
+  assert.match(overlay, /const \{ setup: _setup, redirect: _redirect, \.\.\.rest \} = router\.query;/);
   const styles = read('components', 'onboarding', 'onboardingStyles.ts');
-  // Sharp: no blur and no veil over Marketplace; the card is the same #FAFAFA panel as the hosts'.
-  assert.doesNotMatch(styles, /blur\(|\.onb-home::after|\.onb-mkt::after/);
-  assert.match(styles, /\.onb-mkt-frame\{ position:absolute; inset:0; display:flex; \}/);
-  assert.match(styles, /\.onb\.is-split \.onb-mkt-frame\{ right:calc\(var\(--panel-w\) \+ var\(--panel-gap\)\); \}/, 'Marketplace ends where the card starts');
-  assert.match(styles, /\.onb\.is-split \.onb-mkt \+ \.onb-main\{ margin-top:30vh;/, 'phones: Marketplace shows above the card');
-  assert.doesNotMatch(backdrop, /SegmentedTabs|mkt-title-row/, 'the header is Marketplace\'s own (MarketplaceHeader)');
-  // Look only: unreachable and hidden from assistive technology; one shared listings request; no video lookups.
-  assert.match(backdrop, /aria-hidden="true" inert/);
-  assert.match(backdrop, /let pool: Promise<MarketplaceListing\[\]> \| null = null;/);
-  assert.match(backdrop, /fetchListingPage\(client, ALL, 1, POOL\)/);
-  assert.match(backdrop, /\bpreview\b/);
-  assert.match(card, /if \(!element \|\| preview\) return undefined;/);
-  assert.match(backdrop, /prefers-reduced-motion: reduce/);
-  const { resolveTheme, FORCED_LIGHT_ROUTES } = loadTs(path.join(root, 'lib', 'theme.ts'));
-  assert.ok(FORCED_LIGHT_ROUTES.includes('/onboarding'));
-  assert.equal(resolveTheme('/onboarding', 'dark', true), 'light');
+  assert.match(styles, /\.onb-int-layer\{ position:fixed; inset:0; z-index:1200; display:flex; align-items:center; justify-content:center;/, 'centred');
+  assert.match(styles, /\.onb-int-panel\{[^}]*border-radius:8px; background:#FAFAFA;/);
+  assert.doesNotMatch(styles, /blur\(|onb-mkt|onb-home/, 'Marketplace is never blurred');
 });
 
-test('the background orders cards as Marketplace will: the picks first, each group keeping its order', () => {
-  const mkt = loadTs(path.join(root, 'lib', 'marketplace', 'marketplace.ts'));
-  const row = (id, category, listing_purpose = null) => ({ id, category, listing_purpose, listing_booking_details: [] });
-  const listings = [row('a', 'airbnb'), row('h1', 'hotel'), row('s', 'property', 'sale'), row('h2', 'hotel'), row('r', 'property', 'rent')];
-  const ids = (result) => result.listings.map((l) => l.id);
-  assert.deepEqual(ids(mkt.picksFirst(listings, [])), ['a', 'h1', 's', 'h2', 'r']);
-  assert.equal(mkt.picksFirst(listings, []).matches, 0);
-  assert.deepEqual(ids(mkt.picksFirst(listings, ['hotel'])), ['h1', 'h2', 'a', 's', 'r']);
-  assert.deepEqual(ids(mkt.picksFirst(listings, ['buy', 'airbnb'])), ['a', 's', 'h1', 'h2', 'r']);
-  assert.equal(mkt.picksFirst(listings, ['buy', 'airbnb']).matches, 2);
+test('the live ranking is the saved ranking: picks give the same preferred list the saved profile will', () => {
+  const mk = loadTs(path.join(root, 'lib', 'marketplace', 'marketplace.ts'));
+  for (const draft of [['venue', 'airbnb'], ['rent', 'buy'], ['office'], ['hotel', 'venue', 'buy'], []]) {
+    const live = mk.preferredCategories({ role: 'client', looking_timeline: 'soon', interested_categories: ob.orderedInterests(draft) });
+    const savedProfile = { role: 'client', looking_timeline: 'soon', interested_categories: ob.orderedInterests([...draft].reverse()) };
+    assert.deepEqual(live, mk.preferredCategories(savedProfile), draft.join(','));
+  }
 });
 
 test('profile photo: a large circle, the camera on its edge; Change or Remove once there is a photo', async () => {

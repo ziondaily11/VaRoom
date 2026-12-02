@@ -4,33 +4,31 @@ import { useRouter } from 'next/router';
 import { useAuth } from '../lib/auth/AuthProvider';
 import { getSupabaseClient } from '../lib/supabase/client';
 import { loginUrl } from '../lib/safeRedirect';
-import { signInHome } from '../lib/navigation/startPage';
+import { onboardingPath, signInHome } from '../lib/navigation/startPage';
 import { accountRole } from '../lib/types/profile';
 import { resolveAvatarUrl, PHOTO_WIDTH } from '../components/resolveStoredPhotoUrl';
 import {
-  destination, discoverNameValid, hostStepKey, onboardingRedirect, photoAllowsFinish, initialHostStep, initialInterests, initialNiche, loadHostExtras, locationValid,
+  destination, discoverNameValid, hostStepKey, onboardingRedirect, photoAllowsFinish, initialHostStep, initialNiche, loadHostExtras, locationValid,
   phoneForInput, phoneValid, readListingDraft, saveAvatar, writeListingDraft,
-  type Category, type HostExtras, type Interest,
+  type Category, type HostExtras,
 } from '../lib/onboarding/onboarding';
 import { HostBackdrop } from '../components/onboarding/HostBackdrop';
-import { MarketplaceBackdrop } from '../components/onboarding/MarketplaceBackdrop';
 import { OnboardingLayout, type PhotoState, type StepDirection } from '../components/onboarding/OnboardingParts';
 import {
-  ClientStep, HostListingStep, HostProfileStep, PhotoUploadNotice, type PhotoUpload, type ProfileDraft,
+  HostListingStep, HostProfileStep, PhotoUploadNotice, type PhotoUpload, type ProfileDraft,
 } from '../components/onboarding/OnboardingSteps';
 import { ONBOARDING_STYLES } from '../components/onboarding/onboardingStyles';
 
-// Onboarding (migrated from legacy-pages/onboarding.html; one centred column,
-// no side panel): hosts set up their profile, then pick what they list from
-// picture tiles; clients only pick what they're looking for. The account and
-// profile come from AuthProvider; hosts' phone, city and listing category are
-// read once. When done, people go back to the link they signed in from (if
-// safe), else hosts go to Host Home and clients to Marketplace.
+// Host onboarding (migrated from legacy-pages/onboarding.html): hosts set up
+// their profile, then pick what they list from picture tiles. Clients pick
+// their interests on the real Marketplace instead (InterestsOverlay), so a
+// client who lands here is sent there. The account and profile come from
+// AuthProvider; hosts' phone, city and listing category are read once. When
+// done, hosts go back to the link they signed in from (if safe), else to their
+// start page.
 
 const storage = () => { try { return window.localStorage; } catch { return null; } };
 const session = () => { try { return window.sessionStorage; } catch { return null; } };
-
-const NO_INTERESTS: Interest[] = [];
 
 type ListingDraft = { niche: Category | null; name: string };
 
@@ -49,7 +47,6 @@ export default function OnboardingPage() {
   const [profileDraft, setProfileDraft] = useState<ProfileDraft>({ username: '', phone: '', city: '', photo: null });
   // Step 2's choices; null until step 2 first opens (then kept while going back, and across a reload).
   const [listingDraft, setListingDraft] = useState<ListingDraft | null>(null);
-  const [clientDraft, setClientDraft] = useState<Interest[]>([]);
   const [leaving, setLeaving] = useState(false);
   // Step 1's saved username (the auth profile refreshes only at the end).
   const [savedUsername, setSavedUsername] = useState<string | null>(null);
@@ -80,6 +77,7 @@ export default function OnboardingPage() {
       return;
     }
     if (profile.onboarding_completed) void router.replace(redirect || signInHome(profile));
+    else if (role === 'client') void router.replace(onboardingPath(role, redirect));
   }, [router, router.isReady, status, profile, profileError, role, redirect, leaving, recheck, refreshProfile]);
 
   // Hosts: the rest of their profile, and which step to resume.
@@ -158,7 +156,6 @@ export default function OnboardingPage() {
     if (!(await photoAllowsFinish(() => uploadRun.current))) return;
     await leave();
   }, [leave]);
-  const onClientDraft = useCallback((draft: Interest[]) => setClientDraft(draft), []);
 
   const head = (
     <Head>
@@ -170,40 +167,15 @@ export default function OnboardingPage() {
   );
   const styles = <style dangerouslySetInnerHTML={{ __html: ONBOARDING_STYLES }} />;
 
-  const ready = Boolean(userId && profile && role && !profile.onboarding_completed && !leaving && (role === 'client' || (extras && step)));
+  const ready = Boolean(userId && profile && role && !profile.onboarding_completed && !leaving && role === 'host' && extras && step);
   if (!ready || !userId || !profile || !role) {
     const spinner = <div className="onb-loading" role="status" aria-label="Loading"><span className="onb-spinner" /></div>;
     return (
       <>
         {head}{styles}
-        {role ? (
-          <div className="onb is-split">
-            {role === 'host' ? <HostBackdrop /> : <MarketplaceBackdrop interests={NO_INTERESTS} />}
-            <main className="onb-main">{spinner}</main>
-          </div>
-        ) : <div className="onb">{spinner}</div>}
-      </>
-    );
-  }
-
-  if (role === 'client') {
-    return (
-      <>
-        {head}{styles}
-        <OnboardingLayout
-          backdrop={<MarketplaceBackdrop interests={clientDraft} />}
-          progress={(1 + (clientDraft.length ? 1 : 0)) / 2}
-          stageKey="client"
-          direction={null}
-          wide
-        >
-          <ClientStep
-            userId={userId}
-            initialInterests={initialInterests(profile.interested_categories)}
-            onDraft={onClientDraft}
-            onDone={() => { void leave(); }}
-          />
-        </OnboardingLayout>
+        {role === 'host'
+          ? <div className="onb is-split"><HostBackdrop /><main className="onb-main">{spinner}</main></div>
+          : <div className="onb">{spinner}</div>}
       </>
     );
   }

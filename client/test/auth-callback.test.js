@@ -75,8 +75,13 @@ async function run(search, options = {}) {
 }
 
 test('a signed-in user with a profile goes to onboarding until done, then to the safe redirect or their home', async () => {
+  // A client picks interests on the real Marketplace (the card over it), keeping the link to return to.
   let r = await run('?redirect=%2Fbookings', { client: fakeClient({ profile: { role: 'client', onboarding_completed: false } }) });
-  assert.deepEqual(r.log.replaced, ['/onboarding?redirect=%2Fbookings']);
+  assert.deepEqual(r.log.replaced, ['/marketplace?setup=interests&redirect=%2Fbookings']);
+  r = await run('', { client: fakeClient({ profile: { role: 'client', onboarding_completed: null } }) });
+  assert.deepEqual(r.log.replaced, ['/marketplace?setup=interests'], 'not set means not done');
+  r = await run('?redirect=%2Fbookings', { client: fakeClient({ profile: { role: 'host', onboarding_completed: false } }) });
+  assert.deepEqual(r.log.replaced, ['/onboarding?redirect=%2Fbookings'], 'hosts keep their onboarding page');
   r = await run('?redirect=%2Fbookings', { client: fakeClient({ profile: { role: 'client', onboarding_completed: true } }) });
   assert.deepEqual(r.log.replaced, ['/bookings']);
   r = await run('', { client: fakeClient({ profile: { role: 'host', onboarding_completed: true } }) });
@@ -158,7 +163,7 @@ test('failures go to sign-in (keeping a safe redirect); no session, profile or s
   r = await run('', { client: fakeClient({ profileError: { message: 'down' } }) });
   assert.deepEqual(r.log.replaced, ['/?auth=login']);
   r = await run('', { client: fakeClient(), storage: memoryStorage({ varoom_intended_role: 'client' }), });
-  assert.deepEqual(r.log.replaced, ['/onboarding']);
+  assert.deepEqual(r.log.replaced, ['/marketplace?setup=interests'], 'a new client goes straight to the interests card on Marketplace');
   r = await run('', { client: fakeClient({ upsertError: { message: 'denied' } }), storage: memoryStorage({ varoom_intended_role: 'client' }) });
   assert.deepEqual(r.log.replaced, ['/?auth=login']);
 });
