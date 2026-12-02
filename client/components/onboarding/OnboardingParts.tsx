@@ -25,9 +25,11 @@ export const BackIcon = () => svg(20, <path d="M15 5l-7 7 7 7" />, 2.2);
 /** How the step got here: forward slides in from the right, back from the left; null on first paint. */
 export type StepDirection = 'forward' | 'back' | null;
 
-export function OnboardingLayout({ backdrop, progress, onBack, backLabel = 'Back', stageKey, direction, wide = false, children }: {
+export function OnboardingLayout({ backdrop, split = false, progress, onBack, backLabel = 'Back', stageKey, direction, wide = false, children }: {
   /** Onboarding: the page the account lands on, behind the card (Become a Host sits over the real one). */
   backdrop?: React.ReactNode;
+  /** Hosts: the card is a panel on the right, the backdrop's photo and name on the left. */
+  split?: boolean;
   /** 0–1: the share of onboarding done (the account counts as the first step). */
   progress: number;
   /** The step before this one; no arrow when there is none. */
@@ -42,7 +44,7 @@ export function OnboardingLayout({ backdrop, progress, onBack, backLabel = 'Back
 }) {
   const percent = Math.round(Math.max(0, Math.min(1, progress)) * 100);
   return (
-    <div className={`onb${backdrop ? ' has-home' : ''}`}>
+    <div className={`onb${split ? ' is-split' : backdrop ? ' has-home' : ''}`}>
       {backdrop}
       <main className="onb-main">
         <div className={`onb-flow${wide ? ' is-wide' : ''}`}>
