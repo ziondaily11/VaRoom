@@ -27,7 +27,10 @@ export const ONBOARDING_STYLES = `
   .onb-mkt .grid > .card{ transition:opacity .35s ease; }
   @media (max-width: 900px){ .onb-mkt-rail{ display:none; } }
   /* Hosts: the room photo fills the page with the name on the left; the card is a panel on the right with 8px corners. */
-  .onb.is-split{ --panel-w:clamp(560px, 44vw, 720px); --panel-gap:max(24px, calc(25vw - var(--panel-w) / 2)); background:#1f1c19; }
+  .onb.is-split{ --paper:#FAFAFA; --panel-w:clamp(560px, 44vw, 720px); --panel-gap:max(24px, calc(25vw - var(--panel-w) / 2)); background:#1f1c19; }
+  /* One card: the panel. Its fields sit straight on it, not in a second card. */
+  .onb.is-split .onb-sheet{ padding:0; background:none; border:0; border-radius:0; box-shadow:none; }
+  .onb.is-split .onb-sheet .onb-input{ background:var(--card); }
   .onb-host{ position:fixed; inset:0; z-index:0; overflow:hidden; pointer-events:none; background:#1f1c19; }
   .onb-host img{ display:block; width:100%; height:100%; object-fit:cover; object-position:left center; }
   .onb-host::after{ content:''; position:absolute; inset:0; background:linear-gradient(90deg, rgba(20,17,15,.55), rgba(20,17,15,.15) 55%, rgba(20,17,15,.35)); }

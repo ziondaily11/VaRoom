@@ -124,8 +124,8 @@ export function HostProfileStep({ userId, currentUsername, initial, existingAvat
   return (
     <form className="onb-form" onSubmit={(event) => { void submit(event); }} noValidate>
       <div className="onb-heading">
-        <h1>A little more you.</h1>
-        <p>Let's set up your profile so people can put a face to your name.</p>
+        <h1>Who's hosting?</h1>
+        <p>Add a photo and your details. Guests book with more confidence when they can see who's hosting.</p>
       </div>
       <div className="onb-sheet">
         <PhotoPicker ref={picker} existingUrl={savedPhoto} initialPhoto={initialPhoto} onChange={setPhoto} onRemoveExisting={removeSaved} />
