@@ -96,16 +96,41 @@ is null, which is why 000108 is the migration that mattered.
 - The map draws its circle on the approximate cell when there is one, and
   falls back to looking the area up by name for listings not yet pinned.
 
-### 2. The host's picker — next
+### 2. The host's picker — done (same PR)
 
-Step 2 of the wizard keeps its two boxes and gains a map: a `PlaceAutocompleteElement`
-search, a draggable pin, "use my current location", and reverse geocoding to
-prefill neighbourhood and city (still editable). The pin survives autosave,
-draft restore and edit mode.
+Step 2 keeps its two boxes and gains the map below them: a
+`PlaceAutocompleteElement` search, a draggable pin, "use my current location",
+and the place's own address components filling the neighbourhood and city.
+Picking from the search fills both boxes (the host is stating where it is);
+dragging the pin fills only the boxes still empty, so typed words are never
+overwritten. The pin is `fields['location-lat' | 'location-lng' |
+'location-place-id' | 'location-address']`, so drafts save and restore it with
+no special handling, and edit mode reads it back through the embed on the
+listing query (one request, RLS-gated to the owning host).
 
-Note: the legacy `google.maps.places.Autocomplete` class is blocked for
-customers new since 2025-03-01, so the picker must use
-`PlaceAutocompleteElement` with **Places API (New)** enabled.
+A listing that has never been published cannot leave step 2 unpinned — the same
+rule the server applies at first publication, asked where the control is
+instead of at the end.
+
+The legacy `google.maps.places.Autocomplete` class is blocked for customers new
+since 2025-03-01, so the search is `PlaceAutocompleteElement` and needs
+**Places API (New)**. The SDK is loaded `v=quarterly&region=KE`.
+
+**Verified against the live key (2026-12-02):** Places autocomplete and Place
+Details (New) work and return Kenyan results. `areaFromComponents` was run on
+the real response for "Rose Avenue, Kilimani" — which comes back with **no
+`neighborhood` component at all** (Kilimani arrives as `sublocality_level_1`),
+so the fallback chain is doing real work, not defensive decoration.
+
+**The Geocoding API is denied on the project** ("You must enable Billing on the
+Google Cloud Project"). Until it is enabled:
+
+- dragging or clicking the pin saves the point but shows coordinates instead of
+  an address, and cannot prefill the neighbourhood and city (searching does
+  both, because Place Details carries the components);
+- the general-area circle for a listing nobody has pinned falls back to showing
+  Kenya at zoom 6 instead of the area, since that path looks the area up by
+  name. Pinned listings are unaffected — they use the approximate cell.
 
 ### 3. The 23 existing listings
 

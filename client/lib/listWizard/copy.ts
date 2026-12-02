@@ -49,7 +49,7 @@ const INTRO_PLACEHOLDERS: Record<'airbnb' | 'hotel' | 'venue' | 'commercial', { 
 };
 
 const DEFAULT_ABOUT_SUB = 'Give it a clear title, then describe what makes it worth choosing.';
-const DEFAULT_LOCATION_SUB = 'Add the neighbourhood and city. You can add the exact location later.';
+const DEFAULT_LOCATION_SUB = 'Add the neighbourhood and city, then pin the property on the map.';
 // At least 5 photos (3 for a restaurant-only hotel), 8 photos and videos in all, videos with a plan that includes them (photoQuality.ts).
 const DEFAULT_PHOTO_HINT = 'At least 5 sharp photos, up to 8 photos and videos (2 video tours with a plan that includes video) · JPG, PNG or WEBP photos · MP4, MOV or WEBM videos up to 60 seconds.';
 const PHOTOS_ONLY_HINT = 'At least 5 sharp photos, up to 8 · JPG, PNG or WEBP. Silver and Gold listings use photos only.';
@@ -165,7 +165,7 @@ export function wizardCopy(category: Category, hotelMode: HotelMode | null, purp
       descriptionLabel: 'Property & unit details',
       descriptionPlaceholder: 'Tell buyers or tenants what they should know — available units, property/unit sizes, bedrooms and bathrooms, layout, notable compound features, location access, and terms before deciding to rent or buy.',
       locationTitle: 'Where is your property?',
-      locationSub: 'Add the neighbourhood and town. You can add the exact location later.',
+      locationSub: 'Add the neighbourhood and town, then pin the property on the map.',
       mediaSub: 'Choose a cover, add angles of the interior, exterior and compound, then drag to set the order.',
       photoHint: PHOTOS_ONLY_HINT,
       amenitiesLabel: 'Property features & amenities',
@@ -182,7 +182,7 @@ export function wizardCopy(category: Category, hotelMode: HotelMode | null, purp
     Object.assign(copy, {
       aboutSub: DEFAULT_ABOUT_SUB,
       locationTitle: 'Where is your space?',
-      locationSub: 'Add the neighbourhood and city, separated by a comma. You can add the exact location later.',
+      locationSub: 'Add the neighbourhood and city, then pin the unit on the map.',
       mediaTitle: 'Show the actual space.',
       mediaSub: 'Add at least 5 photos of the actual unit. The first one is the cover.',
       spaceTitle: 'About the space.',

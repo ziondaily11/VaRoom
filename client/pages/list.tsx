@@ -35,6 +35,8 @@ import { CheckoutWindow } from '../components/billing/CheckoutWindow';
 import type { Flags, Message } from '../lib/listWizard/startup';
 import { selectedAmenityKeys, setAmenityChecked, amenityOptionsFor } from '../lib/listWizard/amenities';
 import { elieListingFacts } from '../lib/listWizard/elieFacts';
+import { areaUpdate, pinFields, pinFromFields, type Area, type Pin } from '../lib/maps/placePicker';
+import LocationPicker, { type PickerStatus } from '../components/listWizard/LocationPicker';
 import { LIST_WIZARD_STYLES } from '../components/listWizard/listWizardStyles';
 import { INITIAL_SAVE_STATUS, PanelActions, StepAlert, StepFrame, StepPhoto, WizardProgress } from '../components/listWizard/StepFrame';
 import type { SaveStatus } from '../components/listWizard/StepFrame';
@@ -131,7 +133,10 @@ export default function ListPage() {
   /** Which chosen photo the review shows (the carousel and the review card's thumbnail). */
   const [reviewIndex, setReviewIndex] = useState(0);
   // What stops the host moving on, shown under the step (not a browser pop-up).
-  const [stepError, setStepError] = useState<{ step: number; text: string } | null>(null);
+  const [stepError, setStepError] = useState<{ step: number; text: string; pin?: boolean } | null>(null);
+  // Whether the map loaded, so step 2 can say why the property cannot be pinned.
+  const pickerStatus = useRef<PickerStatus>('loading');
+  const onPickerStatus = useCallback((value: PickerStatus) => { pickerStatus.current = value; }, []);
   // Which way the last step change went, for the slide (none on first paint).
   const [direction, setDirection] = useState<'forward' | 'back' | null>(null);
   const [stepPhoto3, setStepPhoto3] = useState<HTMLDivElement | null>(null);
@@ -279,8 +284,8 @@ export default function ListPage() {
   const frame = (step: number) => formRef.current?.querySelector<HTMLElement>(`.step-frame[data-step="${step}"]`) || null;
   const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null;
   /** Show why the step can't continue, mark and bring the field into view. */
-  const report = (step: number, field: HTMLElement | null, messageText: string) => {
-    setStepError({ step, text: messageText });
+  const report = (step: number, field: HTMLElement | null, messageText: string, about?: 'pin') => {
+    setStepError({ step, text: messageText, pin: about === 'pin' });
     if (!field) return;
     field.setAttribute('aria-invalid', 'true');
     const clear = () => { field.removeAttribute('aria-invalid'); if (field instanceof HTMLInputElement) field.setCustomValidity(''); };
@@ -303,6 +308,17 @@ export default function ListPage() {
     }
     if (step === 1 && cat === 'hotel' && !state.form.hotelListingMode) {
       report(1, formRef.current?.querySelector<HTMLButtonElement>('[data-hotel-mode]') || null, 'Choose whether this hotel offers stays, table reservations, or both.');
+      return false;
+    }
+    // A listing that has never been published must be pinned on the map, the
+    // rule the server applies at publication. Asked here, with the picker, so
+    // it is never discovered at the last step.
+    if (step === 2 && (!editMode || state.flags.listingNeedsPublication) && !pinFromFields(fields)) {
+      report(2, byId<HTMLInputElement>('location-pin-search'),
+        pickerStatus.current === 'unavailable'
+          ? 'The map is unavailable right now, so the property cannot be pinned. Please try again shortly — our support team can help if it continues.'
+          : 'Pin the property on the map: search for it, drag the pin onto it, or use your current location.',
+        'pin');
       return false;
     }
     if (step === 5 && cat === 'property') {
@@ -809,9 +825,33 @@ export default function ListPage() {
     const next = { ...area, [id === 'location-neighbourhood' ? 'neighbourhood' : 'city']: value.replace(/,/g, ' ') };
     setFields({ [id]: next[id === 'location-neighbourhood' ? 'neighbourhood' : 'city'], 'location-text': joinListingArea(next.neighbourhood, next.city) });
   };
-  const locationLine: ReviewLine = location
-    ? { ok: true, text: 'General location added — exact location can be set later' }
-    : { ok: false, text: 'General location still needed' };
+  const pin = pinFromFields(form.fields);
+  // A listing that has never been published cannot go online unpinned (the
+  // server enforces the same rule), so the step asks for it. A listing already
+  // published keeps saving as it is; it is asked for its pin on Host home.
+  const pinRequired = !editMode || flags.listingNeedsPublication;
+  /**
+   * A new pin. The address Google gives for it fills the neighbourhood and
+   * city: all of it when the host picked the place from the search, and only
+   * the empty boxes when they dragged the pin, so typed words are not
+   * overwritten under the host's hands.
+   */
+  const onPick = (picked: Pin, pickedArea: Area | null, options: { chosen: boolean }) => {
+    const current = listingAreaParts(latest.current.form.fields);
+    const { neighbourhood, city } = areaUpdate(current, pickedArea, options);
+    const next: Record<string, FieldValue> = { ...pinFields(picked) };
+    if (neighbourhood !== current.neighbourhood) next['location-neighbourhood'] = neighbourhood;
+    if (city !== current.city) next['location-city'] = city;
+    next['location-text'] = joinListingArea(neighbourhood, city);
+    setFields(next);
+  };
+  const locationLine: ReviewLine = !location
+    ? { ok: false, text: 'General location still needed' }
+    : pin
+      ? { ok: true, text: `Pinned on the map${pin.address ? ` — ${pin.address}` : ''}` }
+      : pinRequired
+        ? { ok: false, text: 'The property still needs to be pinned on the map' }
+        : { ok: true, text: 'General location added — the property is not pinned on the map yet' };
   let amenitiesLine: ReviewLine;
   if (officeShop) {
     const chosen = Object.keys(form.officeShopAmenitySelections).filter((key) => form.officeShopAmenitySelections[key]);
@@ -908,9 +948,11 @@ export default function ListPage() {
                       value={area.city} onChange={(event) => setArea('location-city', event.target.value)} />
                   </div>
                 </div>
+                <LocationPicker pin={pin} areaQuery={location ? `${location}, Kenya` : null} onPick={onPick} onStatus={onPickerStatus}
+                  alert={stepError && stepError.step === 2 && stepError.pin ? stepError.text : null} />
                 {officeShop ? <OfficeShopLocation {...officeProps} /> : <div className="office-shop-section" id="office-shop-location-fields" />}
               </div>
-              <PanelActions onBack={back} next="Continue to the space" onNext={next} alert={stepError && stepError.step === 2 ? stepError.text : null} />
+              <PanelActions onBack={back} next="Continue to the space" onNext={next} alert={stepError && stepError.step === 2 && !stepError.pin ? stepError.text : null} />
             </StepFrame>
 
             {/* STEP 3 — The space */}

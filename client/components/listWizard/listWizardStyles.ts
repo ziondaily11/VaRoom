@@ -90,6 +90,23 @@ export const LIST_WIZARD_STYLES = `
   #listing-page :is(input, select, textarea):focus{ outline:none; border-color:var(--ink); background:var(--card); box-shadow:0 0 0 4px rgba(196,30,58,.12); }
   #listing-page :is(input, select, textarea, button)[aria-invalid="true"]{ border-color:var(--red) !important; box-shadow:0 0 0 4px rgba(196,30,58,.16); }
   #listing-page textarea{ resize:vertical; min-height:96px; line-height:1.5; }
+  /* ---------- Pin the property (step 2) ---------- */
+  #listing-page .lw-pin-help{ font-size:.78rem; color:var(--muted); line-height:1.5; }
+  #listing-page .lw-pin-search gmp-place-autocomplete{ display:block; width:100%; }
+  #listing-page .lw-pin-map{ position:relative; height:clamp(220px, 32vh, 320px); border:1px solid var(--line); border-radius:14px;
+    background:var(--field); overflow:hidden; }
+  #listing-page .lw-pin-map.is-ready{ background:var(--chip); }
+  #listing-page .lw-pin-map-state{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    margin:0; padding:1.2rem; text-align:center; font-size:.82rem; color:var(--muted); }
+  #listing-page .lw-pin-foot{ display:flex; flex-wrap:wrap; align-items:center; gap:.5rem .8rem; }
+  #listing-page .lw-pin-locate{ display:inline-flex; align-items:center; gap:6px; padding:6px 12px; border:1px solid var(--line);
+    border-radius:999px; background:var(--card); color:var(--ink); font-size:.8rem; font-weight:600; }
+  #listing-page .lw-pin-locate:hover:not(:disabled){ border-color:var(--ink); }
+  #listing-page .lw-pin-locate:disabled{ opacity:.55; cursor:not-allowed; }
+  #listing-page .lw-pin-state{ flex:1; min-width:0; font-size:.78rem; color:var(--muted); overflow-wrap:anywhere; }
+  #listing-page .lw-pin-state.is-set{ color:var(--ok); font-weight:600; }
+  #listing-page .lw-pin-alert{ font-size:.8rem; font-weight:600; color:var(--red); }
+  html[data-theme="dark"] #listing-page .lw-pin-alert{ color:#ff9aa7; }
   /* "Write with Elie" under the summary highlight and the description */
   #listing-page .elie-write{ display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:8px; }
   #listing-page .elie-write-button{ display:inline-flex; align-items:center; gap:6px; padding:6px 12px; border:1px solid var(--line); border-radius:999px;
