@@ -180,7 +180,8 @@ export default function LocationPicker({ pin, areaQuery, onPick, onStatus, alert
       const sdk = mapsSdk();
       const canvas = mapRef.current;
       if (cancelled) return;
-      if (!sdk || !canvas) { setStatus('unavailable'); return; }
+      // `google.maps` exists before its classes do, so the class itself is the test.
+      if (!sdk || !canvas || typeof sdk.Map !== 'function') { setStatus('unavailable'); return; }
       const start = latest.current.pin;
       map.current = new sdk.Map(canvas, {
         center: start ? { lat: start.lat, lng: start.lng } : NAIROBI,
@@ -242,7 +243,7 @@ export default function LocationPicker({ pin, areaQuery, onPick, onStatus, alert
           setHasElement(false);
         }
       }
-    });
+    }).catch(() => { if (!cancelled) setStatus('unavailable'); });
     return () => {
       cancelled = true;
       listeners.forEach((listener) => listener.remove());

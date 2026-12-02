@@ -6,9 +6,37 @@ export const NAIROBI = { lat: -1.286389, lng: 36.817223 };
 
 let mapsLoad: Promise<boolean> | null = null;
 
+/** The name the API calls when it is fully loaded (its own ready signal). */
+const READY_CALLBACK = '__varoomMapsReady';
+/** A load that never finishes must end as "no map", not as a spinner forever. */
+const LOAD_TIMEOUT_MS = 20000;
+
+interface MapsWindow {
+  google?: { maps?: { Map?: unknown } };
+  [READY_CALLBACK]?: (() => void) | undefined;
+}
+
+/**
+ * Whether the API is usable. The bootstrap script defines `google.maps` long
+ * before anything in it exists (it holds only `Load` and `modules` at first and
+ * fetches the real modules itself), so the namespace being there proves
+ * nothing: `Map` being a constructor does.
+ */
+export function mapsReady(): boolean {
+  if (typeof window === 'undefined') return false;
+  const maps = (window as unknown as MapsWindow).google?.maps;
+  return typeof (maps && maps.Map) === 'function';
+}
+
 /**
  * Load the Maps JS SDK once. Resolves false (never throws) when no API key is
- * configured or the script fails, so the page can stay usable without a map.
+ * configured, the script fails or it never finishes, so the page can stay
+ * usable without a map.
+ *
+ * It resolves from the API's own `callback`, not from the script's `onload`:
+ * the script loads in a few milliseconds and the modules (Map, Marker,
+ * Geocoder, Places) arrive after it, so `onload` meant "the loader is here",
+ * which left every caller using classes that did not exist yet.
  */
 export function loadGoogleMaps(fetchFn: typeof fetch = fetch): Promise<boolean> {
   if (mapsLoad) return mapsLoad;
@@ -16,17 +44,27 @@ export function loadGoogleMaps(fetchFn: typeof fetch = fetch): Promise<boolean> 
     .then((response) => (response.ok ? response.json() : null))
     .then((config: { apiKey?: string | null } | null) => {
       if (!config || !config.apiKey) return false;
-      const w = window as unknown as { google?: { maps?: unknown } };
-      if (w.google && w.google.maps) return true;
+      if (mapsReady()) return true;
       return new Promise<boolean>((resolve) => {
+        const w = window as unknown as MapsWindow;
+        let settled = false;
+        const finish = (ok: boolean) => {
+          if (settled) return;
+          settled = true;
+          window.clearTimeout(timer);
+          delete w[READY_CALLBACK];
+          resolve(ok);
+        };
+        const timer = window.setTimeout(() => finish(false), LOAD_TIMEOUT_MS);
+        w[READY_CALLBACK] = () => finish(mapsReady());
         const script = document.createElement('script');
         // v=quarterly: the stable channel, which has the Places web components
         // the host's location picker uses (the legacy Autocomplete class is not
         // available to keys created after 2025-03-01).
-        script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(config.apiKey as string)}&libraries=places&loading=async&v=quarterly&region=KE&language=en`;
+        script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(config.apiKey as string)}`
+          + `&libraries=places&loading=async&v=quarterly&region=KE&language=en&callback=${READY_CALLBACK}`;
         script.async = true;
-        script.onload = () => resolve(true);
-        script.onerror = () => resolve(false);
+        script.onerror = () => finish(false);
         document.head.appendChild(script);
       });
     })
