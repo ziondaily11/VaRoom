@@ -26,45 +26,58 @@ export const LIST_WIZARD_STYLES = `
   #listing-page :where(button):where(:not(.pricing-page *)){ font:inherit; color:inherit; cursor:pointer; border:0; background:none; }
   #listing-page :where(a){ color:inherit; }
   #listing-page :focus-visible{ outline:3px solid rgba(196,30,58,.45); outline-offset:2px; }
+  /* Scrollbars: a hairline, and only while the pointer is over what scrolls. */
+  #listing-page, #listing-page *, .listing-leave-dialog, .listing-leave-dialog *{ scrollbar-width:thin; scrollbar-color:transparent transparent; }
+  #listing-page :is(:hover, :focus-within), .listing-leave-dialog:hover{ scrollbar-color:var(--line-strong) transparent; }
+  #listing-page ::-webkit-scrollbar, .listing-leave-dialog::-webkit-scrollbar{ width:3px; height:3px; }
+  #listing-page ::-webkit-scrollbar-track, .listing-leave-dialog::-webkit-scrollbar-track{ background:transparent; }
+  #listing-page ::-webkit-scrollbar-thumb, .listing-leave-dialog::-webkit-scrollbar-thumb{ background:transparent; border-radius:999px; }
+  #listing-page :is(:hover, :focus-within)::-webkit-scrollbar-thumb, .listing-leave-dialog:hover::-webkit-scrollbar-thumb{ background:var(--line-strong); }
   .lw-checking{ text-align:center; padding:6rem 1rem; color:var(--muted); }
 
   /* ---------- Page and progress ---------- */
-  #listing-page{ min-height:100vh; min-height:100dvh; background:var(--page); padding:1.4rem clamp(1rem,3vw,2.5rem) 3rem; }
-  #listing-page .wizard-shell{ max-width:1240px; margin:0 auto; }
-  #listing-page .wz-progress{ margin-bottom:1.1rem; }
-  #listing-page .wz-progress-head{ display:flex; align-items:baseline; justify-content:space-between; gap:1rem; margin-bottom:.6rem; }
+  /* No page inside a page: the wizard fills the window, and its two columns
+     (the form on the left, the photo or map on the right) are the split. */
+  #listing-page{ min-height:100vh; min-height:100dvh; background:var(--page); padding:0; }
+  #listing-page .wizard-shell{ position:relative; display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);
+    grid-template-rows:auto minmax(0,1fr); height:100dvh; background:var(--card); }
+  #listing-page .wz-progress{ grid-column:1; grid-row:1; padding:1rem clamp(1.5rem,3vw,2.5rem) .4rem; }
+  #listing-page .wz-progress-head{ display:flex; align-items:center; justify-content:space-between; gap:1rem; }
   #listing-page .wz-progress-title{ display:flex; align-items:center; gap:.7rem; min-width:0; }
-  #listing-page .wz-progress-label{ font-size:.92rem; font-weight:600; }
-  #listing-page .wz-progress-label span{ color:var(--muted); font-weight:500; }
+  #listing-page .wz-progress-label{ font-size:.95rem; font-weight:700; letter-spacing:-.01em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #listing-page .listing-save-status{ font-size:.78rem; color:var(--muted); text-align:right; }
   #listing-page .listing-save-status[data-state="saved"]{ color:var(--ok); }
   #listing-page .listing-save-status[data-state="error"]{ color:var(--red); }
-  #listing-page .wz-progress-bar{ display:grid; grid-template-columns:repeat(6, minmax(0,1fr)); gap:6px; }
-  #listing-page .wz-progress-seg button{ display:flex; flex-direction:column; gap:.4rem; width:100%; padding:0; text-align:left; }
-  #listing-page .wz-progress-seg button:disabled{ cursor:default; }
-  #listing-page .wz-progress-fill{ position:relative; display:block; height:5px; border-radius:999px; background:var(--line); overflow:hidden; }
-  #listing-page .wz-progress-fill::after{ content:''; position:absolute; inset:0; border-radius:inherit; background:var(--red); transform:scaleX(0); transform-origin:left center;
-    transition:transform var(--motion-standard,250ms) var(--ease-in-out,ease-in-out); }
-  #listing-page .wz-progress-seg.is-current .wz-progress-fill::after, #listing-page .wz-progress-seg.is-done .wz-progress-fill::after{ transform:scaleX(1); }
-  #listing-page .wz-progress-seg.is-done .wz-progress-fill::after{ opacity:.45; }
-  #listing-page .wz-progress-name{ font-size:.74rem; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  #listing-page .wz-progress-seg.is-current .wz-progress-name{ color:var(--ink); font-weight:600; }
-  @media (hover:hover){ #listing-page .wz-progress-seg button:not(:disabled):hover .wz-progress-name{ color:var(--ink); text-decoration:underline; } }
+  /* The progress arc: one segment per step, the count inside it. A segment
+     already reached opens its step, so the arc is the step nav as well. */
+  #listing-page .wz-arc{ position:relative; flex:none; width:5.25rem; height:2.95rem; }
+  #listing-page .wz-arc > svg{ display:block; width:100%; height:100%; overflow:visible; }
+  #listing-page .wz-arc-count{ position:absolute; left:0; right:0; bottom:0; text-align:center; font-size:1.3rem; font-weight:700; line-height:1; letter-spacing:-.02em; }
+  #listing-page .wz-arc-count span{ font-size:.72rem; font-weight:600; color:var(--muted); }
+  #listing-page .wz-arc-seg{ fill:none; stroke:var(--line); stroke-width:7; stroke-linecap:round;
+    transition:stroke var(--motion-standard,250ms) var(--ease-in-out,ease-in-out), opacity var(--motion-standard,250ms) var(--ease-in-out,ease-in-out); }
+  #listing-page .wz-arc-seg.is-done{ stroke:var(--red); opacity:.45; }
+  #listing-page .wz-arc-seg.is-current{ stroke:var(--red); }
+  #listing-page .wz-arc-seg:not([aria-disabled="true"]):not([aria-current]){ cursor:pointer; }
+  @media (hover:hover){ #listing-page .wz-arc-seg:not([aria-disabled="true"]):hover{ stroke:var(--red); opacity:1; } }
+  #listing-page .wz-arc-seg:focus-visible{ stroke:var(--red-deep); opacity:1; }
 
-  /* ---------- A step: the form card beside its photo ---------- */
+  /* ---------- A step: its form on the left, its photo or map on the right ---------- */
   #listing-page .step-frame{ display:none; }
-  /* Wide screens: the card fits the screen; the form scrolls inside it with its buttons kept at the bottom
-     (the app shell's own scrolling would not let them follow the page). */
-  #listing-page .step-frame.active{
-    display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr); height:max(560px, calc(100dvh - 7.2rem));
-    background:var(--card); border:1px solid var(--line); border-radius:24px; overflow:hidden; box-shadow:var(--shadow);
-  }
-  #listing-page .step-panel{ position:relative; min-width:0; min-height:0; overflow-y:auto; overscroll-behavior:contain; display:flex; flex-direction:column; padding:clamp(1.5rem,3vw,2.5rem) clamp(1.5rem,3vw,2.5rem) 0; }
+  /* Wide screens: the active step adds no box of its own (display:contents),
+     so its panel and photo are the shell's own grid cells. The photo reaches
+     the top and bottom of the window and the form scrolls on its own, with
+     its buttons kept in view (the app shell's scrolling would not let them
+     follow the page). */
+  #listing-page .step-frame.active{ display:contents; }
+  #listing-page .step-panel{ position:relative; min-width:0; min-height:0; overflow-y:auto; overscroll-behavior:contain; grid-column:1; grid-row:2; display:flex; flex-direction:column; padding:.35rem clamp(1.5rem,3vw,2.5rem) 0; }
   #listing-page .step-title{ font-size:clamp(1.55rem,2.4vw,2rem); font-weight:700; letter-spacing:-.02em; line-height:1.15; margin-bottom:.45rem; }
   #listing-page .step-sub{ font-size:.95rem; line-height:1.5; color:var(--muted); margin-bottom:1.6rem; max-width:52ch; }
   #listing-page .step-fields{ flex:1; }
 
-  #listing-page .step-photo{ position:relative; min-height:0; background-size:cover; background-position:center; }
+  #listing-page .step-photo{ position:relative; grid-column:2; grid-row:1 / span 2; min-height:0; overflow:hidden; background-size:cover; background-position:center; }
+  /* The location step pins on the map, so the map is that step's right column. */
+  #listing-page .step-photo-map::after{ display:none; }
   #listing-page .step-photo::after{ content:''; position:absolute; inset:0; background:linear-gradient(180deg, rgba(0,0,0,0) 50%, rgba(0,0,0,.6) 100%); pointer-events:none; }
   #listing-page .step-photo-badge{ position:absolute; top:1.2rem; left:1.2rem; z-index:1; display:flex; align-items:center; gap:.4rem; padding:.45rem .85rem; border-radius:999px;
     background:rgba(20,14,12,.6); color:#fff; font-size:.78rem; font-weight:600; backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); }
@@ -273,8 +286,8 @@ export const LIST_WIZARD_STYLES = `
   #listing-page .submit-btn:not(:disabled):active{ transform:scale(var(--press-scale,.97)); }
   #listing-page .submit-btn:disabled{ opacity:.5; cursor:not-allowed; }
 
-  /* The plan choice: the pricing page (PRICING_STYLES) over the whole step card until the host can publish. */
-  #listing-page .step-frame.active{ position:relative; }
+  /* The plan choice: the pricing page (PRICING_STYLES) over the whole wizard until the host can
+     publish (the step adds no box of its own, so the shell is what it covers). */
   #listing-page .tier-choice-overlay{ position:absolute; inset:0; z-index:14; overflow-y:auto; overscroll-behavior:contain; border-radius:inherit; container-type:inline-size;
     animation:lw-fade-in var(--motion-quick,200ms) var(--ease-out,ease) both; }
   #listing-page .tier-choice-overlay .pricing-page{ min-height:100%; }
@@ -353,14 +366,20 @@ export const LIST_WIZARD_STYLES = `
 
   /* ---------- Narrower screens ---------- */
   @media (max-width:1100px){
-    #listing-page .step-frame.active{ grid-template-columns:minmax(0,1.3fr) minmax(0,.7fr); }
+    #listing-page .wizard-shell{ grid-template-columns:minmax(0,1.3fr) minmax(0,.7fr); }
   }
   @media (max-width:900px){
     #listing-page{ padding:1rem 1rem calc(6rem + env(safe-area-inset-bottom)); }
-    #listing-page .step-frame.active{ grid-template-columns:1fr; height:auto; overflow:clip; border-radius:20px; }
+    /* Phones keep the card: the shell stops being a split and the step stacks. */
+    #listing-page .wizard-shell{ display:block; height:auto; background:none; }
+    #listing-page .wz-progress{ padding:0; margin-bottom:1.1rem; }
+    #listing-page .step-frame.active{ display:flex; flex-direction:column; height:auto; overflow:clip;
+      background:var(--card); border:1px solid var(--line); border-radius:20px; box-shadow:var(--shadow); }
     #listing-page .step-panel{ overflow:visible; }
     /* The photo becomes a short banner above the form; the review keeps a swipeable gallery. */
     #listing-page .step-photo{ order:-1; height:150px; }
+    /* The map is pinned on, so it keeps a usable height. */
+    #listing-page .step-frame[data-step="2"] .step-photo{ height:clamp(14rem, 36dvh, 20rem); }
     #listing-page .step-photo-caption, #listing-page .step-photo-badge{ display:none; }
     #listing-page .step-frame:is([data-step="5"], [data-step="6"]) .step-photo{ height:clamp(15rem, 40dvh, 24rem); }
     /* The policy preview and amenities library cover the screen on phones. */

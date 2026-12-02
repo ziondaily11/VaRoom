@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { areaFromComponents, insideKenya, loadPlaces, type AddressComponent, type Area, type Pin } from '../../lib/maps/placePicker';
 
 // Step 2 of the wizard: the host puts the property on the map. Searching for
@@ -29,6 +30,8 @@ const STYLES = `
   .lw-pin-map{ position:relative; height:clamp(220px, 32vh, 320px); border:1px solid rgba(36,33,30,.12); border-radius:14px;
     background:#F7F6F3; overflow:hidden; }
   .lw-pin-map.is-ready{ background:#F1EEE9; }
+  /* Given a pane of its own (the wizard's right column), the map fills it. */
+  .lw-pin-map-pane{ position:absolute; inset:0; height:auto; border:0; border-radius:0; }
   /* Google's own element: left empty for it to fill. */
   .lw-pin-map-canvas{ position:absolute; inset:0; }
   .lw-pin-map-state{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
@@ -109,6 +112,13 @@ function mapsSdk(): GoogleMapsSdk | null {
 export interface LocationPickerProps {
   /** The pin as the form holds it, or null until the property is pinned. */
   pin: Pin | null;
+  /**
+   * Where to draw the map, when it belongs somewhere other than beside the
+   * controls: in the wizard it is the step's right column, so the host pins
+   * on a full-height map. Without it the map sits under the search box (the
+   * dialog that pins a listing already published).
+   */
+  mapSlot?: HTMLElement | null;
   /** Where to look first when nothing is pinned yet ("Westlands, Nairobi"). */
   areaQuery: string | null;
   /**
@@ -122,7 +132,7 @@ export interface LocationPickerProps {
   alert?: string | null;
 }
 
-export default function LocationPicker({ pin, areaQuery, onPick, onStatus, alert }: LocationPickerProps) {
+export default function LocationPicker({ pin, areaQuery, onPick, onStatus, alert, mapSlot = null }: LocationPickerProps) {
   usePickerStyles();
   const mapRef = useRef<HTMLDivElement | null>(null);
   const searchRef = useRef<HTMLDivElement | null>(null);
@@ -310,6 +320,21 @@ export default function LocationPicker({ pin, areaQuery, onPick, onStatus, alert
     );
   };
 
+  /*
+    The map, which is the same element wherever it is drawn: in its own pane
+    (the wizard's right column) or under the search box.
+  */
+  const mapBlock = (
+    <div className={`lw-pin-map${status === 'ready' ? ' is-ready' : ''}${mapSlot ? ' lw-pin-map-pane' : ''}`} data-pinned={pin ? 'yes' : 'no'}>
+      <div className="lw-pin-map-canvas" ref={mapRef} />
+      {status !== 'ready' && (
+        <p className="lw-pin-map-state">
+          {status === 'loading' ? 'Loading the map…' : 'The map is unavailable right now, so the property cannot be pinned. Please try again shortly.'}
+        </p>
+      )}
+    </div>
+  );
+
   return (
     <div className="field lw-pin">
       <label htmlFor="location-pin-search">Pin the property on the map</label>
@@ -335,14 +360,7 @@ export default function LocationPicker({ pin, areaQuery, onPick, onStatus, alert
         )}
         <div className="lw-pin-search-mount" ref={searchRef} />
       </div>
-      <div className={`lw-pin-map${status === 'ready' ? ' is-ready' : ''}`} data-pinned={pin ? 'yes' : 'no'}>
-        <div className="lw-pin-map-canvas" ref={mapRef} />
-        {status !== 'ready' && (
-          <p className="lw-pin-map-state">
-            {status === 'loading' ? 'Loading the map…' : 'The map is unavailable right now, so the property cannot be pinned. Please try again shortly.'}
-          </p>
-        )}
-      </div>
+      {mapSlot ? createPortal(mapBlock, mapSlot) : mapBlock}
       <div className="lw-pin-foot">
         <button type="button" className="lw-pin-locate" onClick={useMyLocation} disabled={status !== 'ready' || locating}>
           {locating ? 'Finding you…' : 'Use my current location'}
