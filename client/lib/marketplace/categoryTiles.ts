@@ -39,14 +39,15 @@ export function selectedTile(category: string, path: readonly string[]): string 
 }
 
 /**
- * A drill-down option's photo, by its step and value. Bungalow, the shop
- * types and the bedroom counts have none yet and show as plain tiles.
+ * A drill-down option's photo, by its step and value. The shop types and the
+ * bedroom counts have none yet and show as plain tiles.
  */
 const STEP_IMAGES: Record<string, Record<string, string>> = {
   purpose: { buy: '/assets/property-home.jpg', rent: '/assets/categories/property-rent.jpg' },
   type: {
     apartment: '/assets/categories/type-apartment.jpg',
     house: '/assets/property-home.jpg',
+    bungalow: '/assets/categories/type-bungalow.jpg',
     maisonette: '/assets/categories/type-maisonette.jpg',
     townhouse: '/assets/categories/type-townhouse.jpg',
     villa: '/assets/categories/type-villa.jpg',

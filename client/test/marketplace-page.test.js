@@ -463,10 +463,10 @@ test('the picker: Shops and Offices are one tile over both categories, Property 
   assert.deepEqual(subtypes.slice(0, 5), ['private_office', 'shared_office', 'serviced_office', 'coworking_desk', 'meeting_room']);
   assert.ok(subtypes.includes('showroom') && subtypes.includes('mall_unit'), 'the shop types are reachable too');
 
-  // Every office type and all but one property type have a picture.
+  // Every office type and every property type has its own picture.
   assert.deepEqual(subtypes.slice(0, 5).filter((v) => !tiles.stepImage('subtype', v)), [], 'the office types all have pictures');
   const types = drill.currentStep('property', ['buy']).step.options.map(([value]) => value);
-  assert.deepEqual(types.filter((v) => !tiles.stepImage('type', v)), ['bungalow'], 'only bungalow has no picture yet');
+  assert.deepEqual(types.filter((v) => !tiles.stepImage('type', v)), [], 'the property types all have pictures');
 
   // The joined category asks the database for both, and is a category a link may name.
   assert.deepEqual(mkt.categoryKeys('officeshop'), ['office', 'shop']);
