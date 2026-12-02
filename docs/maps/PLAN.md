@@ -71,6 +71,18 @@ Marketplace can sort by distance with no extra request.
 
 ### 1. Foundation — done (this PR)
 
+Migration 000108 was applied to production on 2026-12-02 and verified there:
+`anon` is refused on `listing_locations` (42501) while `listings.approx_lat`
+stays readable, and the sync trigger was exercised on a real listing inside a
+rolled-back transaction (first pin → cell centre and `confirmed`; the same
+point re-saved keeps the roof mark; a moved pin clears it; a removed pin nulls
+the cell and returns the status to `unset`).
+
+**000109 has not been applied.** It must wait for the deploy of this PR,
+because the running server still selects `listings.latitude`. Until then the
+four old columns remain readable by `anon` — harmless while every one of them
+is null, which is why 000108 is the migration that mattered.
+
 - Migration 000108: `listing_locations` (RLS: the owning host only),
   `listings.approx_lat/approx_lng` kept in step by
   `varoom_listing_location_sync()`, and the booking snapshot reading the pin.
