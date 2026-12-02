@@ -54,7 +54,8 @@ export default function LocationMap({ view, loadingText }: {
       const sdk = mapsSdk();
       const canvas = canvasRef.current;
       if (cancelled || !canvas) return;
-      if (!ok || !sdk) { setLive('unavailable'); return; }
+      // `google.maps` exists before its classes do, so the class itself is the test.
+      if (!ok || !sdk || typeof sdk.Map !== 'function') { setLive('unavailable'); return; }
       const map = new sdk.Map(canvas, {
         center: view.center,
         zoom: view.zoom,
@@ -91,7 +92,7 @@ export default function LocationMap({ view, loadingText }: {
         map.setZoom(13);
         drawCircle(center);
       });
-    });
+    }).catch(() => { if (!cancelled) setLive('unavailable'); });
     return () => {
       cancelled = true;
       if (listener) listener.remove();

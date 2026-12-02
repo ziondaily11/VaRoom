@@ -192,6 +192,26 @@ Still to come: the exact distance on a booking page, from
 A map view of search results with clustered circles. Deferred: it bills per
 map load and the rest is worth more first.
 
+## How the SDK is loaded (and the bug that taught us)
+
+The Maps bootstrap script defines window.google.maps within milliseconds, but
+it holds only Load and modules at that point and fetches the real modules
+itself. Resolving the loader promise on the script tag onload therefore meant
+ready when nothing was: new google.maps.Map(...) threw, the rejection was
+swallowed, and the host picker sat on Loading the map for ever in production.
+
+loadGoogleMaps now passes callback=__varoomMapsReady and resolves from that,
+which is the API own ready signal, and checks that google.maps.Map really is a
+constructor before saying yes. A load that never answers gives up after 20
+seconds. Both map screens also check the class rather than the namespace and
+catch anything their setup throws, so a failure always reads as the map is
+unavailable and never as a spinner.
+
+Confirmed against the live key on 2026-12-02: the bootstrap defines only Load
+and modules, and the quarterly Places module does carry
+PlaceAutocompleteElement, gmp-place-autocomplete and gmp-select, so the search
+box is right - it was only ever being built too early.
+
 ## The key, and its costs
 
 One browser key, `GOOGLE_MAPS_API_KEY` on the Render server, served to the app
