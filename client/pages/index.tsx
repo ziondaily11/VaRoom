@@ -15,6 +15,8 @@ import { fetchFeaturedReviews } from '../lib/reviews/varoomReviews';
 import type { FeaturedReview } from '../lib/reviews/varoomReviews';
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from '../lib/supabase/config';
 import { normalizeSignupRole } from '../lib/auth/authFlow';
+import { useAuth } from '../lib/auth/AuthProvider';
+import { accountCta } from '../lib/landing/accountCta';
 import { useMagneticCtas } from '../lib/landing/useMagneticCtas';
 import { originOf } from '../lib/landing/useTriggerReveal';
 import type { RevealOrigin } from '../lib/landing/useTriggerReveal';
@@ -61,7 +63,14 @@ export default function LandingPage({ spaces, reviews }: LandingPageProps) {
     setSignupRole(role);
     setAuthOpen(true);
   }, []);
-  const openHostSignup = useCallback((trigger: HTMLElement) => openSignup(trigger, 'host'), [openSignup]);
+  // Signed in on this browser (the kept session, read here with no sign-in):
+  // one button into the app, and List your space goes where this account lists.
+  const { status, profile } = useAuth();
+  const account = useMemo(() => (status === 'signed-in' ? accountCta(profile) : null), [status, profile]);
+  const openHostSignup = useCallback((trigger: HTMLElement) => {
+    if (account) { void router.push(account.listHref); return; }
+    openSignup(trigger, 'host');
+  }, [account, router, openSignup]);
 
   // Landing page must strictly remain in light mode
   useEffect(() => {
@@ -412,6 +421,7 @@ export default function LandingPage({ spaces, reviews }: LandingPageProps) {
             onOpenAuth={openSignIn}
             onOpenSignup={openSignup}
             sections={sections}
+            account={account}
           />
         </div>
 

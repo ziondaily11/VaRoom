@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
 import { Navbar } from './Navbar';
 import type { LandingSection } from '../../lib/landing/sections';
+import type { AccountCta } from '../../lib/landing/accountCta';
 
 interface HeroSectionProps {
   isAuthOpen: boolean;
@@ -10,6 +11,8 @@ interface HeroSectionProps {
   onOpenSignup: (trigger: HTMLElement) => void;
   /** The pages below the hero, for the top bar's links. */
   sections: LandingSection[];
+  /** Signed in on this browser: the top bar's button into the app. */
+  account: AccountCta | null;
 }
 
 // Opens the marketplace, client-side, with nothing filtered.
@@ -26,11 +29,11 @@ const FindPlaceButton: React.FC = () => (
 
 // One left-aligned editorial block on every screen size: headline, support
 // line, then the search. The proof sits apart, bottom-right on wide screens.
-export const HeroSection: React.FC<HeroSectionProps> = ({ isAuthOpen, onOpenAuth, onOpenSignup, sections }) => (
+export const HeroSection: React.FC<HeroSectionProps> = ({ isAuthOpen, onOpenAuth, onOpenSignup, sections, account }) => (
   <section className="hero-section relative min-h-[100dvh] w-full max-w-full overflow-hidden box-border flex flex-col justify-between snap-page z-10 bg-transparent">
     {!isAuthOpen && (
       <>
-        <Navbar onOpenAuth={onOpenAuth} onOpenSignup={onOpenSignup} sections={sections} />
+        <Navbar onOpenAuth={onOpenAuth} onOpenSignup={onOpenSignup} sections={sections} account={account} />
 
         <div className="hero-animated-content relative z-30 mt-auto w-full max-w-full box-border px-[clamp(20px,4.2vw,72px)] pb-[clamp(28px,7vh,80px)] pt-8 flex flex-col items-start text-left md:flex-row md:items-end md:justify-between md:gap-12">
           <div className="flex flex-col items-start">
