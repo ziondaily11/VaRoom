@@ -10,7 +10,7 @@ import {
 } from '../lib/profile/hostProfile';
 import { deleteCategory, displayName, loadClientBookingsCached, profileShareUrl, type ProfileBooking } from '../lib/profile/profilePage';
 import type { MarketplaceListing } from '../lib/marketplace/marketplace';
-import { resolveAvatarUrl, PHOTO_WIDTH } from '../components/resolveStoredPhotoUrl';
+import { personAvatarUrl, PHOTO_WIDTH } from '../components/resolveStoredPhotoUrl';
 import ProfileTopbar from '../components/profile/ProfileTopbar';
 import ProfileHeader from '../components/profile/ProfileHeader';
 import { ClientTrips, EditProfileModal, SharePanel } from '../components/profile/ProfileSections';
@@ -219,7 +219,7 @@ export default function ProfilePage() {
     setSharing(true);
   };
 
-  const avatarUrl = own && own.avatar_url ? resolveAvatarUrl(own.avatar_url, getSupabaseClient(), PHOTO_WIDTH.thumb) : null;
+  const avatarUrl = own ? personAvatarUrl(own.avatar_url, own.role, getSupabaseClient(), PHOTO_WIDTH.thumb) : null;
   const name = own ? displayName(own.full_name) : 'User';
   // The category manager and tabs work on the plain listing rows.
   const categoryListings = useMemo(() => (listings || []).map((listing) => toProfileListing(listing as unknown as Record<string, unknown>)), [listings]);

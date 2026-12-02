@@ -1645,7 +1645,7 @@ function ChatsView({ initialConversationId }: { initialConversationId?: string }
                     onTouchCancel={cancelLongPress}
                   >
                     <div className="avatar-wrap">
-                      <ConversationAvatar url={participant?.avatar_url} name={name} size={46} fontSize={14} />
+                      <ConversationAvatar url={participant?.avatar_url} name={name} size={46} fontSize={14} role={c.role === 'host' ? 'client' : null} />
                       {isSelected && (
                         <span className="select-check" aria-hidden="true"><svg className="icon"><use href="#i-check" /></svg></span>
                       )}
@@ -1718,6 +1718,7 @@ function ChatsView({ initialConversationId }: { initialConversationId?: string }
                 ) : (
                   <ConversationAvatar
                     url={activeConversation?.participant?.avatar_url}
+                    role={activeConversation?.role === 'host' ? 'client' : null}
                     name={activeConversation?.participant?.full_name || activeConversation?.participant?.username || 'User'}
                     size={34}
                     fontSize={12}
@@ -2397,6 +2398,7 @@ function ChatsView({ initialConversationId }: { initialConversationId?: string }
                 avatar={(
                   <ConversationAvatar
                     url={activeConversation.participant?.avatar_url}
+                    role={activeConversation.role === 'host' ? 'client' : null}
                     name={activeConversation.participant?.full_name || activeConversation.participant?.username || 'User'}
                     size={40}
                     fontSize={14}

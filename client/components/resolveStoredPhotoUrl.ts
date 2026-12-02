@@ -63,3 +63,11 @@ function resolvePhotoUrl(url: string | null | undefined, category: PhotoCategory
 export function resolveAvatarUrl(url: string | null | undefined, supabaseClient?: PublicUrlClient | null, width: PhotoWidth = PHOTO_WIDTH.avatar): string | null {
   return resolveStoredPhotoUrl(url, 'avatars', supabaseClient, width);
 }
+
+/** The picture a client without a photo gets (a plain silhouette); hosts keep their initial. */
+export const DEFAULT_CLIENT_AVATAR = '/assets/avatar-default.webp';
+
+/** A person's photo; a client (or a guest, who books as one) without one gets the default picture. */
+export function personAvatarUrl(url: string | null | undefined, role: string | null | undefined, supabaseClient?: PublicUrlClient | null, width: PhotoWidth = PHOTO_WIDTH.avatar): string | null {
+  return resolveAvatarUrl(url, supabaseClient, width) || (role === 'client' ? DEFAULT_CLIENT_AVATAR : null);
+}

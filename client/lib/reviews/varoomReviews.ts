@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { resolveAvatarUrl } from '../../components/resolveStoredPhotoUrl';
+import { personAvatarUrl } from '../../components/resolveStoredPhotoUrl';
 
 // Reviews of VaRoom itself (table public.varoom_reviews). A signed-in person
 // rates VaRoom from Help & Support; an admin approves reviews before one is
@@ -53,7 +53,7 @@ function toFeaturedReview(row: FeaturedRow | null | undefined, client: ReviewCli
     authorName: row.author_name || 'VaRoom member',
     authorRole: row.author_role === 'host' ? 'host' : 'client',
     authorUsername: row.author_username?.trim().replace(/^@+/, '') || null,
-    authorAvatarUrl: resolveAvatarUrl(row.author_avatar_url?.trim() || null, client),
+    authorAvatarUrl: personAvatarUrl(row.author_avatar_url?.trim() || null, row.author_role === 'host' ? 'host' : 'client', client),
   };
 }
 

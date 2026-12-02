@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
 import { applyTheme } from '../../lib/theme';
 import { switchAccount, useLinkedAccounts } from '../../lib/account/accountActions';
-import { resolveAvatarUrl } from '../resolveStoredPhotoUrl';
+import { personAvatarUrl } from '../resolveStoredPhotoUrl';
 import { getSupabaseClient } from '../../lib/supabase/client';
 import { AddAccountIcon, BellIcon, ChevronDownIcon, MoonIcon, SunIcon } from './ProfileIcons';
 import MenuButton from '../shell/MenuButton';
@@ -86,7 +86,7 @@ export default function ProfileTopbar({ userId, name, avatarUrl, notify }: { use
                   className={`account-row${active ? ' active' : ''}${switching === account.id ? ' switching' : ''}`}
                   onClick={() => { void choose(account.id); }}
                 >
-                  <Avatar url={account.avatar_url ? resolveAvatarUrl(account.avatar_url, client) : null} name={account.full_name || 'VaRoom member'} className="account-row-avatar" />
+                  <Avatar url={personAvatarUrl(account.avatar_url, account.role, client)} name={account.full_name || 'VaRoom member'} className="account-row-avatar" />
                   <span className="account-row-info">
                     <span className="account-row-name">{account.full_name || 'VaRoom member'}</span>
                     <span className="account-row-meta">{account.email || ''}</span>

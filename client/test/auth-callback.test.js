@@ -292,3 +292,21 @@ test('the returned page switches to the added account, or shows the one-time not
   cb.resumeAddAccount(null, async () => assert.fail('nothing to switch to'), show);
   assert.equal(shown.length, nothing, 'nothing pending, nothing shown (or storage unavailable)');
 });
+
+test('a new Google client starts with their Google profile photo; hosts, other links and an existing photo are left alone', async () => {
+  const PHOTO = 'https://lh3.googleusercontent.com/a/ACg8ocK=s96-c';
+  assert.equal(cb.googlePhoto({ avatar_url: PHOTO }), PHOTO);
+  assert.equal(cb.googlePhoto({ picture: PHOTO }), PHOTO, 'Google also sends it as picture');
+  for (const bad of ['http://lh3.googleusercontent.com/a/x', 'https://evil.example/a.png', 'https://googleusercontent.com.evil.example/a', 'javascript:alert(1)', 42, null]) {
+    assert.equal(cb.googlePhoto({ avatar_url: bad }), null, String(bad));
+  }
+  const signedUp = (role, profile = null) => fakeClient({ profile, sessionResult: { data: { session: session({ user: user({ user_metadata: { role, name: 'Z', avatar_url: PHOTO } }) }) }, error: null } });
+  const client = await run('', { client: signedUp('client') });
+  assert.equal(client.client.calls.upsert[0].row.avatar_url, PHOTO);
+  const host = await run('', { client: signedUp('host') });
+  assert.equal('avatar_url' in host.client.calls.upsert[0].row, false, 'hosts add their own photo in onboarding');
+  const kept = await run('', { client: signedUp('client', { role: null, avatar_url: 'photos/production/avatars/u1.jpg' }) });
+  assert.equal('avatar_url' in kept.client.calls.upsert[0].row, false, 'never over a photo already there');
+  const plain = await run('', { client: fakeClient({ sessionResult: { data: { session: session({ user: user({ user_metadata: { role: 'client', name: 'Z' } }) }) }, error: null } }) });
+  assert.equal('avatar_url' in plain.client.calls.upsert[0].row, false, 'no Google photo: the app shows the default picture');
+});

@@ -8,7 +8,7 @@ import type { CalendarListing } from '../../lib/calendar/hostCalendar';
 import type { DayInfo } from './MonthView';
 import { eventLabel } from '../../lib/booking/eventTypes';
 import { getSupabaseClient } from '../../lib/supabase/client';
-import { resolveAvatarUrl } from '../resolveStoredPhotoUrl';
+import { personAvatarUrl } from '../resolveStoredPhotoUrl';
 
 // The Week and Day views: hours down the side, days across (one day for Day).
 // Week puts stays, day hires and untimed entries in an all-day row of bars
@@ -82,9 +82,9 @@ function cardOf(item: CalendarItem, listing: CalendarListing | undefined) {
   };
 }
 
-/** The booker's photo, or their initial. */
+/** The booker's photo, or the default client picture (a booker books as a client). */
 function Face({ name, src }: { name: string | null | undefined; src: string | null | undefined }) {
-  const url = src ? resolveAvatarUrl(src, getSupabaseClient()) : null;
+  const url = personAvatarUrl(src, 'client', getSupabaseClient());
   return url ? <img className="vc-face" src={url} alt="" /> : <i className="vc-face" aria-hidden="true">{(name || '?').trim().charAt(0).toUpperCase()}</i>;
 }
 

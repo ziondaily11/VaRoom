@@ -210,8 +210,8 @@ test('VaRoom reviews: featured review shape, checks before saving, own review sa
   assert.deepEqual(calls[0], ['varoom_featured_reviews', { p_limit: 10 }]);
   assert.deepEqual(listed.map((r) => ({ ...r })), [
     { rating: 5, comment: 'Booked a venue in a day.', authorName: 'Susan W.', authorRole: 'host', authorUsername: null, authorAvatarUrl: null },
-    { rating: 4, comment: 'Second', authorName: 'Ann K.', authorRole: 'client', authorUsername: null, authorAvatarUrl: null },
-  ], 'invalid rows are left out; before migration 000072 no username or picture');
+    { rating: 4, comment: 'Second', authorName: 'Ann K.', authorRole: 'client', authorUsername: null, authorAvatarUrl: '/assets/avatar-default.webp' },
+  ], 'invalid rows are left out; before migration 000072 no username or picture (a client gets the default picture, a host their initial)');
   assert.equal(reviews.FEATURED_REVIEWS_MAX, 10);
   // Before migration 000076: the single newest review from varoom_featured_review.
   calls.length = 0;
