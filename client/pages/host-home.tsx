@@ -12,11 +12,13 @@ import { getCachedNewsPreview, setCachedNewsPreview, type PropertyNewsItem } fro
 import { fetchClientHomeWidget, readClientHomeWidgetCache, writeClientHomeWidgetCache } from '../lib/clientHomeWidgetCache';
 import { fetchClientHomeVideoMetadata, resolveClientHomePlayback } from '../lib/clientHomeVideoMetadataCache';
 import {
-  CATEGORY_TABS, feedFetcher, feedKey, fetchHostListings, fetchLatestNews, fetchSuspended, fetchUpdates,
+  feedFetcher, feedKey, fetchHostListings, fetchLatestNews, fetchSuspended, fetchUpdates,
   openChat, PROPERTY_NEWS_REFRESH_MS, saveNiche, scrollKey, submitReport, viewFromQuery,
   type FeedListing, type GlanceListing, type NewsItem, type VaroomUpdate,
 } from '../lib/hostHome/hostHome';
 import { MOBILE_QUERY } from '../lib/hostHome/mediaStage';
+import CategoryStrip from '../components/marketplace/CategoryStrip';
+import { HOME_CATEGORY_TILES } from '../lib/marketplace/categoryTiles';
 import { resolveAvatarUrl, resolveStoredPhotoUrl, PHOTO_WIDTH, type PhotoWidth } from '../components/resolveStoredPhotoUrl';
 import FeedCard, { type CardVideo, type MediaState } from '../components/hostHome/FeedCard';
 import HostRail, { type Loadable } from '../components/hostHome/HostRail';
@@ -679,9 +681,7 @@ export default function HostHomePage() {
             <div className="dash-main" ref={dashMain}>
               <div className="dash-header">
                 <div className="tabs" id="tabs">
-                  {CATEGORY_TABS.map((tab) => (
-                    <button key={tab.value} className={`tab${category === tab.value ? ' active' : ''}`} data-category={tab.value} onClick={() => pickCategory(tab.value)}>{tab.label}</button>
-                  ))}
+                  <CategoryStrip label="Listing categories" tiles={HOME_CATEGORY_TILES} active={category} onPick={pickCategory} />
                 </div>
               </div>
               <div className="feed-area">

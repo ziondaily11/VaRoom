@@ -350,7 +350,8 @@ test('upgrade: one debounced search, removable summary, return to the same place
   assert.doesNotMatch(page, /fonts\.googleapis|mobile-search|mode-switch/);
 
   const styles = read('components', 'marketplace', 'marketplaceStyles.ts').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-  const own = styles.split('${CATEGORY_STRIP_STYLES}')[0].split('export const MARKETPLACE_STYLES = `')[1];
+  // The picker's own styles travel with CategoryStrip now, so everything left here is the page's and must be scoped.
+  const own = styles.split('export const MARKETPLACE_STYLES = `')[1];
   for (const rule of own.match(/^\s*[^@\s}$][^{};]*\{/gm) || []) {
     if (/^\s*(from|to|\d+%)/.test(rule)) continue;
     assert.match(rule, /marketplace-page/, `unscoped rule: ${rule.trim()}`);

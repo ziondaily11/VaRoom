@@ -1,7 +1,8 @@
 import { CATEGORY_LABELS } from './marketplace';
 import type { StepKey } from './drilldown';
 
-// The Marketplace picker's tiles and their photos.
+// The category pickers' tiles and their photos: the Marketplace's, and the
+// same row on Client Home and Host Home.
 //
 // The top row is one tile per listing category, except Property, which splits
 // into Buy and Rent so a guest names what they want in one tap instead of two.
@@ -24,16 +25,35 @@ export interface PickerTile {
   path: string[];
 }
 
+/** Each category's photo, so the Marketplace and the homes cannot drift apart. */
+export const CATEGORY_IMAGES: Record<string, string> = {
+  all: '/assets/categories/all.jpg',
+  airbnb: '/assets/bnb.jpg',
+  hotel: '/assets/hote.jpg',
+  venue: '/assets/event.jpg',
+  office: '/assets/officea.jpg',
+  shop: '/assets/categories/category-shop.jpg',
+  property: '/assets/property-home.jpg',
+};
+
+const categoryTile = (value: string): PickerTile =>
+  ({ value, label: value === 'all' ? 'All' : CATEGORY_LABELS[value], image: CATEGORY_IMAGES[value], category: value, path: [] });
+
 export const PICKER_TILES: PickerTile[] = [
-  { value: 'all', label: 'All', image: '/assets/categories/all.jpg', category: 'all', path: [] },
-  { value: 'airbnb', label: CATEGORY_LABELS.airbnb, image: '/assets/bnb.jpg', category: 'airbnb', path: [] },
-  { value: 'hotel', label: CATEGORY_LABELS.hotel, image: '/assets/hote.jpg', category: 'hotel', path: [] },
-  { value: 'venue', label: CATEGORY_LABELS.venue, image: '/assets/event.jpg', category: 'venue', path: [] },
-  { value: 'office', label: CATEGORY_LABELS.office, image: '/assets/officea.jpg', category: 'office', path: [] },
-  { value: 'shop', label: CATEGORY_LABELS.shop, image: '/assets/categories/category-shop.jpg', category: 'shop', path: [] },
-  { value: 'buy', label: 'Buy', image: '/assets/property-home.jpg', category: 'property', path: ['buy'] },
+  ...['all', 'airbnb', 'hotel', 'venue', 'office', 'shop'].map(categoryTile),
+  { value: 'buy', label: 'Buy', image: CATEGORY_IMAGES.property, category: 'property', path: ['buy'] },
   { value: 'rent', label: 'Rent', image: '/assets/categories/property-rent.jpg', category: 'property', path: ['rent'] },
 ];
+
+/** A tile as the strip draws it, without the search it stands for. */
+export type StripTile = Pick<PickerTile, 'value' | 'label' | 'image'>;
+
+/**
+ * Client Home's and Host Home's picker: the same tiles in the same order,
+ * with Property whole. Both homes filter their feed by category alone and
+ * never drill down, so Buy and Rent are one Property tile here.
+ */
+export const HOME_CATEGORY_TILES: StripTile[] = ['all', 'airbnb', 'hotel', 'venue', 'office', 'shop', 'property'].map(categoryTile);
 
 /** The tile a search is showing, or '' when it is not one of them (an old link to a bare category). */
 export function selectedTile(category: string, path: readonly string[]): string {

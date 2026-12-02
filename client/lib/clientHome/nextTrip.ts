@@ -1,9 +1,9 @@
 import type { ProfileBooking } from '../profile/profilePage';
 import type { SavedListing } from '../bookmarks/bookmarks';
 
-// Client Home's "Your next trip" card (replaces "Popular destinations" in
-// the desktop rail): the next booked or requested stay; without one, the
-// latest saved listings; without those, a way into the Marketplace.
+// Client Home's "Your next trip" card in the desktop rail: the next booked
+// or requested stay; without one, the latest saved listings; without those,
+// a way into the Marketplace.
 
 export type NextTripView =
   | { kind: 'loading' }

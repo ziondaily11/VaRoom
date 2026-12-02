@@ -16,7 +16,26 @@ test('feed: the same cache keys and scroll keys; ?view= picks Home, Saved or My 
   assert.equal(hh.viewFromQuery('saved'), 'home', 'Saved moved to Profile → Saved');
   assert.equal(hh.viewFromQuery('my-listings'), 'my-listings');
   assert.equal(hh.viewFromQuery('anything'), 'home');
-  assert.deepEqual(hh.CATEGORY_TABS.map((tab) => tab.label), ['All', 'Airbnbs', 'Hotels', 'Event Venues', 'Offices', 'Shops', 'Property']);
+});
+
+test('both homes draw the Marketplace picture tiles, with their own categories and no drill-down', () => {
+  const tiles = loadTs(path.join(root, 'lib', 'marketplace', 'categoryTiles.ts'));
+  // The homes' seven, unchanged. Property is whole: the Marketplace splits it into Buy and Rent, the homes do not.
+  assert.deepEqual(tiles.HOME_CATEGORY_TILES.map((tile) => tile.label), ['All', 'Airbnbs', 'Hotels', 'Event Venues', 'Offices', 'Shops', 'Property']);
+  assert.deepEqual(tiles.HOME_CATEGORY_TILES.filter((tile) => !tile.image), [], 'every home tile has a photo');
+  // The same photo per category on the homes and the Marketplace.
+  for (const tile of tiles.HOME_CATEGORY_TILES) assert.equal(tile.image, tiles.CATEGORY_IMAGES[tile.value]);
+
+  for (const page of ['host-home.tsx', 'client-home.tsx']) {
+    const source = read('pages', page);
+    assert.match(source, /<CategoryStrip label="Listing categories" tiles=\{HOME_CATEGORY_TILES\} active=\{category\}/, page);
+    // No step row and no second list of categories of its own.
+    assert.doesNotMatch(source, /stepKey|CATEGORY_TABS|SegmentedTabs/, page);
+  }
+  // The picker's styles travel with it, so they are not the Marketplace's any more.
+  assert.doesNotMatch(read('components', 'marketplace', 'marketplaceStyles.ts'), /CATEGORY_STRIP_STYLES/);
+  assert.match(read('components', 'marketplace', 'CategoryStrip.tsx'), /<style dangerouslySetInnerHTML=\{\{ __html: CATEGORY_STRIP_STYLES \}\} \/>/);
+  assert.doesNotMatch(read('components', 'hostHome', 'hostHomeStyles.ts'), /\.tab/, 'the old host pill tabs are gone');
 });
 
 test('search: location and @username matches merge once each, newest first', () => {

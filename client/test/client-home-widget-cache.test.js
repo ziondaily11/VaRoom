@@ -1,8 +1,8 @@
 'use strict';
 
-// Client Home sidebar widgets (destinations, VaRoom Updates, recommendations)
-// and the Property News panel: cache-first display, background refresh and
-// failure handling (lib/clientHomeWidgetCache.ts, lib/clientHome/news.ts).
+// Client Home sidebar widgets (VaRoom Updates) and the Property News panel:
+// cache-first display, background refresh and failure handling
+// (lib/clientHomeWidgetCache.ts, lib/clientHome/news.ts).
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -21,22 +21,17 @@ const {
 const source = fs.readFileSync(path.join(__dirname, '..', 'pages', 'client-home.tsx'), 'utf8');
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
-test('public destination and update snapshots are reusable', () => {
-  assert.equal(writeClientHomeWidgetCache('destinations', { Nairobi: 12, Mombasa: null }), true);
-  assert.deepEqual(readClientHomeWidgetCache('destinations'), {
-    value: { Nairobi: 12, Mombasa: null },
-    isFresh: true,
-  });
+test('public update snapshots are reusable', () => {
   assert.equal(writeClientHomeWidgetCache('updates', []), true);
   assert.deepEqual(readClientHomeWidgetCache('updates').value, []);
-  // The Recommended box was removed from Client Home; its key is no longer cached.
+  // Recommended and Popular destinations were removed from Client Home; their keys are no longer cached.
   assert.equal(writeClientHomeWidgetCache('recommended', [{ id: 'listing-1' }]), false);
+  assert.equal(writeClientHomeWidgetCache('destinations', { Nairobi: 12 }), false);
 });
 
 test('invalid widget responses and failed requests are never cached as successful empty data', async () => {
   assert.equal(writeClientHomeWidgetCache('updates', { data: [] }), false);
-  assert.equal(writeClientHomeWidgetCache('destinations', { Nairobi: -1 }), false);
-  assert.equal(writeClientHomeWidgetCache('destinations', {}), false);
+  assert.equal(writeClientHomeWidgetCache('updates', [{ id: 'no-body' }]), false);
   await assert.rejects(fetchClientHomeWidget('updates-error-test', async () => {
     throw new Error('request failed');
   }), /request failed/);
@@ -123,22 +118,22 @@ test('a stale cached widget renders immediately and is replaced by the refreshed
 test('without a cache the widget loads, and a failure settles as failed without caching', async () => {
   const widgets = loadWidgetCache();
   const { events, view } = widgetView();
-  widgets.hydrateClientHomeWidget('destinations', view, () => async () => { throw new Error('offline'); }, 'failed:');
+  widgets.hydrateClientHomeWidget('updates', view, () => async () => { throw new Error('offline'); }, 'failed:');
   assert.deepEqual(events.slice(0, 2), [['loading', true], ['failed', false]]);
   await flush();
   assert.deepEqual(events.slice(2), [['failed', true], ['loading', false]]);
-  assert.equal(widgets.readClientHomeWidgetCache('destinations'), null);
+  assert.equal(widgets.readClientHomeWidgetCache('updates'), null);
 });
 
 test('a failed refresh keeps the cached widget value and only flags the failure', async () => {
   const widgets = loadWidgetCache();
-  withNow(1_000, () => widgets.writeClientHomeWidgetCache('destinations', { Nairobi: 4 }));
+  withNow(1_000, () => widgets.writeClientHomeWidgetCache('updates', [update('kept')]));
   const { events, view } = widgetView();
   await withNow(1_000 + 6 * 60 * 1000, async () => {
-    widgets.hydrateClientHomeWidget('destinations', view, () => async () => { throw new Error('offline'); }, 'failed:');
+    widgets.hydrateClientHomeWidget('updates', view, () => async () => { throw new Error('offline'); }, 'failed:');
     await flush();
   });
-  assert.deepEqual(events.filter(([kind]) => kind === 'value'), [['value', { Nairobi: 4 }]]);
+  assert.deepEqual(events.filter(([kind]) => kind === 'value'), [['value', [update('kept')]]]);
   assert.deepEqual(events.at(-2), ['failed', true]);
   assert.deepEqual(events.at(-1), ['loading', false]);
 });
@@ -285,8 +280,8 @@ test('explicit Refresh only updates this browser\'s Property News preview cache'
 // Wiring and rendering kept as source checks.
 
 test('sidebar panels hydrate before paint and refresh per account without waiting for bookmarks', () => {
-  assert.match(source, /useIsomorphicLayoutEffect\(\(\) => \{\s*const cachedDestinations = readClientHomeWidgetCache[\s\S]*?getCachedNewsPreview\(\)/);
-  const effectStart = source.indexOf("hydrateClientHomeWidget<Record<string, number | null>>('destinations'");
+  assert.match(source, /useIsomorphicLayoutEffect\(\(\) => \{\s*const cachedUpdates = readClientHomeWidgetCache[\s\S]*?getCachedNewsPreview\(\)/);
+  const effectStart = source.indexOf("hydrateClientHomeWidget<Update[]>('updates'");
   const effect = source.slice(source.lastIndexOf('useEffect(() => {', effectStart), source.indexOf('}, [secondaryReady, user?.id]);', effectStart));
   // Refreshed once the feed has had its turn (lib/discover/deferredWork.ts); cached values paint first.
   assert.match(effect, /if \(!user\?\.id \|\| !secondaryReady\) return \(\) => \{ active = false; \};/);
@@ -308,7 +303,6 @@ test('sidebar panels have terminal loading, empty, and error rendering branches'
   assert.match(newsList, /if \(loading\) return <div[^>]*Loading Property News/);
   assert.match(newsList, /items\.length === 0[\s\S]*failed \? 'Property News could not be loaded\.'/);
   assert.match(newsList, /Property News could not be refreshed\./);
-  assert.match(source, /destinationsFailed && <p className=\{styles\.widgetMessage\} role="status">Destination counts could not be refreshed\./);
 });
 
 test('a failed Refresh brings back the articles already shown, with the notice', async () => {

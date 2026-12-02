@@ -48,16 +48,6 @@ export interface GlanceListing {
 export const FEED_SELECT: string = 'id,title,description,location_text,category,listing_purpose,supports_stay,supports_table_reservation,under_offer,verified,rights_verified,availability_status,publication_state,live_until,live_since,location_status,created_at,host_id,host:profiles!listings_host_id_fkey(full_name,verified,avatar_url,username),listing_photos(storage_path,width,height),listing_booking_details(price_amount,price_unit,listing_purpose,units_available)';
 export const GLANCE_SELECT: string = 'id,title,availability_status,paid_listing_until';
 
-export const CATEGORY_TABS: Array<{ value: string; label: string }> = [
-  { value: 'all', label: 'All' },
-  { value: 'airbnb', label: 'Airbnbs' },
-  { value: 'hotel', label: 'Hotels' },
-  { value: 'venue', label: 'Event Venues' },
-  { value: 'office', label: 'Offices' },
-  { value: 'shop', label: 'Shops' },
-  { value: 'property', label: 'Property' },
-];
-
 /** Host Home's ?view= (Saved moved to Profile → Saved; ?view=saved redirects there). */
 export type HostView = 'home' | 'my-listings';
 export const viewFromQuery = (value: unknown): HostView => (value === 'my-listings' ? value : 'home');
