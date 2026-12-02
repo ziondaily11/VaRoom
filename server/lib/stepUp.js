@@ -16,7 +16,7 @@ const STEP_UP_TTL_MS = 24 * 60 * 60 * 1000;
 
 /**
  * The claims of an access token the caller has already validated
- * (auth.getUser). Never use this to authenticate a token by itself.
+ * (lib/requestUser.js accountUser). Never use this to authenticate a token by itself.
  */
 function verifiedTokenClaims(token) {
   try {

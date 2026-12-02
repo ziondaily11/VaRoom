@@ -7,6 +7,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
 const supabaseAdmin = require('../lib/supabaseClient');
+require('./helpers/fakeClaims').followGetUser(supabaseAdmin.auth);
 const listingRoutes = require('../routes/listingRoutes');
 
 const ownerId = '22222222-2222-4222-8222-222222222222';

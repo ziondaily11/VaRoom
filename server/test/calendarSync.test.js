@@ -106,7 +106,7 @@ test('"Sync now": signed in, the host\'s own link (or as a manager), at most eve
   const feeds = { f1: { id: '11111111-1111-1111-1111-111111111111', host_id: 'h1' } };
   const query = (filters) => ({ select() { return this; }, eq(col, val) { filters[col] = val; return this; }, maybeSingle: async () => ({ data: Object.values(feeds).find((f) => f.id === filters.id && f.host_id === filters.host_id) || null, error: null }) });
   const admin = {
-    auth: { getUser: async (token) => ({ data: { user: token === 'good' ? { id: 'h1' } : token === 'other' ? { id: 'h2' } : null }, error: null }) },
+    auth: require('./helpers/fakeClaims').followGetUser({ getUser: async (token) => ({ data: { user: token === 'good' ? { id: 'h1' } : token === 'other' ? { id: 'h2' } : null }, error: null }) }),
     from: () => query({}),
   };
   const app = express();

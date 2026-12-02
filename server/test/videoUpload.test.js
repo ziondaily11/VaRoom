@@ -10,6 +10,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
 const supabaseAdmin = require('../lib/supabaseClient');
+require('./helpers/fakeClaims').followGetUser(supabaseAdmin.auth);
 const mediaStorageService = require('../lib/mediaStorageService');
 const mediaOptimizationService = require('../lib/mediaOptimizationService');
 const thumbnailService = require('../lib/videoThumbnailService');

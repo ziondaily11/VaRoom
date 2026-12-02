@@ -13,6 +13,7 @@ const express = require('express');
 const promotionPath = require.resolve('../lib/listingMediaPromotion');
 require.cache[promotionPath] = { id: promotionPath, filename: promotionPath, loaded: true, exports: { promoteListingMedia: async () => {} } };
 const supabaseAdmin = require('../lib/supabaseClient');
+require('./helpers/fakeClaims').followGetUser(supabaseAdmin.auth);
 const listingRoutes = require('../routes/listingRoutes');
 
 const ownerId = '22222222-2222-4222-8222-222222222222';

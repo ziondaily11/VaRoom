@@ -37,8 +37,8 @@ test('listing, photo, video and document routes act for the company a Manager wo
   const read = (file) => fs.readFileSync(path.join(__dirname, '..', 'routes', file), 'utf8');
   assert.match(read('listingRoutes.js'), /const host = await actAsHost\(req, user\);/);
   assert.match(read('listingRoutes.js'), /if \(await rejectSuspendedActor\(res, host\)\) return null;/);
-  assert.match(read('photoRoutes.js'), /return error \? null : actAsHost\(req, user\);/);
-  assert.match(read('listingDocumentRoutes.js'), /return error \? null : actAsHost\(req, user\);/);
+  assert.match(read('photoRoutes.js'), /return actAsHost\(req, await tokenUser\(bearerToken\(req\)\)\);/);
+  assert.match(read('listingDocumentRoutes.js'), /return actAsHost\(req, await tokenUser\(bearerToken\(req\)\)\);/);
   assert.match(read('videoRoutes.js'), /return \{ user: host, error: null \};/);
 });
 

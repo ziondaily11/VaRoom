@@ -2,6 +2,7 @@
 
 const express = require('express');
 const supabaseAdmin = require('../lib/supabaseClient');
+const { bearerToken, tokenUser } = require('../lib/requestUser');
 const { ValidationError, assertAllowedKeys, text, uuid, enumValue } = require('../lib/inputValidation');
 const { rejectSuspendedActor } = require('../lib/accountAccess');
 const { encryptMessage, decryptMessage } = require('../lib/messageEncryptionService');
@@ -27,11 +28,8 @@ const ACCOUNT_DEACTIVATED_ERROR = 'This account is deactivated, so it can’t re
 const router = express.Router();
 
 async function authenticatedUser(req) {
-  const header = req.headers.authorization || '';
-  const token = header.startsWith('Bearer ') ? header.slice(7) : null;
-  if (!token) return null;
-  const { data: { user }, error } = await supabaseAdmin.auth.getUser(token);
-  if (error || !user) return null;
+  const user = await tokenUser(bearerToken(req));
+  if (!user) return null;
   // Messaging staff working as a company read and reply as it (X-VaRoom-Host).
   return (await actAsHost(req, user, 'messaging')) || user;
 }

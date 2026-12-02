@@ -2,18 +2,9 @@
 
 const express = require('express');
 const enforcement = require('../lib/enforcement');
+const { bearerToken, accountUser } = require('../lib/requestUser');
 
-async function authenticatedUser(admin, req) {
-  const header = req.headers.authorization || '';
-  const token = header.startsWith('Bearer ') ? header.slice(7) : null;
-  if (!token) return null;
-  try {
-    const { data, error } = await admin.auth.getUser(token);
-    return error ? null : data && data.user;
-  } catch (_error) {
-    return null;
-  }
-}
+const authenticatedUser = (admin, req) => accountUser(bearerToken(req), admin);
 
 async function groupSnapshot(admin, user) {
     const ownMembership = await admin.from('account_group_members')

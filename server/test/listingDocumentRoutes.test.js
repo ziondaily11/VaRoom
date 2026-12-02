@@ -11,6 +11,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
 const supabaseAdmin = require('../lib/supabaseClient');
+require('./helpers/fakeClaims').followGetUser(supabaseAdmin.auth);
 const mediaStorageService = require('../lib/mediaStorageService');
 const documentRoutes = require('../routes/listingDocumentRoutes');
 

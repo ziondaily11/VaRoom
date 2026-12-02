@@ -11,6 +11,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const supabaseAdmin = require('../lib/supabaseClient');
+require('./helpers/fakeClaims').followGetUser(supabaseAdmin.auth);
 const mediaStorageService = require('../lib/mediaStorageService');
 const chatAttachmentRoutes = require('../routes/chatAttachmentRoutes');
 

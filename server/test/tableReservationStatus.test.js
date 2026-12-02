@@ -8,7 +8,7 @@ const path = require('node:path');
 const RESERVATION = '11111111-1111-4111-8111-111111111111';
 const updates = [];
 const admin = {
-  auth: { getUser: async (token) => ({ data: { user: token === 'good' ? { id: 'h1' } : token === 'guest' ? { id: 'c1' } : null }, error: null }) },
+  auth: require('./helpers/fakeClaims').followGetUser({ getUser: async (token) => ({ data: { user: token === 'good' ? { id: 'h1' } : token === 'guest' ? { id: 'c1' } : null }, error: null }) }),
   from(table) {
     const filters = {};
     let payload = null;

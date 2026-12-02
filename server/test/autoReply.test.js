@@ -12,6 +12,7 @@ const assert = require('node:assert/strict');
 const crypto = require('crypto');
 const express = require('express');
 const supabaseAdmin = require('../lib/supabaseClient');
+require('./helpers/fakeClaims').followGetUser(supabaseAdmin.auth);
 const { encryptMessage, decryptMessage } = require('../lib/messageEncryptionService');
 const autoReply = require('../lib/autoReply');
 const chatRoutes = require('../routes/chatRoutes');

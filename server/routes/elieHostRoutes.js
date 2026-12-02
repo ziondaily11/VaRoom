@@ -3,6 +3,7 @@
 const crypto = require('crypto');
 const express = require('express');
 const supabaseDefault = require('../lib/supabaseClient');
+const { bearerToken, tokenUser } = require('../lib/requestUser');
 const { ValidationError, assertAllowedKeys, assertPlainObject, text, enumValue } = require('../lib/inputValidation');
 const { rejectSuspendedActor } = require('../lib/accountAccess');
 const { actAsHost } = require('../lib/team');
@@ -22,11 +23,9 @@ function createElieHostRoutes({ supabaseAdmin = supabaseDefault } = {}) {
 
   // The account the host works as (a team member writes for their company).
   const requireHost = async (req, res, role) => {
-    const header = req.headers.authorization || '';
-    const token = header.startsWith('Bearer ') ? header.slice(7) : null;
-    const { data, error } = token ? await supabaseAdmin.auth.getUser(token) : { data: {}, error: true };
-    if (error || !data || !data.user) { res.status(401).json({ error: 'Invalid or expired session' }); return null; }
-    return (await actAsHost(req, data.user, role, supabaseAdmin)) || data.user;
+    const user = await tokenUser(bearerToken(req), supabaseAdmin);
+    if (!user) { res.status(401).json({ error: 'Invalid or expired session' }); return null; }
+    return (await actAsHost(req, user, role, supabaseAdmin)) || user;
   };
 
   router.get('/elie/host', async (req, res) => {

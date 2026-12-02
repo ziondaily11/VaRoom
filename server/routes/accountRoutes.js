@@ -2,6 +2,7 @@
 
 const express = require('express');
 const supabaseDefault = require('../lib/supabaseClient');
+const { bearerToken, accountUser } = require('../lib/requestUser');
 const { createPaystackClient } = require('../lib/paystackClient');
 const { sendError } = require('../lib/apiResponse');
 const { deactivateAccount, reactivateAccount } = require('../lib/accountDeactivation');
@@ -36,11 +37,10 @@ function createAccountRoutes({ supabaseAdmin = supabaseDefault, paystack = creat
   setInterval(() => attempts.prune(), 15 * 60 * 1000).unref();
 
   async function authenticated(req, res) {
-    const header = req.headers.authorization || '';
-    const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+    const token = bearerToken(req);
     if (!token) { sendError(res, 401, 'Missing access token'); return null; }
-    const { data: { user } = {}, error } = await supabaseAdmin.auth.getUser(token);
-    if (error || !user) { sendError(res, 401, 'Invalid or expired session'); return null; }
+    const user = await accountUser(token, supabaseAdmin);
+    if (!user) { sendError(res, 401, 'Invalid or expired session'); return null; }
     return { user, token };
   }
 

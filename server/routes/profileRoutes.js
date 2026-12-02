@@ -1,5 +1,6 @@
 const express = require('express');
 const supabaseAdmin = require('../lib/supabaseClient');
+const { bearerToken, tokenUser } = require('../lib/requestUser');
 const mediaStorageService = require('../lib/mediaStorageService');
 const { isNewR2PhotoObjectKey } = require('../lib/photoStorageKeys');
 const { rejectSuspendedActor } = require('../lib/accountAccess');
@@ -10,13 +11,7 @@ const router = express.Router();
 const BANNER_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 const MAX_BANNER_BYTES = 15 * 1024 * 1024;
 
-async function authenticatedUser(req) {
-  const header = req.headers.authorization || '';
-  const token = header.startsWith('Bearer ') ? header.slice(7) : null;
-  if (!token) return null;
-  const { data: { user }, error } = await supabaseAdmin.auth.getUser(token);
-  return error ? null : user;
-}
+const authenticatedUser = (req) => tokenUser(bearerToken(req));
 
 router.put('/profile/banner', async (req, res) => {
   const user = await authenticatedUser(req);

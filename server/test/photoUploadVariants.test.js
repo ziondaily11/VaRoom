@@ -18,6 +18,7 @@ const path = require('node:path');
 const express = require('express');
 const sharp = require('sharp');
 const supabaseAdmin = require('../lib/supabaseClient');
+require('./helpers/fakeClaims').followGetUser(supabaseAdmin.auth);
 const mediaStorageService = require('../lib/mediaStorageService');
 const mediaOptimizationService = require('../lib/mediaOptimizationService');
 const variants = require('../lib/photoVariants');

@@ -3,6 +3,7 @@
 const crypto = require('crypto');
 const { sendError, ERROR_CODES } = require('./apiResponse');
 const { visitorIp } = require('./rateLimitKey');
+const { bearerToken: bearer } = require('./requestUser');
 
 // Rate limits (one server instance, so counters live in memory). Each rule
 // allows `limit` requests per `windowMs` per key (an account, a visitor
@@ -90,10 +91,6 @@ function createTokenReader({ supabaseUrl = process.env.SUPABASE_URL, fetchImpl =
   };
 }
 
-const bearer = (req) => {
-  const header = req.headers.authorization || '';
-  return header.startsWith('Bearer ') ? header.slice(7) : null;
-};
 
 /**
  * Express middleware for one rule. `keyOf(req)` names who is counted
