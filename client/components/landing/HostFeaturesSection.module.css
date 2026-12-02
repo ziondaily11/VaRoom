@@ -138,20 +138,6 @@
   gap: 10px;
 }
 
-.avatar {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  background: #ece5da;
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: #4d463f;
-}
-
 /* 1. Listing */
 .niches {
   display: flex;
@@ -505,48 +491,67 @@
 
 .dotLight { background: #c9d0bf; }
 
-/* 6. Team */
-.team {
+/* 6. Calendar: the month view, small */
+.cal {
   inset: 12px;
-  justify-content: center;
-  gap: 0;
-  padding: 4px 14px;
+  gap: 6px;
+  padding: 12px 12px 10px;
 }
 
-.member {
+.calHead { display: flex; align-items: center; justify-content: space-between; font-size: 0.8125rem; font-weight: 700; }
+.calNav { font-size: 0.875rem; font-weight: 600; letter-spacing: 0.3em; color: #8a8278; }
+.calDays { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-size: 0.625rem; font-weight: 600; letter-spacing: 0.06em; color: #8a8278; }
+.calWeeks { flex: 1; min-height: 0; display: grid; grid-template-rows: repeat(4, 1fr); }
+.calWeek {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  border-top: 1px solid #f0ebe3;
+  font-size: 0.625rem;
+  font-variant-numeric: tabular-nums;
+  color: #6b635a;
+}
+.calWeek > span:not(.calBar) { padding: 3px 0 0 5px; }
+.calOut { color: #c2baae; }
+.calBlocked { background: repeating-linear-gradient(135deg, #f1ece3 0 4px, #fff 4px 8px); }
+.calBar {
+  position: absolute;
+  left: calc(var(--from) / 7 * 100% + 1px);
+  width: calc(var(--span) / 7 * 100% - 2px);
+  bottom: 3px;
+  height: 13px;
+  padding: 0 6px;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 9px 0;
-  border-bottom: 1px solid #f0ebe3;
+  border-radius: 5px;
+  font-size: 0.5938rem;
+  font-weight: 700;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
 }
-
-.memberName { flex: 1; min-width: 0; font-size: 0.8125rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-.role { padding: 4px 9px; border-radius: 999px; font-size: 0.6875rem; font-weight: 700; }
-.roleManager { background: #e8edf6; color: #2e4a7a; }
-.roleMessaging { background: #f6e6e8; color: #8f1a2a; }
-.roleFinance { background: #e6f0e8; color: #2b6440; }
-
-.invite { margin-top: 8px; font-size: 0.75rem; font-weight: 700; color: #bd2337; }
+.calRed { background: #bd2337; }
+.calBlue { background: #2e4a7a; }
+.calGreen { background: #2b6440; }
+.calSync { display: flex; align-items: center; gap: 7px; font-size: 0.6875rem; font-weight: 600; color: #4d463f; }
+.calSyncTick { display: flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; background: #1f7a4d; font-size: 0.5625rem; font-weight: 700; color: #fff; }
 
 /* A short picture keeps what matters most. */
 @container (max-height: 200px) {
   .linkLabel { display: none; }
-  .invite { display: none; }
+  .calSync { display: none; }
 }
 
 @container (max-height: 170px) {
   .label { display: none; }
   .legend { display: none; }
-  .member { padding: 6px 0; }
+  .calDays { display: none; }
 }
 
 @container (max-height: 140px) {
   .shareLabel { display: none; }
   .badgeNote { display: none; }
-  .member:nth-of-type(3) { display: none; }
-  .member:nth-of-type(2) { border-bottom: 0; }
+  .calHead { display: none; }
 }
 
 @container (max-height: 110px) {
