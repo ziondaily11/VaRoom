@@ -16,11 +16,11 @@ const lifecycleMigration = fs.readFileSync(
 );
 const route = fs.readFileSync(path.join(__dirname, '..', 'routes', 'listingRoutes.js'), 'utf8');
 // The owner's listing menu (host-listing-controls.js is retired).
-const controls = ['components/listings/HostListingMenu.tsx', 'lib/listings/hostListingActions.ts']
+const controls = ['components/listings/HostListingMenu.tsx', 'components/listings/listingMenuStyles.ts', 'lib/listings/hostListingActions.ts']
   .map((file) => fs.readFileSync(path.join(repositoryRoot, 'client', file), 'utf8')).join('\n');
 // The native profile (legacy profile.html is retired): its menu, the shared
 // listing events and the page's own state.
-const profile = ['components/listings/HostListingMenu.tsx', 'lib/listings/hostListingActions.ts', 'pages/profile.tsx']
+const profile = ['components/listings/HostListingMenu.tsx', 'components/listings/listingMenuStyles.ts', 'lib/listings/hostListingActions.ts', 'pages/profile.tsx']
   .map((file) => fs.readFileSync(path.join(repositoryRoot, 'client', file), 'utf8')).join('\n');
 
 test('draft deletion SQL is service-only and rejects non-drafts and retained history', () => {
