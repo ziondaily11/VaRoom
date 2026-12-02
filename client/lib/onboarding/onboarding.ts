@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { getSafeRedirect } from '../safeRedirect';
 import { isReservedUsername, normalizeUsername, RESERVED_USERNAME_MESSAGE } from '../profile/usernames';
 import { normalizeInterests } from '../clientInterests';
+import { signInHome } from '../navigation/startPage';
 
 // Onboarding (migrated from legacy-pages/onboarding.html): the choices, the
 // field rules and wording, the saves, and where each role goes when done.
@@ -203,11 +204,8 @@ export async function saveAvatar(client: SupabaseClient, userId: string, photo: 
 
 /** After onboarding: the safe link they came from, else Host Home for hosts and Marketplace for clients. */
 export function destination(role: 'host' | 'client', safeRedirect: string | null): string {
-  if (safeRedirect) return safeRedirect;
-  return role === 'host' ? '/host-home' : '/marketplace';
+  return safeRedirect || signInHome({ role });
 }
-
-export const roleHome = (role: 'host' | 'client') => (role === 'host' ? '/host-home' : '/client-home');
 
 /** The ?redirect= to return to when done: same-origin only, and never back to onboarding. */
 export function onboardingRedirect(value: unknown): string | null {

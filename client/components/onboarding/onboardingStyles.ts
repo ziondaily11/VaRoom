@@ -36,8 +36,6 @@ export const ONBOARDING_STYLES = `
   .onb-home-card b{ width:55%; }
   .onb-home-card b + b{ width:35%; }
   .onb-home-media{ aspect-ratio:16/10; border-radius:22px; }
-  .onb-home.is-client .onb-home-card{ width:min(420px, 100%); }
-  .onb-home.is-client .onb-home-media{ aspect-ratio:9/14; }
   .onb-home-media.tone-0{ background:linear-gradient(140deg, #d9b48f, #8c5b3f 55%, #3d2b22); }
   .onb-home-media.tone-1{ background:linear-gradient(140deg, #a9c3d3, #4f6f82 55%, #26323b); }
   .onb-home-media.tone-2{ background:linear-gradient(140deg, #e3c7b5, #b06d55 55%, #5a3328); }
@@ -45,6 +43,15 @@ export const ONBOARDING_STYLES = `
   .onb-home-railcard{ display:flex; flex-direction:column; gap:14px; padding:22px; border-radius:20px; background:var(--card); border:1px solid var(--line); }
   .onb-home-railcard b:first-child{ width:50%; height:14px; background:#CFC9BF; }
   .onb-home-railcard b:nth-child(odd):not(:first-child){ width:80%; }
+  /* Clients: Marketplace itself, blurred less so its cards can be seen moving to the picks. */
+  .onb-mkt::after{ background:rgba(251,250,248,.4); }
+  .onb-mkt-frame{ position:absolute; inset:0; display:flex; filter:blur(3px); }
+  .onb-mkt-rail{ width:72px; flex-shrink:0; display:flex; flex-direction:column; align-items:center; gap:22px; padding:22px 0; border-right:1px solid var(--line); background:var(--card); }
+  .onb-mkt-rail span{ font:900 1.5rem Fraunces, Georgia, serif; color:var(--red); }
+  .onb-mkt-rail i{ width:22px; height:22px; border-radius:7px; background:#CFC9BF; }
+  .onb-mkt .marketplace-page{ flex:1; min-width:0; height:100%; overflow:hidden; }
+  .onb-mkt .grid > .card{ transition:opacity .35s ease; }
+  @media (max-width: 900px){ .onb-mkt-rail{ display:none; } }
   @media (max-width: 1180px){ .onb-home-frame{ grid-template-columns:230px minmax(0,1fr); } .onb-home-rail{ display:none; } }
   @media (max-width: 900px){ .onb-home-frame{ grid-template-columns:minmax(0,1fr); padding:24px; } .onb-home-nav{ display:none; } }
   .onb-flow{ width:min(480px, 100%); display:flex; flex-direction:column; gap:22px; }

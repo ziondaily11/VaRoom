@@ -226,21 +226,50 @@ test('no side panel on any step: one centred column for hosts and clients', () =
   assert.match(styles, /\.onb-main\{ position:relative; z-index:1; flex:1; min-width:0; min-height:100vh; min-height:100dvh; display:flex; justify-content:center; align-items:center;/);
 });
 
-test('the card sits over a blurred outline of the account home; Become a Host keeps its plain page', () => {
+test('hosts: the card sits over a blurred outline of Host Home; Become a Host keeps its plain page', () => {
   const page = read('pages', 'onboarding.tsx');
   const parts = read('components', 'onboarding', 'OnboardingParts.tsx');
   const backdrop = read('components', 'onboarding', 'HomeBackdrop.tsx');
   const styles = read('components', 'onboarding', 'onboardingStyles.ts');
-  assert.match(page, /<OnboardingLayout\s+home="client"/);
-  assert.match(page, /<OnboardingLayout\s+home="host"/);
-  assert.match(parts, /\{home && <HomeBackdrop role=\{home\} \/>\}/);
+  assert.match(page, /<OnboardingLayout\s+backdrop=\{<HomeBackdrop \/>\}/);
+  assert.match(parts, /\{backdrop\}/);
   assert.match(backdrop, /aria-hidden="true"/);
-  assert.match(backdrop, /role === 'host' && <div className="onb-home-cta" \/>/);
+  assert.match(backdrop, /<div className="onb-home-cta" \/>/);
   assert.doesNotMatch(backdrop, /<img|<a |<button|fetch|useEffect/, 'markup only: nothing loads, nothing to focus');
   assert.match(styles, /\.onb-home\{ position:fixed; inset:0; z-index:0; overflow:hidden; pointer-events:none;/);
   assert.match(styles, /filter:blur\(14px\)/);
   assert.match(styles, /\.onb\.has-home \.onb-main, html\[data-theme="dark"\] \.onb\.has-home \.onb-main\{ background:transparent !important; \}/);
-  assert.doesNotMatch(read('components', 'becomeHost', 'BecomeHostOverlay.tsx'), /home=/);
+  assert.doesNotMatch(read('components', 'becomeHost', 'BecomeHostOverlay.tsx'), /backdrop=/);
+});
+
+test('clients: the card sits over Marketplace, whose cards move to the picks as they are made; always light', () => {
+  const page = read('pages', 'onboarding.tsx');
+  const backdrop = read('components', 'onboarding', 'MarketplaceBackdrop.tsx');
+  const card = read('components', 'marketplace', 'MarketplaceCard.tsx');
+  assert.match(page, /<OnboardingLayout\s+backdrop=\{<MarketplaceBackdrop interests=\{clientDraft\} \/>\}/, 'the live picks, before saving');
+  assert.match(page, /role === 'client' \? <MarketplaceBackdrop interests=\{NO_INTERESTS\} \/>/, 'also while the step loads');
+  // Look only: unreachable and hidden from assistive technology; one shared listings request; no video lookups.
+  assert.match(backdrop, /aria-hidden="true" inert/);
+  assert.match(backdrop, /let pool: Promise<MarketplaceListing\[\]> \| null = null;/);
+  assert.match(backdrop, /fetchListingPage\(client, ALL, 1, POOL\)/);
+  assert.match(backdrop, /\bpreview\b/);
+  assert.match(card, /if \(!element \|\| preview\) return undefined;/);
+  assert.match(backdrop, /prefers-reduced-motion: reduce/);
+  const { resolveTheme, FORCED_LIGHT_ROUTES } = loadTs(path.join(root, 'lib', 'theme.ts'));
+  assert.ok(FORCED_LIGHT_ROUTES.includes('/onboarding'));
+  assert.equal(resolveTheme('/onboarding', 'dark', true), 'light');
+});
+
+test('the background orders cards as Marketplace will: the picks first, each group keeping its order', () => {
+  const mkt = loadTs(path.join(root, 'lib', 'marketplace', 'marketplace.ts'));
+  const row = (id, category, listing_purpose = null) => ({ id, category, listing_purpose, listing_booking_details: [] });
+  const listings = [row('a', 'airbnb'), row('h1', 'hotel'), row('s', 'property', 'sale'), row('h2', 'hotel'), row('r', 'property', 'rent')];
+  const ids = (result) => result.listings.map((l) => l.id);
+  assert.deepEqual(ids(mkt.picksFirst(listings, [])), ['a', 'h1', 's', 'h2', 'r']);
+  assert.equal(mkt.picksFirst(listings, []).matches, 0);
+  assert.deepEqual(ids(mkt.picksFirst(listings, ['hotel'])), ['h1', 'h2', 'a', 's', 'r']);
+  assert.deepEqual(ids(mkt.picksFirst(listings, ['buy', 'airbnb'])), ['a', 's', 'h1', 'h2', 'r']);
+  assert.equal(mkt.picksFirst(listings, ['buy', 'airbnb']).matches, 2);
 });
 
 test('profile photo: a large circle, the camera on its edge; Change or Remove once there is a photo', async () => {
