@@ -69,12 +69,14 @@ export interface IdentitySources {
 
 export function resolveShellIdentity({ authUser, profile, hasMounted, stored, initial, fallback }: IdentitySources): ShellIdentity {
   if (authUser && profile && profile.id === authUser.id) {
-    const metadata = (authUser.user_metadata || {}) as { full_name?: string; avatar_url?: string };
+    const metadata = (authUser.user_metadata || {}) as { full_name?: string };
     return {
       id: profile.id,
       full_name: profile.full_name || metadata.full_name || fallback.full_name,
       username: profile.username || (authUser.email ? authUser.email.split('@')[0] : fallback.username),
-      avatar_url: profile.avatar_url || metadata.avatar_url || null,
+      // The saved photo only, as everyone else sees it: the Google sign-in
+      // picture may be one Google drew (a letter), not a photo.
+      avatar_url: profile.avatar_url || null,
       email: authUser.email || '',
       role: profile.role,
       verified: profile.role === 'host' && profile.verified === true,

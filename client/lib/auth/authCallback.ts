@@ -1,6 +1,7 @@
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import { getSafeRedirect } from '../safeRedirect';
 import { onboardingPath, signInHome } from '../navigation/startPage';
+import { googleHostedUrl, isDrawnGooglePicture } from './googlePicture';
 
 // What /auth-callback does after a Google sign-in or adding a Google account
 // (migrated from legacy-pages/auth-callback.html; email sign-up and password
@@ -46,6 +47,8 @@ export interface AuthCallbackEnv {
   replace: (url: string) => void;
   close: () => void;
   now?: () => number;
+  /** Whether a Google picture is one Google drew (lib/auth/googlePicture.ts); tests replace it. */
+  isDrawnPicture?: (url: string) => Promise<boolean | null>;
 }
 
 type Role = 'host' | 'client';
@@ -201,7 +204,9 @@ export async function runAuthCallback(env: AuthCallbackEnv): Promise<void> {
   // A host names their account in onboarding, which prefills from this, so never use the email.
   const fullName = metadata.full_name || metadata.name || (intendedRole === 'client' ? user.email : '');
   // A client starts with their Google profile photo (never over a photo already there).
-  const photo = intendedRole === 'client' && !(existing && existing.avatar_url) ? googlePhoto(metadata) : null;
+  // A picture Google drew (a letter) is not a photo: the app shows VaRoom's default instead.
+  const googlePicture = intendedRole === 'client' && !(existing && existing.avatar_url) ? googlePhoto(metadata) : null;
+  const photo = googlePicture && (await (env.isDrawnPicture || isDrawnGooglePicture)(googlePicture)) === false ? googlePicture : null;
   const { error: upsertError } = await env.client
     .from('profiles')
     .upsert({ id: user.id, role: intendedRole as Role, full_name: fullName, ...(photo ? { avatar_url: photo } : {}) }, { onConflict: 'id' });
@@ -216,14 +221,7 @@ export async function runAuthCallback(env: AuthCallbackEnv): Promise<void> {
 
 /** The Google profile photo in the sign-in details: a Google-hosted https link only. */
 export function googlePhoto(metadata: { avatar_url?: unknown; picture?: unknown }): string | null {
-  for (const value of [metadata.avatar_url, metadata.picture]) {
-    if (typeof value !== 'string') continue;
-    try {
-      const url = new URL(value);
-      if (url.protocol === 'https:' && url.hostname.endsWith('.googleusercontent.com')) return url.toString();
-    } catch { /* Not a link. */ }
-  }
-  return null;
+  return googleHostedUrl(metadata.avatar_url) || googleHostedUrl(metadata.picture);
 }
 
 /** The account to switch to after a full-page account add (within five minutes), once. */
