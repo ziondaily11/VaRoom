@@ -60,6 +60,7 @@ import { afterFeedSettles } from '../lib/discover/deferredWork';
 import { MapLink } from '../components/maps/LocationCard';
 import { VerifiedBadge, VerifiedListingMark } from '../components/ui/VerifiedMarks';
 import { listingAction, statusLabel } from '../lib/listings/listingAction';
+import { onboardingPath } from '../lib/navigation/startPage';
 const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 // The lightbox and the report dialog load when first opened (and are fetched
@@ -908,7 +909,7 @@ export default function ClientHome() {
         return;
       }
       if (account.kind === 'onboarding') {
-        Router.replace('/onboarding');
+        Router.replace(onboardingPath('client', null));
         return;
       }
       if (account.kind !== 'ready') return;

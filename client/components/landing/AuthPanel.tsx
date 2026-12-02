@@ -7,7 +7,7 @@ import { SignupForm } from './SignupForm';
 import { GoogleSignInButton } from './GoogleSignInButton';
 import { getSafeRedirect } from '../../lib/safeRedirect';
 import { profileStore } from '../../lib/auth/session';
-import { signInHome } from '../../lib/navigation/startPage';
+import { onboardingPath, signInHome } from '../../lib/navigation/startPage';
 import { deactivationNotice } from '../../lib/auth/reactivation';
 import { errorMessage } from '../../lib/errors';
 import { useTriggerReveal } from '../../lib/landing/useTriggerReveal';
@@ -221,7 +221,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ isOpen, onClose, origin, i
       const role = (profile && profile.role) || (data.user.user_metadata && data.user.user_metadata.role);
 
       if (!profile || !profile.onboarding_completed) {
-        window.location.assign('/onboarding' + (redirect ? `?redirect=${encodeURIComponent(redirect)}` : ''));
+        window.location.assign(onboardingPath(role, redirect));
         return;
       }
 

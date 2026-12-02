@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/router';
 import { useAuth } from '../lib/auth/AuthProvider';
 import { getSupabaseClient } from '../lib/supabase/client';
@@ -22,10 +23,14 @@ import {
 import MarketplaceCard from '../components/marketplace/MarketplaceCard';
 import CategoryStrip, { type CategoryTile } from '../components/marketplace/CategoryStrip';
 import MenuButton from '../components/shell/MenuButton';
-import MarketplaceHeader, { ClearIcon } from '../components/marketplace/MarketplaceHeader';
 import { MARKETPLACE_STYLES } from '../components/marketplace/marketplaceStyles';
 import { useCardGrid } from '../components/marketplace/useCardGrid';
+import { useCardMoves } from '../components/marketplace/useCardMoves';
 import Pager from '../components/ui/Pager';
+import { CLIENT_SETUP } from '../lib/navigation/startPage';
+
+// A new client's interests card over this page; its code loads only when it opens.
+const InterestsOverlay = dynamic(() => import('../components/onboarding/InterestsOverlay'), { ssr: false });
 
 // Marketplace (migrated from legacy-pages/marketplace.html): every publicly
 // listed space, searchable and by category, for visitors, clients and
@@ -47,10 +52,15 @@ import Pager from '../components/ui/Pager';
 // a breadcrumb (Marketplace › Property › Buy › Apartment) leads back to any
 // step. Each step is in the page address, so Back, Forward and shared links
 // keep it; a listing opened from a step carries the trail to its page.
+//
+// A new client lands here with ?setup=interests: the "What are you looking
+// for?" card opens centred over this page, and each pick re-ranks it live.
 
 type LoadState = 'idle' | 'loading' | 'error';
 
 const SEARCH_DELAY_MS = 350;
+/** Picks made close together (the interests card) share one request. */
+const PICK_DELAY_MS = 250;
 /** How long the first-load card reveal runs (rows arriving later appear at once). */
 const REVEAL_MS = 800;
 
@@ -97,12 +107,25 @@ function scrollParent(element: HTMLElement | null): HTMLElement | null {
   return (typeof document !== 'undefined' ? (document.scrollingElement as HTMLElement | null) : null);
 }
 
+const SearchIcon = () => (
+  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m16.5 16.5 4.5 4.5" /></svg>
+);
+const ClearIcon = () => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
+);
+
 export default function MarketplacePage() {
   const router = useRouter();
   const { status, user, session, profile, profileError } = useAuth();
   const userId = user?.id || null;
   const token = session?.access_token || null;
-  const preferredKey = preferredCategories(profile).join(',');
+  // A client who has not finished onboarding picks interests over this page
+  // (?setup=interests, InterestsOverlay); until saved, the picks rank it.
+  const metadataRole: unknown = user?.user_metadata?.role;
+  const role = accountRole(profile) || (metadataRole === 'client' || metadataRole === 'host' ? metadataRole : null);
+  const settingUp = router.query.setup === CLIENT_SETUP && role === 'client' && Boolean(profile) && !profile?.onboarding_completed;
+  const [picks, setPicks] = useState<string[]>([]);
+  const preferredKey = (settingUp ? picks : preferredCategories(profile)).join(',');
   const preferred = useMemo(() => (preferredKey ? preferredKey.split(',') : []), [preferredKey]);
   // A client's interests order the pages, so the first request waits for the account (no reshuffle after it loads).
   const accountKnown = status === 'signed-out' || Boolean(profile) || Boolean(profileError);
@@ -218,6 +241,13 @@ export default function MarketplacePage() {
     }));
   }, []);
 
+  // While the interests card is open, picks re-rank the page in place: the
+  // listings stay on screen (no skeletons, no reveal), picks made close
+  // together share one request, and the next page is not fetched ahead.
+  const pickingRef = useRef(false);
+  const shownRef = useRef(false);
+  useEffect(() => { pickingRef.current = settingUp; }, [settingUp]);
+
   // The page for each search, page number and size: remembered pages at once,
   // otherwise from the server; then the next page is fetched in the background.
   useEffect(() => {
@@ -234,26 +264,33 @@ export default function MarketplacePage() {
       setListings(result.listings);
       setTotal(result.total);
       setLoadState('idle');
+      shownRef.current = result.listings.length > 0;
       placeScroll(search, page);
-      if (page < pages && !getCachedPage(search, page + 1, pageSize, preferred, undefined, near)) {
+      if (!pickingRef.current && page < pages && !getCachedPage(search, page + 1, pageSize, preferred, undefined, near)) {
         fetchListingPage(client, search, page + 1, pageSize, undefined, preferred, near)
           .then((next) => setCachedPage(search, page + 1, pageSize, next, preferred, undefined, near), () => { /* Fetched again when opened. */ });
       }
     };
     const cached = getCachedPage(search, page, pageSize, preferred, undefined, near);
     if (cached) { show(cached); return undefined; }
-    setLoadState('loading');
-    fetchListingPage(client, search, page, pageSize, undefined, preferred, near).then((result) => {
+    const picking = pickingRef.current && shownRef.current;
+    const load = () => fetchListingPage(client, search, page, pageSize, undefined, preferred, near).then((result) => {
       setCachedPage(search, page, pageSize, result, preferred, undefined, near);
       if (request !== requestRef.current) return;
       show(result);
-      setRevealing(true);
+      if (!picking) setRevealing(true);
     }, (error) => {
       if (request !== requestRef.current) return;
       console.error('Marketplace listings query failed:', error);
       setLoadState('error');
     });
-    return undefined;
+    if (!picking) {
+      setLoadState('loading');
+      void load();
+      return undefined;
+    }
+    const timer = window.setTimeout(() => { void load(); }, PICK_DELAY_MS);
+    return () => window.clearTimeout(timer);
   }, [search, page, pageSize, goToPage, placeScroll, accountKnown, preferred, near]);
 
   // The reveal plays once per network load.
@@ -338,6 +375,8 @@ export default function MarketplacePage() {
     () => (near ? listings : orderListings(listings, active, preferred)),
     [listings, active, preferred, near],
   );
+  // The cards glide to their new places as the client picks.
+  useCardMoves(gridRef, settingUp, ordered.map((listing) => listing.id).join(','));
   const summary = searchSummary(active);
   const isPublic = status === 'signed-out';
 
@@ -385,33 +424,47 @@ export default function MarketplacePage() {
             </div>
           </div>
         )}
-        <MarketplaceHeader
-          menu={<MenuButton />}
-          draft={draft}
-          onDraft={setDraft}
-          onSubmit={submit}
-          onClear={clearSearch}
-          strip={stepRow ? (
-            // The category's next step replaces the category tiles (key: a new row starts at its own first tile).
-            <CategoryStrip
-              key={`${active.category}-${stepRow.index}`}
-              label={stepRow.step.label}
-              tiles={stepRow.step.options.map(([value, label]) => ({ value, label, image: stepImage(stepRow.step.key, value) }))}
-              active={path[stepRow.index] || ''}
-              controls="results-grid"
-              stepKey={stepRow.step.key}
-              onPick={(value) => chooseStep(stepRow.index, value)}
-            />
-          ) : (
-            <CategoryStrip
-              label="Property categories"
-              tiles={CATEGORY_TILES}
-              active={selectedTile(active.category, path)}
-              controls="results-grid"
-              onPick={chooseTile}
-            />
-          )}
-        />
+        <header className="mkt-header">
+          <div className="mkt-title-row">
+            <div className="mkt-heading"><MenuButton /><h1>Marketplace</h1></div>
+            <form className="mkt-search" role="search" onSubmit={(event) => { event.preventDefault(); submit(); }}>
+              <SearchIcon />
+              <input
+                type="search"
+                id="q-dest"
+                placeholder="Search by area, city or name"
+                aria-label="Search places by area, city or name"
+                enterKeyHint="search"
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                onKeyDown={(event) => { if (event.key === 'Escape' && draft) { event.preventDefault(); clearSearch(); } }}
+              />
+              {draft && <button type="button" className="mkt-search-clear" aria-label="Clear search" onClick={clearSearch}><ClearIcon /></button>}
+            </form>
+          </div>
+          <div className="category-strip">
+            {stepRow ? (
+              // The category's next step replaces the category tiles (key: a new row starts at its own first tile).
+              <CategoryStrip
+                key={`${active.category}-${stepRow.index}`}
+                label={stepRow.step.label}
+                tiles={stepRow.step.options.map(([value, label]) => ({ value, label, image: stepImage(stepRow.step.key, value) }))}
+                active={path[stepRow.index] || ''}
+                controls="results-grid"
+                stepKey={stepRow.step.key}
+                onPick={(value) => chooseStep(stepRow.index, value)}
+              />
+            ) : (
+              <CategoryStrip
+                label="Property categories"
+                tiles={CATEGORY_TILES}
+                active={selectedTile(active.category, path)}
+                controls="results-grid"
+                onPick={chooseTile}
+              />
+            )}
+          </div>
+        </header>
 
         <div className="mkt-body">
           <main className="results-col">
@@ -451,6 +504,7 @@ export default function MarketplacePage() {
         </div>
 
       </div>
+      {settingUp && <InterestsOverlay onPicks={setPicks} />}
     </>
   );
 }

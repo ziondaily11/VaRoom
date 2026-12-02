@@ -26,7 +26,7 @@ export const BackIcon = () => svg(20, <path d="M15 5l-7 7 7 7" />, 2.2);
 export type StepDirection = 'forward' | 'back' | null;
 
 export function OnboardingLayout({ backdrop, progress, onBack, backLabel = 'Back', stageKey, direction, wide = false, children }: {
-  /** Onboarding: the room photo (hosts) or Marketplace (clients) behind; the card becomes a panel on the right. Become a Host has none. */
+  /** Host onboarding: the room photo behind; the card becomes a panel on the right. Become a Host and the clients' card over Marketplace have none. */
   backdrop?: React.ReactNode;
   /** 0–1: the share of onboarding done (the account counts as the first step). */
   progress: number;

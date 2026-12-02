@@ -37,6 +37,20 @@ export function signInHome(profile: { role?: string | null; start_page?: string 
   return startPageFor(profile) || (profile && profile.role === 'host' ? '/host-home' : '/marketplace');
 }
 
+/** Marketplace opens a client's interests card over itself at ?setup=interests. */
+export const CLIENT_SETUP = 'interests';
+
+/**
+ * Where an account that has not finished onboarding goes: a client to the real
+ * Marketplace with the interests card over it, anyone else to /onboarding
+ * (which also settles an account whose role is not known yet).
+ */
+export function onboardingPath(role: string | null | undefined, redirect: string | null | undefined): string {
+  const back = redirect ? `redirect=${encodeURIComponent(redirect)}` : '';
+  if (role === 'client') return `/marketplace?setup=${CLIENT_SETUP}${back ? `&${back}` : ''}`;
+  return `/onboarding${back ? `?${back}` : ''}`;
+}
+
 /** Pin a page (or null to unpin). Throws on failure. */
 export async function saveStartPage(client: SupabaseClient, userId: string, page: HostStartPage | null): Promise<void> {
   const { error } = await client.from('profiles').update({ start_page: page }).eq('id', userId);

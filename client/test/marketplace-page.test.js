@@ -311,14 +311,11 @@ test('listing videos: one request per listing, kept under the 5-minute URL lifet
 
 test('page: wording; the shared shell sidebar; the shared shell sidebar; the hidden filters are gone; legacy file retired', () => {
   const page = read('pages', 'marketplace.tsx');
-  const header = read('components', 'marketplace', 'MarketplaceHeader.tsx');
-  for (const text of ['Listings could not load', 'Marketplace · VaRoom']) assert.ok(page.includes(text), text);
-  assert.ok(header.includes('Search by area, city or name'));
+  for (const text of ['Search by area, city or name', 'Listings could not load', 'Marketplace · VaRoom']) {
+    assert.ok(page.includes(text), text);
+  }
   assert.match(page, /router\.push\(userId \? target : loginUrl\(target\)\)/, 'visitors sign in first, then return to the listing (with its trail)');
-  assert.match(page, /<MarketplaceHeader\s+menu=\{<MenuButton \/>\}/, 'phones: the hamburger opens the sidebar');
-  assert.match(header, /<div className="mkt-heading">\{menu\}<h1>Marketplace<\/h1><\/div>/);
-  // One header for Marketplace and client onboarding's backdrop, so the backdrop cannot fall behind a redesign.
-  assert.match(read('components', 'onboarding', 'MarketplaceBackdrop.tsx'), /<MarketplaceHeader strip=\{<CategoryStrip label="Property categories" tiles=\{PICKER_TILES\} active="all" onPick=\{noop\} \/>\} \/>/);
+  assert.match(page, /<div className="mkt-heading"><MenuButton \/><h1>Marketplace<\/h1><\/div>/, 'phones: the hamburger opens the sidebar');
   assert.doesNotMatch(page, /price-min|verified-only|filters-reset/);
   assert.equal(fs.existsSync(path.join(root, 'components', 'marketplace', 'MarketplaceNav.tsx')), false, 'the role sidebar comes from the shared shell');
   assert.doesNotMatch(page, /desktop-sidebar|RoleSidebarLinks|MarketplaceBottomNav/);
@@ -343,13 +340,9 @@ test('upgrade: one debounced search, removable summary, return to the same place
   assert.equal(mk.getListScroll(search, 3, 1000 + 3 * 60 * 1000), null, 'two minutes');
 
   const page = read('pages', 'marketplace.tsx');
-  const header = read('components', 'marketplace', 'MarketplaceHeader.tsx');
-  assert.equal((page.match(/<input\b/g) || []).length, 0, 'the search box lives in the header');
-  assert.equal((header.match(/<input\b/g) || []).length, 1, 'one search box for every width');
+  assert.equal((page.match(/<input\b/g) || []).length, 1, 'one search box for every width');
   assert.match(page, /window\.setTimeout\(\(\) => runSearch\(\{ \.\.\.search, q \}\), SEARCH_DELAY_MS\)/);
-  assert.match(page, /onDraft=\{setDraft\}\s+onSubmit=\{submit\}\s+onClear=\{clearSearch\}/);
-  assert.match(header, /aria-label="Clear search"/);
-  assert.match(header, /readOnly=\{!onDraft\}/, 'look-only without a handler (the onboarding backdrop)');
+  assert.match(page, /aria-label="Clear search"/);
   assert.match(page, /if \(left\) setListScroll\(left, at, scrollTopRef\.current\);/);
   assert.match(page, /<Link href=\{loginUrl\('\/marketplace'\)\} className="pill-btn">Log in<\/Link>/);
   assert.match(page, /label="Property categories"/);
@@ -400,8 +393,8 @@ test('paged for fast scanning: three full rows on laptops and desktops, twelve o
   assert.match(page, /useCardGrid\(gridRef, \{ onColumns: setColumns \}\)/);
   assert.match(page, /const pageSize = columns !== null && phone !== null \? pageSizeFor\(columns, phone\) : null;/);
   assert.match(page, /const page = router\.isReady \? pageFromQuery\(router\.query\.page\) : 1;/);
-  // The next page waits in the cache, so Next is instant.
-  assert.match(page, /if \(page < pages && !getCachedPage\(search, page \+ 1, pageSize, preferred, undefined, near\)\) \{\s*fetchListingPage\(client, search, page \+ 1, pageSize, undefined, preferred, near\)/);
+  // The next page waits in the cache, so Next is instant (not while a new client is still picking interests).
+  assert.match(page, /if \(!pickingRef\.current && page < pages && !getCachedPage\(search, page \+ 1, pageSize, preferred, undefined, near\)\) \{\s*fetchListingPage\(client, search, page \+ 1, pageSize, undefined, preferred, near\)/);
   // The client's interests order every page, so the first request waits for the account.
   assert.match(page, /if \(!search \|\| !pageSize \|\| !accountKnown\) return undefined;/);
   // A column more or fewer keeps the first listing that was showing.
