@@ -65,6 +65,8 @@ interface Props {
   owner?: CardOwnerControls;
   /** A look-only card (behind client onboarding): photos only, no video lookup. */
   preview?: boolean;
+  /** How far it is from the viewer ("~5 km away"), when they have shared where they are. */
+  distance?: string | null;
 }
 
 /** One photo slide, with its own loading and failure states. */
@@ -87,7 +89,7 @@ function CardPhoto({ url, alt, fallback, eager }: { url: string; alt: string; fa
   );
 }
 
-export default function MarketplaceCard({ listing, saved, token, onOpen, onSave, owner, preview = false }: Props) {
+export default function MarketplaceCard({ listing, saved, token, onOpen, onSave, owner, preview = false, distance = null }: Props) {
   const mediaRef = useRef<HTMLDivElement>(null);
   const slidesRef = useRef<HTMLDivElement>(null);
   const [slide, setSlide] = useState(0);
@@ -204,10 +206,11 @@ export default function MarketplaceCard({ listing, saved, token, onOpen, onSave,
       <div className="card-body">
         <div className="card-text">
           <div className="card-title"><MarkedText mark={<VerifiedListingMark verified={listing.host?.verified && listing.rights_verified} size={14} />}>{title}</MarkedText></div>
-          {location && (
+          {(location || distance) && (
             <div className="card-loc">
               <span className="card-loc-pin" aria-hidden="true" dangerouslySetInnerHTML={svg(ICON_PIN)} />
               <span className="card-loc-text">{location}</span>
+              {distance && <span className="card-loc-distance">{distance}</span>}
             </div>
           )}
           {(rooms.beds || rooms.baths != null) && (
