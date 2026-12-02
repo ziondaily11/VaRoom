@@ -177,7 +177,7 @@ export async function runAuthCallback(env: AuthCallbackEnv): Promise<void> {
   const user = session.user;
   const { data: profile, error: profileError } = await env.client
     .from('profiles')
-    .select('role, onboarding_completed, start_page')
+    .select('role, onboarding_completed, start_page, avatar_url')
     .eq('id', user.id)
     .maybeSingle();
   if (profileError) {
@@ -185,14 +185,14 @@ export async function runAuthCallback(env: AuthCallbackEnv): Promise<void> {
     fail('VaRoom could not load your account. Please try again.');
     return;
   }
-  const existing = profile as { role?: string | null; onboarding_completed?: boolean | null; start_page?: string | null } | null;
+  const existing = profile as { role?: string | null; onboarding_completed?: boolean | null; start_page?: string | null; avatar_url?: string | null } | null;
   if (existing && existing.role) {
     finish(roleDestination(existing.role, Boolean(existing.onboarding_completed), redirect, existing.start_page || null));
     return;
   }
 
   // First Google sign-in: create the profile with the role chosen at sign-up.
-  const metadata = (user.user_metadata || {}) as { role?: string; full_name?: string; name?: string };
+  const metadata = (user.user_metadata || {}) as { role?: string; full_name?: string; name?: string; avatar_url?: string; picture?: string };
   const intendedRole = read(env.storage, INTENDED_ROLE_KEY) || metadata.role;
   if (intendedRole !== 'host' && intendedRole !== 'client') {
     finish('/?auth=signup');
@@ -200,9 +200,11 @@ export async function runAuthCallback(env: AuthCallbackEnv): Promise<void> {
   }
   // A host names their account in onboarding, which prefills from this, so never use the email.
   const fullName = metadata.full_name || metadata.name || (intendedRole === 'client' ? user.email : '');
+  // A client starts with their Google profile photo (never over a photo already there).
+  const photo = intendedRole === 'client' && !(existing && existing.avatar_url) ? googlePhoto(metadata) : null;
   const { error: upsertError } = await env.client
     .from('profiles')
-    .upsert({ id: user.id, role: intendedRole as Role, full_name: fullName }, { onConflict: 'id' });
+    .upsert({ id: user.id, role: intendedRole as Role, full_name: fullName, ...(photo ? { avatar_url: photo } : {}) }, { onConflict: 'id' });
   if (upsertError) {
     console.error('Sign-in callback could not finish setting up the profile.');
     fail('VaRoom could not finish setting up your account. Please try again.');
@@ -210,6 +212,18 @@ export async function runAuthCallback(env: AuthCallbackEnv): Promise<void> {
   }
   remove(env.storage, INTENDED_ROLE_KEY);
   finish(roleDestination(intendedRole, false, redirect));
+}
+
+/** The Google profile photo in the sign-in details: a Google-hosted https link only. */
+export function googlePhoto(metadata: { avatar_url?: unknown; picture?: unknown }): string | null {
+  for (const value of [metadata.avatar_url, metadata.picture]) {
+    if (typeof value !== 'string') continue;
+    try {
+      const url = new URL(value);
+      if (url.protocol === 'https:' && url.hostname.endsWith('.googleusercontent.com')) return url.toString();
+    } catch { /* Not a link. */ }
+  }
+  return null;
 }
 
 /** The account to switch to after a full-page account add (within five minutes), once. */

@@ -4,6 +4,7 @@ import { useRouter } from 'next/router';
 import { getSupabaseClient } from '../../lib/supabase/client';
 import { applyTheme } from '../../lib/theme';
 import { switchAccount, useLinkedAccounts, type LinkedAccount } from '../../lib/account/accountActions';
+import { personAvatarUrl } from '../resolveStoredPhotoUrl';
 import {
   applyFontSize, canDelete, DEFAULT_FONT_INDEX, DELETE_REASONS, FONT_SIZE_KEY, FONT_SIZES, fontSizeIndex, NOTIFICATION_ROWS, savedTheme, savePreferences,
   THEME_KEY, type NotificationKey, type Preferences, type ThemeChoice,
@@ -446,10 +447,13 @@ export function LoginAccountsSection({ userId, onBack, onDelete, notify, onLogou
     });
   };
 
-  const row = (account: LinkedAccount, isActive: boolean) => (
+  const row = (account: LinkedAccount, isActive: boolean) => {
+    // Uploaded photos (storage keys) too; a client without one gets the default picture.
+    const photo = personAvatarUrl(account.avatar_url, account.role, getSupabaseClient());
+    return (
     <div className="dashboard-account" key={account.id}>
       <span className="dashboard-account-avatar">
-        {account.avatar_url && account.avatar_url.indexOf('http') === 0 ? <img src={account.avatar_url} alt="" /> : accountInitial(account)}
+        {photo ? <img src={photo} alt="" /> : accountInitial(account)}
       </span>
       <span className="dashboard-account-info">
         <span className="dashboard-account-name">{account.full_name || 'VaRoom member'}</span>
@@ -466,7 +470,8 @@ export function LoginAccountsSection({ userId, onBack, onDelete, notify, onLogou
         {isActive && <button type="button" className="delete-account-btn" onClick={onDelete}>Delete account</button>}
       </span>
     </div>
-  );
+    );
+  };
 
   const name = removing ? removing.full_name || removing.email || 'this account' : '';
   return (

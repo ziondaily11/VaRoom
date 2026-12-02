@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { dayLabel, ksh, nightsBetween, plural } from '../../lib/booking/bookingListing';
 import { initial } from '../../lib/bookings/format';
 import { getSupabaseClient } from '../../lib/supabase/client';
-import { resolveAvatarUrl } from '../resolveStoredPhotoUrl';
+import { personAvatarUrl } from '../resolveStoredPhotoUrl';
 import { KIND_LABEL, type CalendarItem } from '../../lib/calendar/calendarView';
 import { eventLabel } from '../../lib/booking/eventTypes';
 import type { CalendarBooking, CalendarListing, MonthSummary, PlannerSummary, TableBooking } from '../../lib/calendar/hostCalendar';
@@ -48,8 +48,9 @@ interface Props {
 
 const TABLE_STATUSES: Array<[TableBooking['status'], string]> = [['requested', 'New'], ['contacted', 'Contacted'], ['closed', 'Closed']];
 
+/** The guest's, tenant's or diner's photo, or the default client picture. */
 function Avatar({ name, src }: { name: string | null; src: string | null | undefined }) {
-  const url = src ? resolveAvatarUrl(src, getSupabaseClient()) : null;
+  const url = personAvatarUrl(src, 'client', getSupabaseClient());
   return url ? <img className="vc-avatar" src={url} alt="" /> : <span className="vc-avatar" aria-hidden="true">{initial(name)}</span>;
 }
 

@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getSupabaseClient } from '../../lib/supabase/client';
-import { resolveAvatarUrl } from '../resolveStoredPhotoUrl';
+import { DEFAULT_CLIENT_AVATAR, resolveAvatarUrl } from '../resolveStoredPhotoUrl';
 
 // A person's photo in Chats (the inbox, the chat header and the information
-// column): fills its round wrapper, falls back to initials when there is no
-// photo or it fails to load (never a broken-image icon).
+// column): fills its round wrapper. Without a photo, a guest (the other side
+// of a host's chat) gets the default client picture and anyone else their
+// initials; a photo that fails to load falls back to initials (never a
+// broken-image icon).
 
 /** The avatar's displayable URL: data and blob URLs as they are; storage keys resolved. */
 export function resolveChatAvatarUrl(url?: string | null, client?: SupabaseClient | null): string | null {
@@ -37,8 +39,11 @@ export default function ConversationAvatar({
   size = 46,
   className = 'avatar-fallback',
   fontSize = 14,
+  role = null,
 }: {
   url?: string | null;
+  /** The person's side: 'client' (a guest) gets the default picture without a photo. */
+  role?: string | null;
   name: string;
   size?: number;
   className?: string;
@@ -47,8 +52,8 @@ export default function ConversationAvatar({
   const [hasError, setHasError] = useState(false);
 
   const resolvedUrl = useMemo(() => {
-    return resolveChatAvatarUrl(url);
-  }, [url]);
+    return resolveChatAvatarUrl(url) || (role === 'client' ? DEFAULT_CLIENT_AVATAR : null);
+  }, [url, role]);
 
   useEffect(() => {
     setHasError(false);

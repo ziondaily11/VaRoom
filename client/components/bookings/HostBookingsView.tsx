@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/router';
 import { useAuth } from '../../lib/auth/AuthProvider';
 import { getSupabaseClient } from '../../lib/supabase/client';
-import { resolveAvatarUrl, resolveStoredPhotoUrl, PHOTO_WIDTH } from '../resolveStoredPhotoUrl';
+import { personAvatarUrl, resolveStoredPhotoUrl, PHOTO_WIDTH } from '../resolveStoredPhotoUrl';
 import { bookingAmountText, formatDate } from '../../lib/bookings/format';
 import { prefersReducedMotion } from '../../lib/motion/reducedMotion';
 import { usePresentValue } from '../../lib/motion/usePresence';
@@ -152,7 +152,7 @@ function HostBookingCard({ booking, tab, video, selected, busy, answer, now, onS
   const guest = booking.client || {};
   const guestName = guest.full_name || 'Guest';
   const photoUrl = photoOf(booking);
-  const avatarUrl = resolveAvatarUrl(guest.avatar_url, getSupabaseClient());
+  const avatarUrl = personAvatarUrl(guest.avatar_url, 'client', getSupabaseClient());
   const duration = hostDurationText(booking);
   const guests = guestCountText(booking);
   let thumb: React.ReactNode = photoUrl ? <img src={photoUrl} alt="" loading="lazy" /> : <span>VaRoom</span>;

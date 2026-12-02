@@ -7,7 +7,7 @@ import { useCounts } from '../../lib/counts/countsStore';
 import { useLinkedAccounts, type LinkedAccount } from '../../lib/account/accountActions';
 import { logout, openAddAccountModal, switchToAccount, useShellChrome, useShellIdentity } from './useShellChrome';
 import { clientInitialIdentity } from '../../lib/shell/shellIdentity';
-import { resolveAvatarUrl } from '../resolveStoredPhotoUrl';
+import { DEFAULT_CLIENT_AVATAR, resolveAvatarUrl } from '../resolveStoredPhotoUrl';
 import { BECOME_HOST_HREF } from '../../lib/becomeHost/becomeHost';
 
 // The client sidebar (formerly components/SharedClientSidebar.jsx). Markup,
@@ -97,7 +97,8 @@ export default function ClientSidebar({ activeNav: explicitActiveNav, rail = fal
   const displayHandle = hasMounted
     ? (user?.username ? `@${user.username.replace(/^@/, '')}` : (user?.email || ''))
     : '';
-  const avatarSrc = hasMounted ? (resolveAvatarUrl(user?.avatar_url) || resolveAvatar(user?.avatar_url)) : null;
+  // The client's photo, else the default picture (this is the client shell).
+  const avatarSrc = hasMounted ? (resolveAvatarUrl(user?.avatar_url) || resolveAvatar(user?.avatar_url) || DEFAULT_CLIENT_AVATAR) : null;
   const initial = getInitial(displayName);
 
   return (
@@ -285,7 +286,7 @@ export default function ClientSidebar({ activeNav: explicitActiveNav, rail = fal
               linkedAccounts.map((acct) => {
                 const isActive = acct.id === user?.id;
                 const acctInitial = getInitial(acct.full_name || acct.username || acct.email);
-                const acctAvatar = resolveAvatarUrl(acct.avatar_url) || resolveAvatar(acct.avatar_url);
+                const acctAvatar = resolveAvatarUrl(acct.avatar_url) || resolveAvatar(acct.avatar_url) || (acct.role === 'client' ? DEFAULT_CLIENT_AVATAR : null);
                 return (
                   <button
                     key={acct.id}

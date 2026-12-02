@@ -7,7 +7,7 @@ import { useCounts } from '../../lib/counts/countsStore';
 import { useLinkedAccounts, type LinkedAccount } from '../../lib/account/accountActions';
 import { logout, openAddAccountModal, switchToAccount, useShellChrome, useShellIdentity } from './useShellChrome';
 import { HOST_FALLBACK_IDENTITY, hostInitialIdentity } from '../../lib/shell/shellIdentity';
-import { resolveAvatarUrl } from '../resolveStoredPhotoUrl';
+import { personAvatarUrl, resolveAvatarUrl } from '../resolveStoredPhotoUrl';
 import type { HostStartPage } from '../../lib/navigation/startPage';
 import { PinIcon, PinnableRow, StartPageMenu, StartPageToast, useStartPage, type MenuRequest } from './StartPagePin';
 import { MarkedText, VerifiedBadge } from '../ui/VerifiedMarks';
@@ -401,7 +401,7 @@ export default function HostSidebar({ activeNav: explicitActiveNav, rail = false
             {linkedAccounts.length > 0 ? (
               linkedAccounts.map((acct) => {
                 const isActive = acct.id === user?.id;
-                const acctAvatar = resolveAvatarUrl(acct.avatar_url, supabaseClient);
+                const acctAvatar = personAvatarUrl(acct.avatar_url, acct.role, supabaseClient);
                 return (
                   <button
                     key={acct.id}
