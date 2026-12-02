@@ -184,6 +184,24 @@ test('a listing that has never been published cannot pass step 2 unpinned', () =
   assert.match(page, /<LocationPicker pin=\{pin\}/);
 });
 
+test('nothing React draws lives inside an element handed to Google', () => {
+  const LocationPicker = loadTsx(path.join('components', 'listWizard', 'LocationPicker.tsx')).default;
+  const markup = renderToStaticMarkup(React.createElement(LocationPicker, { pin: null, areaQuery: null, onPick: () => {} }));
+
+  // Google empties these and fills them itself. A React child here is detached
+  // behind React's back, and the next commit throws NotFoundError on
+  // removeChild — which took the whole wizard down in production.
+  assert.match(markup, /<div class="lw-pin-map-canvas"><\/div>/, 'the map element must be empty');
+  assert.match(markup, /<div class="lw-pin-search-mount"><\/div>/, 'the search element must be empty');
+
+  // The loading and unavailable words are siblings of the map, not children.
+  assert.match(markup, /<div class="lw-pin-map-canvas"><\/div><p class="lw-pin-map-state">/);
+
+  const source = fs.readFileSync(path.join(root, 'components', 'listWizard', 'LocationPicker.tsx'), 'utf8');
+  assert.match(source, /<div className="lw-pin-map-canvas" ref=\{mapRef\} \/>/, 'self-closing: no children, ever');
+  assert.match(source, /<div className="lw-pin-search-mount" ref=\{searchRef\} \/>/);
+});
+
 test('the picker renders its shell before the map arrives', () => {
   const LocationPicker = loadTsx(path.join('components', 'listWizard', 'LocationPicker.tsx')).default;
   const blank = renderToStaticMarkup(React.createElement(LocationPicker, { pin: null, areaQuery: null, onPick: () => {} }));
