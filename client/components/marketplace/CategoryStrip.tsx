@@ -1,12 +1,16 @@
 import React, { useEffect, useRef } from 'react';
 
-// The Marketplace category picker: one row of rectangular tiles, each with
-// its category photo (the onboarding pictures) behind a scrim, the selected
-// one filled with the accent. The row never wraps — at any width it scrolls
-// sideways — so the categories stay on one line on phones.
+// The category picker: one row of rectangular tiles, each with its category
+// photo behind a scrim, the selected one filled with the accent. The row
+// never wraps — at any width it scrolls sideways — so the categories stay on
+// one line on phones.
 //
-// The same row shows a category's drill-down step (Property: Buy/Rent → type
-// → bedrooms), whose options have no photo.
+// The Marketplace also shows a category's drill-down step in this row
+// (Property: Buy/Rent → type → bedrooms). Client Home and Host Home use the
+// top row only: they filter their feed by category and never step into one.
+//
+// The styles travel with the component (like SegmentedTabs) so every page
+// that draws the row gets the same one.
 
 export interface CategoryTile {
   /** What choosing the tile selects: a category key, or a step option's value. */
@@ -37,6 +41,8 @@ export default function CategoryStrip({ label, tiles, active, controls, stepKey,
     tile?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [active]);
   return (
+    <>
+    <style dangerouslySetInnerHTML={{ __html: CATEGORY_STRIP_STYLES }} />
     <div className="mkt-cats" role="tablist" aria-label={label} ref={row}>
       {tiles.map((tile) => (
         <button
@@ -56,42 +62,43 @@ export default function CategoryStrip({ label, tiles, active, controls, stepKey,
         </button>
       ))}
     </div>
+    </>
   );
 }
 
-/** The picker's styles, scoped under .marketplace-page (marketplaceStyles). */
+/** The picker's styles. Unscoped: the row looks the same on every page that draws it. */
 export const CATEGORY_STRIP_STYLES = `
-  .marketplace-page .mkt-cats{
+  .mkt-cats{
     display:flex; align-items:stretch; gap:8px; min-width:0; max-width:100%; padding:2px 0;
     overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; scrollbar-width:none; -webkit-overflow-scrolling:touch;
   }
-  .marketplace-page .mkt-cats::-webkit-scrollbar{ display:none; }
-  .marketplace-page .mkt-cat{
+  .mkt-cats::-webkit-scrollbar{ display:none; }
+  .mkt-cat{
     position:relative; flex:0 0 auto; display:inline-flex; align-items:center; justify-content:center;
     height:52px; min-width:124px; padding:0 20px; border:0; border-radius:8px; overflow:hidden;
     background:#1B1D21; color:#FFFFFF; font-size:.85rem; font-weight:700; line-height:1.2; white-space:nowrap;
     transition:transform var(--motion-press,120ms) var(--ease-out,ease), box-shadow var(--motion-quick,200ms) var(--ease-out,ease);
   }
   /* Every tile carries a photo; this is the fallback if one is ever missing. */
-  .marketplace-page .mkt-cat.is-plain{ background:var(--soft); color:var(--ink); }
-  .marketplace-page .mkt-cat-photo{
+  .mkt-cat.is-plain{ background:var(--soft, var(--home-fill, rgba(118,118,128,.12))); color:var(--ink, #24211E); }
+  .mkt-cat-photo{
     position:absolute; inset:0; width:100%; height:100%; object-fit:cover; z-index:0;
     filter:brightness(.42) saturate(.9); transition:filter var(--motion-quick,200ms) var(--ease-out,ease);
   }
-  .marketplace-page .mkt-cat-label{ position:relative; z-index:1; }
-  .marketplace-page .mkt-cat[aria-selected="true"]{ background:var(--red); color:#FFFFFF; box-shadow:0 2px 10px rgba(196,30,58,.28); }
-  .marketplace-page .mkt-cat[aria-selected="true"] .mkt-cat-photo{ filter:brightness(.34) saturate(0) opacity(.5); }
-  .marketplace-page .mkt-cat:active{ transform:scale(var(--press-scale,.97)); }
-  .marketplace-page .mkt-cat:focus-visible{ outline:2px solid var(--red); outline-offset:2px; }
+  .mkt-cat-label{ position:relative; z-index:1; }
+  .mkt-cat[aria-selected="true"]{ background:var(--red, #C41E3A); color:#FFFFFF; box-shadow:0 2px 10px rgba(196,30,58,.28); }
+  .mkt-cat[aria-selected="true"] .mkt-cat-photo{ filter:brightness(.34) saturate(0) opacity(.5); }
+  .mkt-cat:active{ transform:scale(var(--press-scale,.97)); }
+  .mkt-cat:focus-visible{ outline:2px solid var(--red, #C41E3A); outline-offset:2px; }
   @media (hover:hover){
-    .marketplace-page .mkt-cat:not([aria-selected="true"]):hover .mkt-cat-photo{ filter:brightness(.55) saturate(1); }
-    .marketplace-page .mkt-cat.is-plain:not([aria-selected="true"]):hover{ background:var(--nav-active-bg); }
+    .mkt-cat:not([aria-selected="true"]):hover .mkt-cat-photo{ filter:brightness(.55) saturate(1); }
+    .mkt-cat.is-plain:not([aria-selected="true"]):hover{ background:var(--nav-active-bg, var(--home-fill, rgba(118,118,128,.12))); }
   }
   @media (max-width:860px){
-    .marketplace-page .mkt-cat{ height:46px; min-width:104px; padding:0 16px; font-size:.8rem; }
+    .mkt-cat{ height:46px; min-width:104px; padding:0 16px; font-size:.8rem; }
   }
   @media (prefers-reduced-motion:reduce){
-    .marketplace-page .mkt-cat, .marketplace-page .mkt-cat-photo{ transition:none; }
-    .marketplace-page .mkt-cat:active{ transform:none; }
+    .mkt-cat, .mkt-cat-photo{ transition:none; }
+    .mkt-cat:active{ transform:none; }
   }
 `;

@@ -15,7 +15,6 @@
 // press to .97. Reduced motion turns it off.
 
 import { listingCardStyles } from '../listings/listingCardStyles';
-import { CATEGORY_STRIP_STYLES } from './CategoryStrip';
 import { pagerStyles } from '../ui/Pager';
 import { buildStateStyles } from '../BuildState';
 
@@ -150,7 +149,6 @@ export const MARKETPLACE_STYLES = `
     html:has(.marketplace-page), body:has(.marketplace-page), .host-app-layout:has(.marketplace-page), .client-app-layout:has(.marketplace-page){ overflow-x:clip; }
   }
 
-  ${CATEGORY_STRIP_STYLES}
   ${pagerStyles('.marketplace-page')}
   ${buildStateStyles('.marketplace-page')}
   ${listingCardStyles('.marketplace-page')}

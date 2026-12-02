@@ -32,7 +32,7 @@ test('phones open the sidebar from the menu button; no dead buttons', () => {
   assert.match(page, /<MenuButton className=\{styles\.mobileMenu\}>/);
   assert.doesNotMatch(page, /styles\.bottomBar|Inbox<\/|coming soon/);
   assert.doesNotMatch(css, /\.bottomBar/);
-  assert.match(page, /<Link href="\/marketplace">View all<\/Link>/);
+  assert.match(page, /<Link className=\{styles\.viewAllNews\} href="\/property-news">View all news →<\/Link>/);
   assert.doesNotMatch(page, /href="#"/, 'no links that go nowhere');
 });
 
@@ -49,9 +49,10 @@ test('search finds names and areas (safely), and @usernames', () => {
   assert.match(page, /placeholder="Search by name, area or @username"/);
 });
 
-test('categories use the shared segmented control; the ⋮ menu closes outside or on Escape', () => {
-  assert.match(page, /<SegmentedTabs label="Listing categories" activeKey=\{category\}>/);
-  assert.match(page, /role="tab"\s+aria-selected=\{category === id\}/);
+test('categories use the shared picture tiles; the ⋮ menu closes outside or on Escape', () => {
+  // The Marketplace's row (components/marketplace/CategoryStrip), with the home's own categories.
+  assert.match(page, /<CategoryStrip label="Listing categories" tiles=\{HOME_CATEGORY_TILES\} active=\{category\} onPick=\{setCategory\} \/>/);
+  assert.doesNotMatch(page, /SegmentedTabs/);
   assert.match(page, /document\.addEventListener\('pointerdown', onPointer\)/);
   assert.match(page, /if \(event\.key !== 'Escape'\) return;/);
   assert.match(css, /\.menuDropdown \{[^}]*animation: menuIn/);

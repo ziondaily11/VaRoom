@@ -230,8 +230,7 @@
 }
 
 .railCardHeading,
-.newsHeading,
-.mobileWidgetHeading {
+.newsHeading {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -240,8 +239,7 @@
 }
 
 .railCardHeading h2,
-.newsHeading h2,
-.mobileWidgetHeading h2 {
+.newsHeading h2 {
   margin: 0;
   font-size: 1.05rem;
   font-weight: 700;
@@ -249,9 +247,7 @@
 }
 
 .railCardHeading button,
-.newsHeading button,
-.mobileWidgetHeading button,
-.mobileWidgetHeading a {
+.newsHeading button {
   text-decoration: none;
   border: 0;
   background: transparent;
@@ -262,60 +258,8 @@
 }
 
 .railCardHeading button:hover,
-.newsHeading button:hover,
-.mobileWidgetHeading button:hover,
-.mobileWidgetHeading a:hover {
+.newsHeading button:hover {
   text-decoration: underline;
-}
-
-.destination,
-.mobileDestination {
-  position: relative;
-  display: block;
-  width: 100%;
-  padding: 0;
-  overflow: hidden;
-  border: 0;
-  border-radius: 14px;
-  aspect-ratio: 4 / 3;
-  cursor: pointer;
-}
-
-.destination img,
-.mobileDestination img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  transition: transform 0.45s var(--home-ease);
-}
-
-.destination:hover img {
-  transform: scale(1.06);
-}
-
-.destinationOverlay {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  padding: 0.6rem 0.7rem;
-  background: linear-gradient(to top, rgba(0, 0, 0, 0.78) 0%, rgba(0, 0, 0, 0.15) 55%, transparent 80%);
-  color: #fff;
-  text-align: left;
-}
-
-.destinationName {
-  font-size: 0.82rem;
-  font-weight: 700;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
-}
-
-.destinationCount {
-  font-size: 0.68rem;
-  opacity: 0.85;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
 }
 
 .widgetLoader {
@@ -627,21 +571,13 @@
   to { opacity: 1; transform: none; }
 }
 
-/* The categories: the shared segmented control (components/ui/SegmentedTabs),
-   one line that scrolls sideways when it is wider than the column. */
+/* The categories: the shared picture tiles (components/marketplace/
+   CategoryStrip), the same row the Marketplace draws. It never wraps — it
+   scrolls sideways when it is wider than the column. */
 .tabsRow {
   display: flex;
   min-width: 0;
   margin: 0 0 1rem;
-}
-
-.tabsRow :global(.vr-seg) {
-  --seg-accent: var(--red, #c41e3a);
-}
-
-.tabsRow :global(.vr-seg > button) {
-  font-size: 0.85rem;
-  padding: 0.42rem 1rem;
 }
 
 .menuDropdown button {
@@ -1143,50 +1079,13 @@
   border-radius: 999px;
 }
 
-.mobileDestinations,
 .mobileNews {
   display: none;
-}
-
-.mobileDestinationRow {
-  display: flex;
-  gap: 0.7rem;
-  overflow-x: auto;
-  margin-bottom: 0;
-  padding-bottom: 0.3rem;
-  scrollbar-width: none;
-}
-
-.mobileDestinationRow::-webkit-scrollbar {
-  display: none;
-}
-
-.mobileDestination {
-  flex: 0 0 110px;
-  height: 130px;
-  border-radius: 14px;
-  aspect-ratio: auto;
-}
-
-.mobileDestination .destinationOverlay {
-  padding: 0.5rem;
-}
-
-.mobileDestination .destinationName {
-  font-size: 0.78rem;
-}
-
-.mobileDestination .destinationCount {
-  font-size: 0.64rem;
 }
 
 .mobileWidgetCard {
   margin-bottom: 1.4rem;
   padding: 1.3rem;
-}
-
-.mobileWidgetHeading {
-  margin-bottom: 1rem;
 }
 
 .mobileNews {
@@ -1435,26 +1334,8 @@
     min-width: 0;
   }
 
-  .mobileDestinations,
   .mobileNews {
     display: block;
-  }
-
-  .mobileDestinations {
-    margin-bottom: 1.4rem;
-  }
-
-  .mobileWidgetHeading {
-    margin-bottom: 0.75rem;
-  }
-
-  .mobileDestinationRow[data-loading="true"] {
-    min-height: 130px;
-    align-items: stretch;
-  }
-
-  .mobileDestinationRow[data-loading="true"] .widgetLoader {
-    min-height: 130px;
   }
 
   .mobileWidgetCard {
@@ -1608,14 +1489,12 @@
   }
 
   .action,
-  .marketplaceSwitch,
-  .destination img {
+  .marketplaceSwitch {
     transition: none;
   }
 
   .action:active,
-  .marketplaceSwitch:active,
-  .destination:hover img {
+  .marketplaceSwitch:active {
     transform: none;
   }
 }

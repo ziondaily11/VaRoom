@@ -11,7 +11,6 @@ test('native Client Home keeps widget containers mounted and settles their loadi
   const rail = fs.readFileSync(path.join(root, 'components', 'hostHome', 'HostRail.tsx'), 'utf8');
   const hostPage = fs.readFileSync(path.join(root, 'pages', 'host-home.tsx'), 'utf8');
 
-  assert.match(source, /WidgetLoader label="Loading popular destinations"/);
   assert.match(source, /WidgetLoader label="Loading VaRoom Updates"/);
   assert.match(source, /PropertyNewsList items=\{news\} loading=\{newsLoading\} failed=\{newsFailed\}/);
   assert.match(source, /No Property News is available right now\./);

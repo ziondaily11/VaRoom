@@ -231,19 +231,10 @@ test('an unmounted feed video stays in the phone viewer, in feed order, until th
 
 // ---------- Popular destinations ----------
 
-test('destination counts come from the shared server answer, one request instead of five queries', async () => {
-  const destinations = loadTs(path.join(root, 'lib', 'clientHome', 'destinations.ts'));
-  assert.deepEqual(
-    destinations.parseDestinationCounts({ counts: { Nairobi: 12, Mombasa: 0, Diani: -1, Kisumu: '3' } }, ['Nairobi', 'Mombasa', 'Diani', 'Kisumu', 'Nakuru']),
-    { Nairobi: 12, Mombasa: 0, Diani: null, Kisumu: null, Nakuru: null },
-  );
-  assert.throws(() => destinations.parseDestinationCounts({ counts: [] }, ['Nairobi']), /invalid response/);
-  const calls = [];
-  const fetchFn = async (url) => { calls.push(url); return { ok: true, json: async () => ({ counts: { Nairobi: 4 } }) }; };
-  assert.deepEqual(await destinations.fetchDestinationCounts(['Nairobi'], fetchFn), { Nairobi: 4 });
-  assert.deepEqual(calls, ['/api/destination-counts']);
-  await assert.rejects(destinations.fetchDestinationCounts(['Nairobi'], async () => ({ ok: false, status: 500 })), /500/);
+test('Popular destinations is gone from Client Home, and asks the server for nothing', () => {
   const page = read('pages', 'client-home.tsx');
-  assert.match(page, /fetchDestinationCounts\(destinations\.map\(\(\{ city \}\) => city\)\)/);
+  assert.doesNotMatch(page, /destination/i, 'no destinations row, state, card or request is left');
   assert.doesNotMatch(page, /\.ilike\('location_text', `%\$\{city\}%`\)/);
+  assert.equal(fs.existsSync(path.join(root, 'lib', 'clientHome', 'destinations.ts')), false);
+  assert.equal(fs.existsSync(path.join(root, 'public', 'assets', 'destinations')), false);
 });

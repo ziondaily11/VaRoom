@@ -464,46 +464,11 @@ export const HOST_HOME_STYLES = `
 
   .host-home-page .feed-area{ padding:0 0 5rem; width:100%; box-sizing:border-box; }
 
-  /* Category tabs: an Apple segmented control (a raised pill in a soft
-     track). The hairline under the row now sits on .dash-header. */
+  /* Categories: the shared picture tiles (components/marketplace/
+     CategoryStrip), which scroll sideways on their own. This only places the
+     row; the hairline under it sits on .dash-header. */
   .host-home-page .dash-header{ padding-bottom:.65rem; border-bottom:1px solid var(--line); }
-  .host-home-page .tabs{
-    display:flex;
-    flex-wrap:nowrap;
-    overflow-x:auto;
-    scrollbar-width:none;
-    -webkit-overflow-scrolling:touch;
-    gap:2px;
-    width:fit-content;
-    max-width:calc(100% - 2rem);
-    padding:3px;
-    margin:0 1rem;
-    border-radius:9999px;
-    background:var(--home-fill);
-    box-sizing:border-box;
-  }
-  .host-home-page .tabs::-webkit-scrollbar{ display:none; }
-  .host-home-page .tab{
-    flex-shrink:0;
-    white-space:nowrap;
-    padding:.42rem .95rem;
-    border-radius:9999px;
-    font-size:.86rem;
-    font-weight:600;
-    background:transparent;
-    border:0;
-    color:var(--muted);
-    cursor:pointer;
-    transition:background-color .2s var(--home-ease), color .2s var(--home-ease), box-shadow .2s var(--home-ease), transform .15s var(--home-ease);
-  }
-  .host-home-page .tab:hover{ color:var(--ink); }
-  .host-home-page .tab:active{ transform:scale(.97); }
-  .host-home-page .tab.active{
-    background:var(--home-raised);
-    color:var(--ink);
-    font-weight:600;
-    box-shadow:0 1px 3px rgba(0,0,0,.12), 0 1px 1px rgba(0,0,0,.04);
-  }
+  .host-home-page .tabs{ min-width:0; margin:0 1rem; }
 
   .host-home-page .state-msg{ color:var(--muted); font-size:.95rem; padding:2rem 0; text-align:center; }
 
@@ -544,11 +509,9 @@ export const HOST_HOME_STYLES = `
   }
   @media (prefers-reduced-motion:reduce){
     .host-home-page .home-widget-spinner{ animation-duration:2.4s; }
-    .host-home-page .tab,
-  .host-home-page .action-btn,
-  .host-home-page .search-wrap{ transition:none; }
-    .host-home-page .tab:active,
-  .host-home-page .action-btn:active{ transform:none; }
+    .host-home-page .action-btn,
+    .host-home-page .search-wrap{ transition:none; }
+    .host-home-page .action-btn:active{ transform:none; }
   }
   .host-home-page .home-widget-content{ display:flex; flex-direction:column; gap:.9rem; }
   .host-home-page .home-widget-content[data-loading="true"]{ min-height:90px; }
@@ -853,14 +816,8 @@ export const HOST_HOME_STYLES = `
     .host-home-page #notif-panel-card{ display:none !important; }
 
 
-    /* Category filters: one scrollable row, never wrap */
     .host-home-page .dash-header{ margin-bottom:1.4rem; }
-    .host-home-page .tabs{
-      flex-wrap:nowrap; overflow-x:auto; -webkit-overflow-scrolling:touch;
-      scrollbar-width:none; margin:0 .7rem; max-width:calc(100% - 1.4rem);
-    }
-    .host-home-page .tabs::-webkit-scrollbar{ display:none; }
-    .host-home-page .tab{ flex-shrink:0; white-space:nowrap; }
+    .host-home-page .tabs{ margin:0 .7rem; }
 
     .host-home-page .bottom-notification-icon{ position:relative; display:flex; }
   }

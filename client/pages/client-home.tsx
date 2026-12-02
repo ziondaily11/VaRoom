@@ -14,8 +14,9 @@ import Svg from '../components/booking/Svg';
 import { SOCIAL_ICONS, SOCIAL_LINKS } from '../components/shell/socialIcons';
 import AppShell from '../components/shell/AppShell';
 import MenuButton, { MenuIcon } from '../components/shell/MenuButton';
-import SegmentedTabs from '../components/ui/SegmentedTabs';
 import { searchTerm } from '../lib/marketplace/marketplace';
+import CategoryStrip from '../components/marketplace/CategoryStrip';
+import { HOME_CATEGORY_TILES } from '../lib/marketplace/categoryTiles';
 import styles from './ClientHome.module.css';
 import { loadListingFeedCache, type ListingFeedCache } from '../lib/listingFeedCache';
 import { getCachedNewsPreview } from '../lib/propertyNewsCache';
@@ -36,7 +37,6 @@ import {
   syncFeedContext,
 } from '../lib/clientHome/feed';
 import { loadClientHomeNews } from '../lib/clientHome/news';
-import { fetchDestinationCounts } from '../lib/clientHome/destinations';
 import { nextTrip, nextTripView } from '../lib/clientHome/nextTrip';
 import { loadClientBookingsCached, type ProfileBooking } from '../lib/profile/profilePage';
 import { loadSavedListings, type SavedListing } from '../lib/bookmarks/bookmarks';
@@ -70,22 +70,6 @@ const Lightbox = dynamic(() => loadOverlays().then((module) => module.Lightbox),
 const ReportModal = dynamic(() => loadOverlays().then((module) => module.ReportModal), { ssr: false });
 
 const select = 'id,title,description,location_text,category,listing_purpose,supports_stay,supports_table_reservation,under_offer,verified,rights_verified,availability_status,created_at,live_since,host_id,host:profiles!listings_host_id_fkey(full_name,verified,avatar_url,username),listing_photos(storage_path,width,height),listing_booking_details(listing_purpose)';
-const categories = [
-  ['all', 'All'],
-  ['airbnb', 'Airbnbs'],
-  ['hotel', 'Hotels'],
-  ['venue', 'Event Venues'],
-  ['office', 'Offices'],
-  ['shop', 'Shops'],
-  ['property', 'Property'],
-] as const;
-const destinations = [
-  { city: 'Nairobi', image: '/assets/destinations/nairobi.jpg' },
-  { city: 'Mombasa', image: '/assets/destinations/mombasa.jpg' },
-  { city: 'Diani', image: '/assets/destinations/diani.jpg' },
-  { city: 'Kisumu', image: '/assets/destinations/kisumu.jpg' },
-  { city: 'Nakuru', image: '/assets/destinations/nakuru.jpg' },
-];
 
 type View = 'home' | 'marketplace';
 type Photo = { storage_path: string; width?: number; height?: number };
@@ -678,33 +662,6 @@ function FeedSkeleton() {
   );
 }
 
-function DestinationCard({
-  city,
-  image,
-  count,
-  mobile = false,
-  onSelect,
-}: {
-  city: string;
-  image: string;
-  count: number | null;
-  mobile?: boolean;
-  onSelect: (city: string) => void;
-}) {
-  const cardClass = mobile ? styles.mobileDestination : styles.destination;
-  return (
-    <button type="button" className={cardClass} onClick={() => onSelect(city)}>
-      <img src={image} alt="" loading="lazy" />
-      <span className={styles.destinationOverlay}>
-        <span className={styles.destinationName}>{city}</span>
-        <span className={styles.destinationCount}>
-          {count === null ? '—' : count > 0 ? `${count} ${count === 1 ? 'place' : 'places'}` : 'New'}
-        </span>
-      </span>
-    </button>
-  );
-}
-
 function PropertyNewsList({ items, loading, failed }: { items: News[]; loading: boolean; failed: boolean }) {
   if (loading) return <div className={styles.widgetLoader} role="status" aria-label="Loading Property News"><span className={styles.spinner} /></div>;
   if (items.length === 0) return <p className={styles.widgetMessage}>{failed ? 'Property News could not be loaded.' : 'No Property News is available right now.'}</p>;
@@ -773,9 +730,6 @@ export default function ClientHome() {
   const [videos, setVideos] = useState<Record<string, Video>>({});
   const [videoStates, setVideoStates] = useState<Record<string, 'loading' | 'none' | 'unavailable'>>({});
   const [suspended, setSuspended] = useState(false);
-  const [destCounts, setDestCounts] = useState<Record<string, number | null>>({});
-  const [destinationsLoading, setDestinationsLoading] = useState(true);
-  const [destinationsFailed, setDestinationsFailed] = useState(false);
   const [updates, setUpdates] = useState<Update[]>([]);
   const [updatesLoading, setUpdatesLoading] = useState(true);
   const [updatesFailed, setUpdatesFailed] = useState(false);
@@ -800,13 +754,8 @@ export default function ClientHome() {
   };
 
   useIsomorphicLayoutEffect(() => {
-    const cachedDestinations = readClientHomeWidgetCache<Record<string, number | null>>('destinations');
     const cachedUpdates = readClientHomeWidgetCache<Update[]>('updates');
     const cachedNews = getCachedNewsPreview();
-    if (cachedDestinations) {
-      setDestCounts(cachedDestinations.value);
-      setDestinationsLoading(false);
-    }
     if (cachedUpdates) {
       setUpdates(cachedUpdates.value);
       setUpdatesLoading(false);
@@ -1275,8 +1224,8 @@ export default function ClientHome() {
     });
   }, [feedSettled, secondaryReady, user?.id]);
 
-  // The right rail shows above 1180px (ClientHome.module.css); below it the
-  // feed's destinations row shows instead. Each loads only where it is seen.
+  // The right rail shows above 1180px (ClientHome.module.css); what it holds
+  // loads only where it is seen.
   const [wideRail, setWideRail] = useState<boolean | null>(null);
   useEffect(() => {
     const query = window.matchMedia('(min-width: 1181px)');
@@ -1285,19 +1234,6 @@ export default function ClientHome() {
     query.addEventListener('change', update);
     return () => query.removeEventListener('change', update);
   }, []);
-
-  // Popular destinations: the phone and tablet row only.
-  useEffect(() => {
-    let active = true;
-    if (!user?.id || !secondaryReady || wideRail !== false) return () => { active = false; };
-    hydrateClientHomeWidget<Record<string, number | null>>('destinations', {
-      isActive: () => active,
-      setValue: setDestCounts,
-      setLoading: setDestinationsLoading,
-      setFailed: setDestinationsFailed,
-    }, () => async () => fetchDestinationCounts(destinations.map(({ city }) => city)), 'Popular destination counts could not be loaded:');
-    return () => { active = false; };
-  }, [secondaryReady, user?.id, wideRail]);
 
   // Your next trip (desktop rail): the next stay; without one, saved listings.
   const [tripUpcoming, setTripUpcoming] = useState<ProfileBooking[] | null>(null);
@@ -1496,14 +1432,6 @@ export default function ClientHome() {
     }
   };
 
-  const selectDestination = (city: string) => {
-    setView('marketplace');
-    setCategory('all');
-    setSearch(city);
-    setTerm(city);
-    if (feed.current) feed.current.scrollTop = 0;
-  };
-
   const retryAccount = () => {
     setError('');
     setLoading(true);
@@ -1543,35 +1471,8 @@ export default function ClientHome() {
             {(view === 'marketplace' || term) && <Link className={styles.marketplaceSwitch} href={marketplaceHref}>Browse as Marketplace →</Link>}
           </div>
           <div className={styles.tabsRow}>
-            <SegmentedTabs label="Listing categories" activeKey={category}>
-              {categories.map(([id, label]) => (
-                <button
-                  type="button"
-                  key={id}
-                  role="tab"
-                  aria-selected={category === id}
-                  data-category={id}
-                  onClick={() => setCategory(id)}
-                >
-                  {label}
-                </button>
-              ))}
-            </SegmentedTabs>
+            <CategoryStrip label="Listing categories" tiles={HOME_CATEGORY_TILES} active={category} onPick={setCategory} />
           </div>
-
-          {showWidgets && (
-            <section className={styles.mobileDestinations}>
-              <div className={styles.mobileWidgetHeading}><h2>Popular destinations</h2><Link href="/marketplace">View all</Link></div>
-              <div className={styles.mobileDestinationRow} data-loading={destinationsLoading}>
-                {destinationsLoading
-                  ? <WidgetLoader label="Loading popular destinations" />
-                  : destinations.map(({ city, image }) => (
-                    <DestinationCard key={city} city={city} image={image} count={destCounts[city] ?? null} mobile onSelect={selectDestination} />
-                  ))}
-              </div>
-              {destinationsFailed && <p className={styles.widgetMessage} role="status">Destination counts could not be refreshed.</p>}
-            </section>
-          )}
 
           {suspended && (
             <section className={styles.suspensionNotice} role="status">
