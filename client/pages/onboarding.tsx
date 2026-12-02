@@ -176,11 +176,12 @@ export default function OnboardingPage() {
     return (
       <>
         {head}{styles}
-        {role === 'host' ? (
-          <div className="onb is-split"><HostBackdrop /><main className="onb-main">{spinner}</main></div>
-        ) : (
-          <div className={`onb${role ? ' has-home' : ''}`}>{role === 'client' && <MarketplaceBackdrop interests={NO_INTERESTS} />}{spinner}</div>
-        )}
+        {role ? (
+          <div className="onb is-split">
+            {role === 'host' ? <HostBackdrop /> : <MarketplaceBackdrop interests={NO_INTERESTS} />}
+            <main className="onb-main">{spinner}</main>
+          </div>
+        ) : <div className="onb">{spinner}</div>}
       </>
     );
   }
@@ -218,7 +219,6 @@ export default function OnboardingPage() {
       {head}{styles}
       <OnboardingLayout
         backdrop={<HostBackdrop />}
-        split
         progress={hostProgress}
         onBack={step === 2 ? () => goToStep(1) : undefined}
         backLabel="Back to profile setup"

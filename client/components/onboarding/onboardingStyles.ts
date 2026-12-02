@@ -1,4 +1,4 @@
-// Onboarding: one light column, light in every theme: hosts' card is a panel over a room photo (HostBackdrop), clients' sits over Marketplace. Each step sits under a back arrow and a progress bar; what people list or
+// Onboarding: one light column, light in every theme. The card is a #FAFAFA panel on the right, beside a room photo (hosts, HostBackdrop) or Marketplace (clients, MarketplaceBackdrop). Each step sits under a back arrow and a progress bar; what people list or
 // look for is picked from photo tiles. Motion follows animation.md (C4 step
 // slides, B9 progress, B4 press, B3 stagger) with a reduced-motion fallback.
 
@@ -10,23 +10,19 @@ export const ONBOARDING_STYLES = `
   .onb-main{ position:relative; z-index:1; flex:1; min-width:0; min-height:100vh; min-height:100dvh; display:flex; justify-content:center; align-items:center; padding:48px 32px; background:var(--paper); }
   /* The app's dark theme paints every <main> black; the form side stays light. */
   html[data-theme="dark"] .onb .onb-main{ background:var(--paper) !important; color:var(--ink); }
-  /* Onboarding: the blurred home shows through instead. */
-  .onb.has-home .onb-main, html[data-theme="dark"] .onb.has-home .onb-main{ background:transparent !important; }
-  .onb.has-home .onb-actions{ background:none; }
 
-  /* The blurred home behind the card, under a light veil so the text stays readable. */
+  /* Clients: Marketplace itself behind the card, sharp, so its cards can be seen moving to the picks. */
   .onb-home{ position:fixed; inset:0; z-index:0; overflow:hidden; pointer-events:none; background:var(--paper); }
-  .onb-home::after{ content:''; position:absolute; inset:0; background:rgba(251,250,248,.5); }
-  /* Clients: Marketplace itself, blurred less so its cards can be seen moving to the picks. */
-  .onb-mkt::after{ background:rgba(251,250,248,.4); }
-  .onb-mkt-frame{ position:absolute; inset:0; display:flex; filter:blur(3px); }
+  .onb-mkt-frame{ position:absolute; inset:0; display:flex; }
+  /* Marketplace ends where the card starts: whole columns and its search box beside the card, nothing peeking behind it. */
+  .onb.is-split .onb-mkt-frame{ right:calc(var(--panel-w) + var(--panel-gap)); }
   .onb-mkt-rail{ width:72px; flex-shrink:0; display:flex; flex-direction:column; align-items:center; gap:22px; padding:22px 0; border-right:1px solid var(--line); background:var(--card); }
   .onb-mkt-rail span{ font:900 1.5rem Fraunces, Georgia, serif; color:var(--red); }
   .onb-mkt-rail i{ width:22px; height:22px; border-radius:7px; background:#CFC9BF; }
   .onb-mkt .marketplace-page{ flex:1; min-width:0; height:100%; overflow:hidden; }
   .onb-mkt .grid > .card{ transition:opacity .35s ease; }
   @media (max-width: 900px){ .onb-mkt-rail{ display:none; } }
-  /* Hosts: the room photo fills the page with the name on the left; the card is a panel on the right with 8px corners. */
+  /* Behind the card (hosts: the room photo with the name on the left; clients: Marketplace), the card is a #FAFAFA panel on the right with 8px corners. */
   .onb.is-split{ --paper:#FAFAFA; --panel-w:clamp(560px, 44vw, 720px); --panel-gap:max(24px, calc(25vw - var(--panel-w) / 2)); background:#1f1c19; }
   /* One card: the panel. Its fields sit straight on it, not in a second card. */
   .onb.is-split .onb-sheet{ padding:0; background:none; border:0; border-radius:0; box-shadow:none; }
@@ -43,6 +39,9 @@ export const ONBOARDING_STYLES = `
     .onb-host{ position:relative; inset:auto; height:180px; flex-shrink:0; }
     .onb-host-name{ inset:0 0 8px; font-size:2.75rem; }
     .onb.is-split .onb-main{ flex:1; width:auto; min-height:0; margin:-8px 0 0; padding:24px 20px 32px; border-radius:8px 8px 0 0; box-shadow:none; }
+    /* Clients: Marketplace shows above the card, which rises from the bottom. */
+    .onb.is-split .onb-mkt-frame{ right:0; }
+    .onb.is-split .onb-mkt + .onb-main{ margin-top:30vh; box-shadow:0 -12px 32px -16px rgba(0,0,0,.35); }
   }
   .onb-flow{ width:min(480px, 100%); display:flex; flex-direction:column; gap:22px; }
   .onb-flow.is-wide{ width:min(640px, 100%); }
