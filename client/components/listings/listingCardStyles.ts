@@ -6,7 +6,8 @@
 //
 // Cards aim for 280px wide: useCardGrid's ResizeObserver sets the column
 // count as CSS variables on the .grid; the minmax fallback gives the same
-// result before it runs.
+// result before it runs. Their corners are a flat --mkt-card-radius at every
+// width, and the details panel sits close to the photo's bottom edge.
 
 export const listingCardStyles = (scope: string): string => `
   ${scope} .image-fallback{ display:block; width:100%; height:100%; }
@@ -38,6 +39,7 @@ export const listingCardStyles = (scope: string): string => `
     --mkt-panel-bg:var(--va-light); --mkt-panel-ink:#1B1D21; --mkt-panel-muted:#8A8F98;
     --mkt-accent:#000000; --mkt-accent-soft:rgba(0,0,0,.06); --mkt-accent-soft-hover:rgba(0,0,0,.12);
     --mkt-card-placeholder:#E9E7E2;
+    --mkt-card-radius:12px;
   }
   [data-theme="dark"] ${scope}{
     --mkt-panel-bg:#151515; --mkt-panel-ink:#FFFFFF; --mkt-panel-muted:#A1A1AA;
@@ -55,7 +57,7 @@ export const listingCardStyles = (scope: string): string => `
   }
   ${scope} .card{
     position:relative; container-type:inline-size; isolation:isolate; min-width:0; width:100%;
-    aspect-ratio:1 / 0.95; border-radius:clamp(18px, calc(var(--mkt-card-w, 280px) * .09), 28px); overflow:hidden; background:var(--mkt-card-placeholder);
+    aspect-ratio:1 / 0.95; border-radius:var(--mkt-card-radius); overflow:hidden; background:var(--mkt-card-placeholder);
     cursor:pointer; transition:transform var(--motion-quick, 200ms) var(--ease-out, ease), box-shadow var(--motion-quick, 200ms) var(--ease-out, ease);
   }
   /* The global dark theme (public/js/varoom-dark-theme.css, on every
@@ -63,7 +65,7 @@ export const listingCardStyles = (scope: string): string => `
      with !important. Listing cards keep their own shape in every theme. */
   [data-theme="dark"] ${scope} .card{
     background:var(--mkt-card-placeholder) !important; border:0 !important;
-    border-radius:clamp(18px, calc(var(--mkt-card-w, 280px) * .09), 28px) !important; box-shadow:none !important;
+    border-radius:var(--mkt-card-radius) !important; box-shadow:none !important;
   }
   /* Motion (animation.md §8.6): one hover effect, the lift, on pointer devices only; press to .97. */
   @media (hover: hover){
@@ -102,9 +104,9 @@ export const listingCardStyles = (scope: string): string => `
   [data-theme="dark"] ${scope} .card-category--teal{ color:#2DD4BF; }
 
   ${scope} .card-body{
-    position:absolute; z-index:2; left:4cqw; right:4cqw; bottom:4cqw;
+    position:absolute; z-index:2; left:4cqw; right:4cqw; bottom:2cqw;
     display:flex; align-items:flex-start; gap:3cqw; padding:4.4cqw 4.4cqw 4cqw;
-    border-radius:clamp(12px, 6cqw, 20px); background:var(--mkt-panel-bg); color:var(--mkt-panel-ink);
+    border-radius:clamp(8px, 3.4cqw, 10px); background:var(--mkt-panel-bg); color:var(--mkt-panel-ink);
     box-shadow:0 6px 18px rgba(15,19,24,.12);
   }
   ${scope} .card-text{ flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap:1.6cqw; }

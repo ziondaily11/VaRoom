@@ -11,6 +11,16 @@ export const CATEGORY_LABELS: Record<string, string> = {
   airbnb: 'Airbnbs', hotel: 'Hotels', venue: 'Event Venues', office: 'Offices', shop: 'Shops', property: 'Property',
 };
 export const CATEGORIES = ['all', ...Object.keys(CATEGORY_LABELS)];
+
+/**
+ * The category picker's photos — the same pictures onboarding shows for what
+ * a host lists and a client is looking for (lib/onboarding). All has none:
+ * it is the plain tile. Offices and Shops share onboarding's one picture.
+ */
+export const CATEGORY_IMAGES: Record<string, string> = {
+  airbnb: '/assets/bnb.jpg', hotel: '/assets/hote.jpg', venue: '/assets/event.jpg',
+  office: '/assets/officea.jpg', shop: '/assets/officea.jpg', property: '/assets/property-home.jpg',
+};
 // Marketplace is for fast scanning, so it is paged (Discover is the
 // endless, social feed). Laptops and desktops: three full rows, whatever
 // the columns (9 at three, 12 at four, 18 at six). Phones and tablets, two

@@ -9,14 +9,14 @@ import { accountRole } from '../lib/types/profile';
 import { toggleBookmark } from '../lib/bookmarks/bookmarks';
 import { useSavedListingIds } from '../lib/bookmarks/useSavedListingIds';
 import {
-  CATEGORIES, CATEGORY_LABELS, emptyMessage, fetchListingPage, getCachedPage, getListScroll, orderListings, pageCount, pageFromQuery, pageSizeFor,
+  CATEGORIES, CATEGORY_IMAGES, CATEGORY_LABELS, emptyMessage, fetchListingPage, getCachedPage, getListScroll, orderListings, pageCount, pageFromQuery, pageSizeFor,
   PHONE_QUERY, preferredCategories, searchFromQuery, searchPath, searchSummary, setCachedPage, setListScroll, type ListingPage, type MarketplaceListing,
   type MarketplaceSearch,
 } from '../lib/marketplace/marketplace';
 import { choose, crumbs, currentStep, encodeTrail, pathQuery } from '../lib/marketplace/drilldown';
 import TrailNav, { TRAIL_STYLES } from '../components/marketplace/TrailNav';
 import MarketplaceCard from '../components/marketplace/MarketplaceCard';
-import SegmentedTabs from '../components/ui/SegmentedTabs';
+import CategoryStrip, { type CategoryTile } from '../components/marketplace/CategoryStrip';
 import MenuButton from '../components/shell/MenuButton';
 import { MARKETPLACE_STYLES } from '../components/marketplace/marketplaceStyles';
 import { useCardGrid } from '../components/marketplace/useCardGrid';
@@ -49,7 +49,12 @@ const SEARCH_DELAY_MS = 350;
 /** How long the first-load card reveal runs (rows arriving later appear at once). */
 const REVEAL_MS = 800;
 
-const chipLabel = (category: string) => (category === 'all' ? 'All' : CATEGORY_LABELS[category]);
+/** The category picker's tiles: All, then each category with its onboarding photo. */
+const CATEGORY_TILES: CategoryTile[] = CATEGORIES.map((category) => ({
+  value: category,
+  label: category === 'all' ? 'All' : CATEGORY_LABELS[category],
+  image: CATEGORY_IMAGES[category],
+}));
 
 /** Whether the screen is a phone or tablet (the page size changes there); null before the browser says. */
 function usePhone(): boolean | null {
@@ -375,35 +380,24 @@ export default function MarketplacePage() {
           </div>
           <div className="category-strip">
             {stepRow ? (
-              // The category's next step replaces the category tabs (key: a new row starts at its own first tab).
-              <SegmentedTabs key={`${active.category}-${stepRow.index}`} label={stepRow.step.label} activeKey={path[stepRow.index] || ''}>
-                {stepRow.step.options.map(([value, label]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    role="tab"
-                    aria-selected={path[stepRow.index] === value}
-                    aria-controls="results-grid"
-                    data-step={stepRow.step.key}
-                    data-value={value}
-                    onClick={() => chooseStep(stepRow.index, value)}
-                  >{label}</button>
-                ))}
-              </SegmentedTabs>
+              // The category's next step replaces the category tiles (key: a new row starts at its own first tile).
+              <CategoryStrip
+                key={`${active.category}-${stepRow.index}`}
+                label={stepRow.step.label}
+                tiles={stepRow.step.options.map(([value, label]) => ({ value, label }))}
+                active={path[stepRow.index] || ''}
+                controls="results-grid"
+                stepKey={stepRow.step.key}
+                onPick={(value) => chooseStep(stepRow.index, value)}
+              />
             ) : (
-              <SegmentedTabs label="Property categories" activeKey={active.category}>
-                {CATEGORIES.map((category) => (
-                  <button
-                    key={category}
-                    type="button"
-                    role="tab"
-                    aria-selected={active.category === category}
-                    aria-controls="results-grid"
-                    data-category={category}
-                    onClick={() => chooseCategory(category)}
-                  >{chipLabel(category)}</button>
-                ))}
-              </SegmentedTabs>
+              <CategoryStrip
+                label="Property categories"
+                tiles={CATEGORY_TILES}
+                active={active.category}
+                controls="results-grid"
+                onPick={chooseCategory}
+              />
             )}
           </div>
         </header>
