@@ -17,6 +17,7 @@ import {
 import { choose, crumbs, currentStep, encodeTrail, pathQuery } from '../lib/marketplace/drilldown';
 import { PICKER_TILES, selectedTile, stepImage } from '../lib/marketplace/categoryTiles';
 import TrailNav, { TRAIL_STYLES } from '../components/marketplace/TrailNav';
+import BuildState, { isBuilding } from '../components/BuildState';
 import {
   distanceLabel, forgetViewerPoint, listingDistanceKm, NEAR_PROBLEMS, readViewerPoint, rememberViewerPoint, requestViewerPoint, type ViewerPoint,
 } from '../lib/marketplace/nearMe';
@@ -394,11 +395,16 @@ export default function MarketplacePage() {
     const empty = near
       ? { title: 'Nothing nearby yet', text: 'No place within 50 km of you is on the map yet. Turn Near me off to see everywhere.' }
       : emptyMessage(active);
+    const clear = (summary.length > 0 || active.category !== 'all')
+      ? <button type="button" className="pill-btn" onClick={clearAll}>Clear search</button>
+      : null;
+    // Nothing listed here yet is something VaRoom is still working on; a
+    // search that found nothing is not, so it keeps the plain empty state.
     grid = (
       <div className="empty-state">
-        <h2>{empty.title}</h2>
-        <p>{empty.text}</p>
-        {(summary.length > 0 || active.category !== 'all') && <button type="button" className="pill-btn" onClick={clearAll}>Clear search</button>}
+        {empty.building && !near && isBuilding()
+          ? <BuildState title={empty.title} text={empty.text}>{clear}</BuildState>
+          : <><h2>{empty.title}</h2><p>{empty.text}</p>{clear}</>}
       </div>
     );
   } else {

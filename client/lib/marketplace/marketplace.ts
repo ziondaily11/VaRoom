@@ -472,10 +472,15 @@ export function searchSummary(search: MarketplaceSearch): Array<{ key: 'q' | 'gu
   return parts;
 }
 
-/** The empty state for a search that found nothing. */
-export function emptyMessage(search: MarketplaceSearch): { title: string; text: string } {
+/**
+ * The empty state for a search that found nothing. `building` marks the
+ * ones that are empty because nothing is listed here yet rather than because
+ * the guest's own words matched nothing: only those may say VaRoom is still
+ * being built, since a failed search is not evidence of that.
+ */
+export function emptyMessage(search: MarketplaceSearch): { title: string; text: string; building?: boolean } {
   if (search.q.trim()) return { title: 'No places found', text: `Nothing matches “${search.q.trim()}”. Try another word, an area or a city.` };
-  if (searchPath(search).length) return { title: 'No places here yet', text: 'Nothing listed matches every step yet. Go back a step in the trail above.' };
-  if (search.category !== 'all' || search.guests) return { title: 'No places here yet', text: 'Try another category, or clear the filters.' };
-  return { title: 'No places listed yet', text: 'New places appear here as soon as hosts publish them.' };
+  if (searchPath(search).length) return { title: 'No places here yet', text: 'Nothing listed matches every step yet. Go back a step in the trail above.', building: true };
+  if (search.category !== 'all' || search.guests) return { title: 'No places here yet', text: 'Try another category, or clear the filters.', building: true };
+  return { title: 'No places listed yet', text: 'New places appear here as soon as hosts publish them.', building: true };
 }
