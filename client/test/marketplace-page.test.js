@@ -436,47 +436,77 @@ test('a page past the end (an old link): the server refuses the range, so the fi
   assert.match(read('pages', 'marketplace.tsx'), /if \(page > pages && result\.listings\.length === 0\) \{ goToPage\(pages, \{ replace: true \}\); return; \}/);
 });
 
-test('the picker: Shops and Offices are one tile over both categories, Property is split into Buy and Rent', async () => {
+test('the picker: every listing category is its own tile, Property is split into Buy and Rent', async () => {
   const tiles = loadTs(path.join(root, 'lib', 'marketplace', 'categoryTiles.ts'));
   const drill = loadTs(path.join(root, 'lib', 'marketplace', 'drilldown.ts'));
 
-  // The top row: All, the three single categories, the joined one, then Buy and Rent.
-  assert.deepEqual(tiles.PICKER_TILES.map((t) => t.value), ['all', 'airbnb', 'hotel', 'venue', 'officeshop', 'buy', 'rent']);
-  assert.deepEqual(tiles.PICKER_TILES.filter((t) => !t.image).map((t) => t.value), ['all'], 'only All is a plain tile');
+  // The top row: All, each listing category on its own (Shops and Offices are
+  // no longer joined into one), then Property as Buy and Rent.
+  assert.deepEqual(tiles.PICKER_TILES.map((t) => t.value), ['all', 'airbnb', 'hotel', 'venue', 'office', 'shop', 'buy', 'rent']);
   const buy = tiles.PICKER_TILES.find((t) => t.value === 'buy');
   const rent = tiles.PICKER_TILES.find((t) => t.value === 'rent');
   assert.deepEqual([buy.category, buy.path], ['property', ['buy']], 'Buy is Property with the purpose already chosen');
   assert.deepEqual([rent.category, rent.path], ['property', ['rent']]);
+
+  // No tile in the picker is plain, and the split pair do not share a photo.
+  assert.deepEqual(tiles.PICKER_TILES.filter((t) => !t.image).map((t) => t.value), [], 'every top tile has a photo');
+  const shop = tiles.PICKER_TILES.find((t) => t.value === 'shop');
+  const office = tiles.PICKER_TILES.find((t) => t.value === 'office');
+  assert.notEqual(shop.image, office.image, 'Shops and Offices do not share a photo');
   assert.notEqual(buy.image, rent.image, 'Buy and Rent have their own pictures');
+
+  // Every option of every step of every category has a photo too.
+  const missing = [];
+  for (const category of ['property', 'office', 'shop']) {
+    for (const step of drill.categorySteps(category)) {
+      for (const [value] of step.options) if (!tiles.stepImage(step.key, value)) missing.push(step.key + ':' + value);
+    }
+  }
+  assert.deepEqual(missing, [], 'every drill-down option has a photo');
 
   // The selected tile follows the search, so Back and a shared link light the right one.
   assert.equal(tiles.selectedTile('property', ['buy']), 'buy');
   assert.equal(tiles.selectedTile('property', ['rent', 'apartment']), 'rent');
   assert.equal(tiles.selectedTile('property', []), '', 'a bare category link selects no tile');
-  assert.equal(tiles.selectedTile('officeshop', []), 'officeshop');
+  assert.equal(tiles.selectedTile('office', []), 'office');
+  assert.equal(tiles.selectedTile('shop', []), 'shop');
   assert.equal(tiles.selectedTile('all', []), 'all');
 
   // Choosing Buy goes straight to the property type, skipping the purpose step.
   assert.equal(drill.currentStep('property', ['buy']).step.key, 'type');
-  // The joined tile's one step lists the office types then the shop types.
-  const subtypes = drill.currentStep('officeshop', []).step.options.map(([value]) => value);
-  assert.deepEqual(subtypes.slice(0, 5), ['private_office', 'shared_office', 'serviced_office', 'coworking_desk', 'meeting_room']);
-  assert.ok(subtypes.includes('showroom') && subtypes.includes('mall_unit'), 'the shop types are reachable too');
+  // Each commercial category narrows through its own types, and only its own.
+  const officeTypes = drill.currentStep('office', []).step.options.map(([value]) => value);
+  const shopTypes = drill.currentStep('shop', []).step.options.map(([value]) => value);
+  assert.deepEqual(officeTypes, ['private_office', 'shared_office', 'serviced_office', 'coworking_desk', 'meeting_room']);
+  assert.deepEqual(shopTypes, ['street_front_shop', 'mall_unit', 'showroom', 'studio']);
+  assert.equal(officeTypes.filter((value) => shopTypes.includes(value)).length, 0, 'no type belongs to both');
+  assert.deepEqual(drill.categorySteps('officeshop'), [], 'the joined category is gone');
 
-  // Every office type and every property type has its own picture.
-  assert.deepEqual(subtypes.slice(0, 5).filter((v) => !tiles.stepImage('subtype', v)), [], 'the office types all have pictures');
-  const types = drill.currentStep('property', ['buy']).step.options.map(([value]) => value);
-  assert.deepEqual(types.filter((v) => !tiles.stepImage('type', v)), [], 'the property types all have pictures');
-
-  // The joined category asks the database for both, and is a category a link may name.
-  assert.deepEqual(mkt.categoryKeys('officeshop'), ['office', 'shop']);
-  assert.deepEqual(mkt.categoryKeys('hotel'), ['hotel']);
-  assert.equal(mkt.searchFromQuery({ category: 'officeshop' }).category, 'officeshop');
+  // A search names one category, so the query asks the database for that one.
   const client = fakeClient({ data: [listing()], error: null, count: 2 });
-  await mkt.fetchListingPage(client, { q: '', category: 'officeshop', guests: '', path: [] }, 1, 9);
-  assert.deepEqual(client.calls.find((c) => c[0] === 'in' && c[1] === 'category'), ['in', 'category', ['office', 'shop']]);
-  assert.equal(client.calls.find((c) => c[0] === 'eq' && c[1] === 'category'), undefined, 'never one category');
-  // A listing still carries its own category on its card.
+  await mkt.fetchListingPage(client, { q: '', category: 'shop', guests: '', path: [] }, 1, 9);
+  assert.deepEqual(client.calls.find((c) => c[0] === 'eq' && c[1] === 'category'), ['eq', 'category', 'shop']);
+  assert.equal(client.calls.find((c) => c[0] === 'in' && c[1] === 'category'), undefined, 'never two categories at once');
+
+  // An address from the short-lived joined tile still lands somewhere useful.
+  assert.equal(mkt.searchFromQuery({ category: 'officeshop' }).category, 'office');
+  assert.equal(mkt.searchFromQuery({ category: 'nonsense' }).category, 'all');
   assert.equal(mkt.categoryLabel('shop'), 'Shops');
-  assert.equal(mkt.SEARCH_CATEGORY_LABELS.officeshop, 'Shops & offices');
+  assert.equal(mkt.CATEGORY_LABELS.office, 'Offices');
+});
+
+test('a shop listing ranks for the client who asked for shops and offices', () => {
+  // Onboarding offers one "Shops & offices" tile, saved as 'office'. Unless
+  // that interest reaches shop listings, a shop never ranks for the client
+  // who asked for one.
+  const interests = loadTs(path.join(root, 'lib', 'clientInterests.ts'));
+  assert.ok(interests.listingMatchesInterests({ category: 'shop' }, ['office']), 'a shop matches the shops & offices interest');
+  assert.ok(interests.listingMatchesInterests({ category: 'office' }, ['office']));
+  assert.ok(!interests.listingMatchesInterests({ category: 'shop' }, ['hotel']), 'and not an unrelated interest');
+  assert.ok(interests.listingMatchesInterests({ category: 'shop' }, ['shop']), 'a saved shop interest works on its own');
+  assert.deepEqual(interests.interestCategories(['office']).sort(), ['office', 'shop']);
+
+  // Which is what puts a shop above the rest of the page for that client.
+  const preferred = mkt.preferredCategories({ role: 'client', looking_timeline: 'soon', interested_categories: ['office'] });
+  assert.ok(mkt.isPreferred({ category: 'shop', listing_booking_details: [] }, preferred), 'and so it ranks first');
 });

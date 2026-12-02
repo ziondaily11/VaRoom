@@ -41,10 +41,6 @@ const STEPS: Record<string, Step[]> = {
   ],
   office: [{ key: 'subtype', label: 'Office type', options: OFFICE_SUBTYPES }],
   shop: [{ key: 'subtype', label: 'Shop type', options: SHOP_SUBTYPES }],
-  // Shops and Offices are one choice in the picker, so their types are one
-  // step. Each value belongs to only one of the two, so it still narrows to
-  // the right listings; 'office' and 'shop' stay for older links and trails.
-  officeshop: [{ key: 'subtype', label: 'Shop or office type', options: [...OFFICE_SUBTYPES, ...SHOP_SUBTYPES] }],
 };
 
 /** The steps a category narrows through (none for the others). */
