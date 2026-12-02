@@ -6,6 +6,7 @@ import { selectedAmenityKeys, setAmenityChecked } from './amenities';
 import { defaultPriceUnit, priceUnitOptions } from './copy';
 import type { DocumentRefs } from './drafts';
 import { latestRef } from './api';
+import { PIN_FIELD_IDS, pinFromFields, pinPayload } from '../maps/placePicker';
 
 // What the wizard sends when it publishes (unchanged from the submit handler
 // in legacy-pages/list.html), and how a listing being edited fills the form.
@@ -37,6 +38,9 @@ export function listingPayload(category: Category, form: WizardForm, isNew: bool
   };
   if (area.neighborhood) payload.neighborhood = area.neighborhood;
   if (area.city) payload.city = area.city;
+  // The pinned point. The server saves it to listing_locations, never onto the
+  // listing row, so it stays out of reach of the public key.
+  Object.assign(payload, pinPayload(pinFromFields(fields)));
   // Share only the general area on the card; exact unit details stay private.
   if (isOfficeShop(category)) payload.address_visibility = 'after_inquiry';
   if (isNew) payload.category = category;
@@ -53,6 +57,7 @@ export function shellPayload(category: Category, form: WizardForm): Record<strin
   const payload: Record<string, unknown> = {
     category, title: text(form.fields, 'title'), description: text(form.fields, 'caption'),
     property_description: text(form.fields, 'property-description'), location_text: text(form.fields, 'location-text'),
+    ...pinPayload(pinFromFields(form.fields)),
   };
   if (category === 'property') payload.listing_purpose = form.propertyPurpose;
   return payload;
@@ -276,6 +281,9 @@ export interface EditListingRow {
   id: string; title?: string | null; description?: string | null; property_description?: string | null; location_text?: string | null;
   city?: string | null; neighborhood?: string | null; address_visibility?: string | null; listing_purpose?: string | null;
   supports_stay?: boolean | null; supports_table_reservation?: boolean | null;
+  /** The host's own pin (public.listing_locations), embedded by loadEditListing. */
+  listing_locations?: Array<{ latitude?: number | null; longitude?: number | null; place_id?: string | null; formatted_address?: string | null }>
+    | { latitude?: number | null; longitude?: number | null; place_id?: string | null; formatted_address?: string | null } | null;
 }
 
 export type EditDetailsRow = Record<string, unknown> & { office_shop_details?: Record<string, unknown> | null; amenities?: unknown };
@@ -288,6 +296,11 @@ export function editForm(base: WizardForm, category: Category, listing: EditList
   set('title', listing.title); set('caption', listing.description); set('property-description', listing.property_description);
   set('location-text', listing.location_text); set('os-city', listing.city); set('os-neighborhood', listing.neighborhood);
   set('os-address-visibility', listing.address_visibility);
+  const saved = Array.isArray(listing.listing_locations) ? listing.listing_locations[0] : listing.listing_locations;
+  if (saved && saved.latitude != null && saved.longitude != null) {
+    set(PIN_FIELD_IDS.lat, saved.latitude); set(PIN_FIELD_IDS.lng, saved.longitude);
+    set(PIN_FIELD_IDS.placeId, saved.place_id); set(PIN_FIELD_IDS.address, saved.formatted_address);
+  }
   set('price-amount', details.price_amount); set('price-unit', details.price_unit); set('size-or-type', details.size_or_type);
   if (category === 'property' && details.size_or_type) set('property-bedroom-type', details.size_or_type);
   if (category === 'property') set('property-type', details.property_type);

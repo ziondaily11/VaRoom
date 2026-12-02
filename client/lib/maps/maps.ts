@@ -20,7 +20,10 @@ export function loadGoogleMaps(fetchFn: typeof fetch = fetch): Promise<boolean> 
       if (w.google && w.google.maps) return true;
       return new Promise<boolean>((resolve) => {
         const script = document.createElement('script');
-        script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(config.apiKey as string)}&libraries=places&loading=async`;
+        // v=quarterly: the stable channel, which has the Places web components
+        // the host's location picker uses (the legacy Autocomplete class is not
+        // available to keys created after 2025-03-01).
+        script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(config.apiKey as string)}&libraries=places&loading=async&v=quarterly&region=KE&language=en`;
         script.async = true;
         script.onload = () => resolve(true);
         script.onerror = () => resolve(false);

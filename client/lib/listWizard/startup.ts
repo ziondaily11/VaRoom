@@ -310,7 +310,7 @@ export async function startWizard(deps: StartupDeps): Promise<StartupOutcome> {
 /** loadEditListing: the listing, its booking details, photos, documents, dining and open dates. */
 async function loadEditListing(client: SupabaseClient, hostId: string, id: string, accessToken: string, niche: Category): Promise<{ form: WizardForm; documentRefs: DocumentRefs; edit: EditData }> {
   const [listingResult, detailsResult, photosResult] = await Promise.all([
-    client.from('listings').select('*').eq('id', id).eq('host_id', hostId).maybeSingle(),
+    client.from('listings').select('*, listing_locations(latitude, longitude, place_id, formatted_address)').eq('id', id).eq('host_id', hostId).maybeSingle(),
     client.from('listing_booking_details').select('*').eq('listing_id', id).maybeSingle(),
     client.from('listing_photos').select('storage_path').eq('listing_id', id),
   ]);
