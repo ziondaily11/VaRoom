@@ -300,10 +300,10 @@ test('discarding removes the checkout copy, and nothing uses window.confirm or r
   assert.doesNotMatch(page, /\/list\?edit=/);
 });
 
-test('wizard look: the app sidebar, one progress bar, messages in the page, scoped styles, motion', () => {
+test('wizard look: the app sidebar, one progress arc, messages in the page, scoped styles, motion', () => {
   const page = fs.readFileSync(path.join(root, 'pages', 'list.tsx'), 'utf8');
   assert.equal(fs.existsSync(path.join(root, 'components', 'listWizard', 'WizardChrome.tsx')), false, 'the wizard no longer draws its own sidebar');
-  assert.doesNotMatch(page, /WizardSidebar|WizardTopNav|correction-step|step-tracker|progress-ring/, 'one progress bar instead of three');
+  assert.doesNotMatch(page, /WizardSidebar|WizardTopNav|correction-step|step-tracker|progress-ring/, 'one progress arc instead of three');
   assert.match(page, /<WizardProgress step=\{step\} furthest=\{form\.furthestStep\} saveStatus=\{saveStatus\} onGo=\{jumpTo\} \/>/);
   assert.doesNotMatch(page, /window\.alert|reportValidity\(\)/, 'no browser pop-ups');
   assert.match(page, /report\(step, field, invalidMessage\(field\)\)/);
@@ -317,12 +317,68 @@ test('wizard look: the app sidebar, one progress bar, messages in the page, scop
   for (const global of [/\n\s*\*\{/, /\n\s*body\{/, /\n\s*:root\{/, /\n\s*label\{/, /\n\s*input, textarea, select\{/, /\n\s*header\{/]) assert.doesNotMatch(styles, global, `no page-wide rule ${global}`);
   assert.match(styles, /#listing-page\.nav-forward \.step-frame\.active \.step-panel > :not\(\.panel-actions\)\{ animation:lw-from-right/);
   assert.match(styles, /#listing-page\.nav-back \.step-frame\.active \.step-panel > :not\(\.panel-actions\)\{ animation:lw-from-left/);
-  assert.match(styles, /\.step-panel\{ position:relative; min-width:0; min-height:0; overflow-y:auto;/, 'the form scrolls inside the card, buttons kept in view');
+  assert.match(styles, /\.step-panel\{ position:relative; min-width:0; min-height:0; overflow-y:auto;/, 'the form scrolls in its own column, buttons kept in view');
   assert.match(styles, /\.panel-actions\{ position:fixed; z-index:20; left:0; right:0; bottom:0;/, 'on phones the buttons sit at the bottom of the screen');
-  assert.match(styles, /\.wz-progress-fill::after\{[^}]*transition:transform var\(--motion-standard,250ms\) var\(--ease-in-out/);
+  // Desktop: one split, not a card inside a page. The step adds no box of its
+  // own, so its form and its photo are the shell's own columns.
+  assert.match(styles, /#listing-page\{ min-height:100vh; min-height:100dvh; background:var\(--page\); padding:0; \}/);
+  assert.match(styles, /\.wizard-shell\{ position:relative; display:grid; grid-template-columns:minmax\(0,1\.15fr\) minmax\(0,\.85fr\);/);
+  assert.match(styles, /\.step-frame\.active\{ display:contents; \}/);
+  assert.match(styles, /\.step-photo\{ position:relative; grid-column:2; grid-row:1 \/ span 2;/, 'the photo reaches the top and bottom of the window');
+  assert.doesNotMatch(styles, /border-radius:24px/, 'no card around the wizard on desktop');
+  // The progress arc, and scrollbars that are a hairline and hide themselves.
+  assert.match(styles, /\.wz-arc-seg\{[^}]*transition:stroke var\(--motion-standard,250ms\) var\(--ease-in-out/);
+  assert.doesNotMatch(styles, /wz-progress-fill|wz-progress-seg/, 'the segmented bar is gone');
+  assert.match(styles, /scrollbar-width:thin; scrollbar-color:transparent transparent;/);
+  assert.match(styles, /::-webkit-scrollbar, \.listing-leave-dialog::-webkit-scrollbar\{ width:3px; height:3px; \}/);
+  const frameSource = fs.readFileSync(path.join(root, 'components', 'listWizard', 'StepFrame.tsx'), 'utf8');
+  assert.match(frameSource, /<div className="wz-arc" role="group"/);
+  assert.match(frameSource, /<svg viewBox="0 0 100 56" focusable="false">/);
+  assert.match(frameSource, /onClick=\{\(\) => go\(target, reached\)\}/, 'a step already reached still opens from the arc');
   assert.match(styles, /@media \(prefers-reduced-motion:reduce\)\{[\s\S]*animation-duration:1ms !important/);
   const copy = fs.readFileSync(path.join(root, 'lib', 'listWizard', 'copy.ts'), 'utf8');
   assert.doesNotMatch(copy, /aboutEyebrow|Turn Your Space Into an Opportunity/);
+});
+
+test('the progress arc: one segment per step, the count inside it, a reached step opens from it', () => {
+  const frame = loadTs(path.join(root, 'components', 'listWizard', 'StepFrame.tsx'), {
+    mocks: { '../shell/MenuButton': { __esModule: true, default: () => null } },
+  });
+  const jumped = [];
+  const markup = renderToStaticMarkup(React.createElement(frame.WizardProgress, {
+    step: 2, furthest: 3, saveStatus: { message: 'Saved', state: 'saved' }, onGo: (step) => jumped.push(step),
+  }));
+  const segments = markup.match(/<path[^>]*class="wz-arc-seg[^"]*"[^>]*>/g) || [];
+  assert.equal(segments.length, frame.STEP_LABELS.length, 'one segment per step');
+  // Step 2 of 6, with steps 1 and 3 reached: 1 and 3 done, 2 current, 4-6 to come.
+  assert.match(segments[0], /is-done/);
+  assert.match(segments[1], /is-current/);
+  assert.match(segments[2], /is-done/);
+  assert.match(segments[3], /is-next/);
+  // The arc is also the step nav: reached steps are focusable buttons, later ones are not.
+  assert.match(segments[0], /role="button" tabindex="0"/);
+  assert.match(segments[1], /tabindex="-1"[^>]*aria-current="step"/, 'the step the host is on is not a jump');
+  assert.match(segments[3], /tabindex="-1"[^>]*aria-disabled="true"/);
+  assert.match(segments[3], /aria-label="Step 4: Photos \(not reached yet\)"/);
+  // Half a circle: the first segment starts at the left end, the last ends at the right.
+  assert.match(segments[0], /d="M8\.06 47\.80A42 42 0 0 1 /, 'the arc starts on the left');
+  assert.match(segments[5], /A42 42 0 0 1 91\.94 47\.80"/, 'and ends on the right');
+  assert.match(markup, /<div class="wz-arc" role="group" aria-label="Step 2 of 6: Location">/);
+  assert.match(markup, /<p class="wz-arc-count" aria-hidden="true">2<span>\/6<\/span><\/p>/, 'the count sits inside the arc');
+  assert.match(markup, /<p class="wz-progress-label">Location<\/p>/);
+  assert.match(markup, /<span class="listing-save-status" [^>]*data-state="saved">Saved<\/span>/);
+  // Clicking a reached segment opens that step; an unreached one does nothing.
+  const onGo = [];
+  const arc = frame.WizardProgress({ step: 2, furthest: 3, saveStatus: { message: '', state: null }, onGo: (step) => onGo.push(step) });
+  const segmentsOf = (node) => (Array.isArray(node) ? node.flatMap(segmentsOf)
+    : !node || typeof node !== 'object' ? []
+      : String(node.props?.className || '').startsWith('wz-arc-seg') ? [node] : segmentsOf(node.props?.children));
+  const paths = segmentsOf(arc);
+  assert.equal(paths.length, 6);
+  paths[0].props.onClick();
+  paths[4].props.onClick();
+  paths[1].props.onClick();
+  assert.deepEqual(onGo, [1], 'only a step already reached, and never the one in view');
 });
 
 test('six steps in a better order: the space before photos, price last; old drafts reopen on the same place', () => {

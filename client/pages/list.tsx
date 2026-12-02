@@ -140,6 +140,8 @@ export default function ListPage() {
   // Which way the last step change went, for the slide (none on first paint).
   const [direction, setDirection] = useState<'forward' | 'back' | null>(null);
   const [stepPhoto3, setStepPhoto3] = useState<HTMLDivElement | null>(null);
+  // Step 2's right column: the map the host pins on, in place of a photo.
+  const [locationMap, setLocationMap] = useState<HTMLDivElement | null>(null);
 
   const messageRef = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -932,7 +934,7 @@ export default function ListPage() {
 
             {/* STEP 2 — Location */}
             <StepFrame step={2} active={step === 2} overlay={overlayFor(2)}
-              photo={<StepPhoto image={2} badge="Location details added" title="Put your space on the map." text="Help people find your space with clear, accurate location details." />}>
+              photo={<div className="step-photo step-photo-map" ref={setLocationMap} />}>
               <h1 className="step-title" id="location-title">{copy.locationTitle}</h1>
               <p className="step-sub" id="location-sub">{copy.locationSub}</p>
               <div className="step-fields">
@@ -949,7 +951,7 @@ export default function ListPage() {
                   </div>
                 </div>
                 <LocationPicker pin={pin} areaQuery={location ? `${location}, Kenya` : null} onPick={onPick} onStatus={onPickerStatus}
-                  alert={stepError && stepError.step === 2 && stepError.pin ? stepError.text : null} />
+                  mapSlot={locationMap} alert={stepError && stepError.step === 2 && stepError.pin ? stepError.text : null} />
                 {officeShop ? <OfficeShopLocation {...officeProps} /> : <div className="office-shop-section" id="office-shop-location-fields" />}
               </div>
               <PanelActions onBack={back} next="Continue to the space" onNext={next} alert={stepError && stepError.step === 2 && !stepError.pin ? stepError.text : null} />

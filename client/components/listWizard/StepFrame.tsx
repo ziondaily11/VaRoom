@@ -1,20 +1,34 @@
 import React, { useEffect, useRef } from 'react';
 import MenuButton from '../shell/MenuButton';
 
-// The listing wizard's frame: one progress bar above the steps, then each
-// step's panel (its content) beside its photo. Every step stays mounted and
-// CSS shows the active one.
+// The listing wizard's frame: the left column (its progress arc and the
+// step's form) beside the right column (the step's photo, or the map on the
+// location step). Every step stays mounted and CSS shows the active one.
 
 export interface SaveStatus { message: string; state: 'saving' | 'saved' | 'error' | null }
 
 export const INITIAL_SAVE_STATUS: SaveStatus = { message: 'Changes save automatically.', state: null };
 
-/** The steps, in order, as the progress bar names them. */
+/** The steps, in order, as the progress arc names them. */
 export const STEP_LABELS = ['Basics', 'Location', 'The space', 'Photos', 'Price & terms', 'Review'] as const;
 
+// The arc: a half circle of one stroke per step, drawn in the 100x56 box the
+// SVG keeps whatever size the CSS gives it. Angles run from 180 (left) to 0
+// (right), so segment 1 is the left-hand end.
+const ARC = { cx: 50, cy: 50, radius: 42, gap: 3 };
+const arcPoint = (angle: number): string => {
+  const radians = (angle * Math.PI) / 180;
+  return `${(ARC.cx + ARC.radius * Math.cos(radians)).toFixed(2)} ${(ARC.cy - ARC.radius * Math.sin(radians)).toFixed(2)}`;
+};
+const arcSegment = (index: number, total: number): string => {
+  const span = 180 / total;
+  return `M${arcPoint(180 - index * span - ARC.gap)}A${ARC.radius} ${ARC.radius} 0 0 1 ${arcPoint(180 - (index + 1) * span + ARC.gap)}`;
+};
+
 /**
- * Where the host is: "Step 2 of 5 · Location", the save status, and a bar of
- * segments. A segment already reached opens its step; later ones wait.
+ * Where the host is: an arc of one segment per step with the count inside it,
+ * the step's name, and the save status. A segment already reached opens its
+ * step; later ones wait.
  */
 export function WizardProgress({ step, furthest, saveStatus, onGo }: {
   step: number;
@@ -23,28 +37,37 @@ export function WizardProgress({ step, furthest, saveStatus, onGo }: {
   onGo: (step: number) => void;
 }) {
   const total = STEP_LABELS.length;
+  const go = (target: number, reached: boolean) => { if (reached && target !== step) onGo(target); };
   return (
     <nav className="wz-progress" aria-label="Listing steps">
       <div className="wz-progress-head">
-        <div className="wz-progress-title"><MenuButton /><p className="wz-progress-label"><span>Step {step} of {total}</span> · {STEP_LABELS[step - 1]}</p></div>
+        <div className="wz-progress-title"><MenuButton />
+          <div className="wz-arc" role="group" aria-label={`Step ${step} of ${total}: ${STEP_LABELS[step - 1]}`}>
+            <svg viewBox="0 0 100 56" focusable="false">
+              {STEP_LABELS.map((label, index) => {
+                const target = index + 1;
+                const reached = target <= furthest;
+                const state = target === step ? 'current' : target < step || reached ? 'done' : 'next';
+                return (
+                  <path
+                    key={label} className={`wz-arc-seg is-${state}`} d={arcSegment(index, total)}
+                    role="button" tabIndex={reached && target !== step ? 0 : -1}
+                    aria-disabled={reached ? undefined : 'true'} aria-current={target === step ? 'step' : undefined}
+                    aria-label={`Step ${target}: ${label}${reached ? '' : ' (not reached yet)'}`}
+                    onClick={() => go(target, reached)}
+                    onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); go(target, reached); } }}
+                  >
+                    <title>{`Step ${target}: ${label}`}</title>
+                  </path>
+                );
+              })}
+            </svg>
+            <p className="wz-arc-count" aria-hidden="true">{step}<span>/{total}</span></p>
+          </div>
+          <p className="wz-progress-label">{STEP_LABELS[step - 1]}</p>
+        </div>
         <span className="listing-save-status" role="status" aria-live="polite" data-state={saveStatus.state || undefined}>{saveStatus.message}</span>
       </div>
-      <ol className="wz-progress-bar">
-        {STEP_LABELS.map((label, index) => {
-          const target = index + 1;
-          const reached = target <= furthest;
-          const state = target === step ? 'current' : target < step || reached ? 'done' : 'next';
-          return (
-            <li key={label} className={`wz-progress-seg is-${state}`}>
-              <button type="button" disabled={!reached || target === step} aria-current={target === step ? 'step' : undefined}
-                aria-label={`Step ${target}: ${label}${reached ? '' : ' (not reached yet)'}`} onClick={() => onGo(target)}>
-                <span className="wz-progress-fill" aria-hidden="true" />
-                <span className="wz-progress-name">{label}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ol>
     </nav>
   );
 }

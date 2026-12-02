@@ -182,6 +182,12 @@ test('a listing that has never been published cannot pass step 2 unpinned', () =
   assert.match(page, /The map is unavailable right now, so the property cannot be pinned/,
     'the host is told why, at the step, not at publish time');
   assert.match(page, /<LocationPicker pin=\{pin\}/);
+  // The map is step 2's right column (where the photo is on every other
+  // step), so the host pins on a full-height map.
+  assert.match(page, /photo=\{<div className="step-photo step-photo-map" ref=\{setLocationMap\} \/>\}/);
+  assert.match(page, /mapSlot=\{locationMap\}/);
+  const pickerSource = fs.readFileSync(path.join(root, 'components', 'listWizard', 'LocationPicker.tsx'), 'utf8');
+  assert.match(pickerSource, /\{mapSlot \? createPortal\(mapBlock, mapSlot\) : mapBlock\}/, 'one map, drawn in the pane it is given');
 });
 
 test('nothing React draws lives inside an element handed to Google', () => {
