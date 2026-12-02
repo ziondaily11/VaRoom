@@ -131,7 +131,7 @@ test('page: AuthProvider profile, safe redirect, centred layout, legacy page and
   assert.match(page, /onboardingRedirect\(router\.query\.redirect\)/);
   assert.match(page, /await refreshProfile\(\)/, 'the app sees onboarding as done before moving on');
   const steps = read('components', 'onboarding', 'OnboardingSteps.tsx');
-  for (const text of ['A little more you.', "Let's set up your profile so people can put a face to your name.", 'What will you be listing?', 'What are you looking for?', 'Pick 1 or more to continue', 'Pick one to continue', 'Choose a username to continue', 'Finishing setup...', 'Uploading your photo. You can keep going.', 'Try again', 'Continue without photo']) assert.ok(steps.includes(text), text);
+  for (const text of ["Who's hosting?", "Add a photo and your details. Guests book with more confidence when they can see who's hosting.", 'What will you be listing?', 'What are you looking for?', 'Pick 1 or more to continue', 'Pick one to continue', 'Choose a username to continue', 'Finishing setup...', 'Uploading your photo. You can keep going.', 'Try again', 'Continue without photo']) assert.ok(steps.includes(text), text);
   for (const text of ['When are you looking?', 'Looking soon', 'Just browsing']) assert.ok(!steps.includes(text), `${text} is gone`);
   assert.match(steps, /disabled=\{!valid \|\| Boolean\(busy\)\}/, 'Continue waits for a valid form');
   assert.match(steps, /<TileGrid tiles=\{CATEGORIES\}[^>]*multiple=\{false\}/, 'hosts pick one tile');
@@ -245,6 +245,9 @@ test('hosts: the card is a panel on the right over a room photo with the name on
   assert.match(styles, /\.onb\.is-split \.onb-main\{ flex:none; width:var\(--panel-w\);[^}]*border-radius:8px;/);
   assert.match(styles, /\.onb-host-name\{ position:absolute; z-index:1; inset:0 calc\(var\(--panel-w\) \+ var\(--panel-gap\)\) 0 0;/, 'the name centres in the space left of the panel');
   assert.doesNotMatch(styles, /onb-home-(frame|cta|nav|feed|rail)/, 'the blurred Host Home outline is gone');
+  assert.match(styles, /\.onb\.is-split\{ --paper:#FAFAFA;/, 'the panel is #FAFAFA');
+  assert.match(styles, /\.onb\.is-split \.onb-sheet\{ padding:0; background:none; border:0; border-radius:0; box-shadow:none; \}/, 'one card: no card inside the panel');
+  assert.match(styles, /\.onb\.is-split \.onb-sheet \.onb-input\{ background:var\(--card\); \}/, 'fields stay white on the panel');
   assert.doesNotMatch(read('components', 'becomeHost', 'BecomeHostOverlay.tsx'), /backdrop=/);
 });
 
