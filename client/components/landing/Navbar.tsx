@@ -4,6 +4,7 @@ import { ArrowRight, Menu, X } from 'lucide-react';
 import { originOf, useTriggerReveal } from '../../lib/landing/useTriggerReveal';
 import type { RevealOrigin } from '../../lib/landing/useTriggerReveal';
 import { jumpToSection, type LandingSection } from '../../lib/landing/sections';
+import type { AccountCta } from '../../lib/landing/accountCta';
 
 interface NavbarProps {
   /** Each receives the control that was pressed, so the panel can open from it. */
@@ -11,12 +12,14 @@ interface NavbarProps {
   onOpenSignup: (trigger: HTMLElement) => void;
   /** The pages below the hero that the links jump to. */
   sections: LandingSection[];
+  /** Signed in on this browser: one button into the app replaces Sign in / Get started. */
+  account?: AccountCta | null;
 }
 
 // The menu shares the auth panel's dark surface; its buttons are light on dark.
 const menuButton = 'flex h-12 w-full items-center justify-center rounded-xl px-4 text-sm font-semibold';
 
-export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth, onOpenSignup, sections }) => {
+export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth, onOpenSignup, sections, account = null }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [menuOrigin, setMenuOrigin] = useState<RevealOrigin>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -120,31 +123,46 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth, onOpenSignup, sectio
 
       {/* Right Desktop Actions - Fully visible with generous right spacing, shrink-0 */}
       <div className="hero-header-actions hidden md:flex items-center gap-3 shrink-0">
-        <button
-          type="button"
-          onClick={(e) => onOpenAuth(e.currentTarget)}
-          className="landing-cta-secondary landing-cta-compact text-[13px] font-medium px-4 no-underline whitespace-nowrap"
-        >
-          Sign in
-        </button>
-        <button
-          type="button"
-          onClick={(e) => onOpenSignup(e.currentTarget)}
-          data-magnetic className="landing-cta landing-cta-primary landing-cta-compact text-[13px] font-semibold px-4 flex items-center gap-1.5 whitespace-nowrap shrink-0"
-        >
-          <span>Get started</span>
-        </button>
+        {account ? (
+          // Signed in on this browser: straight into the app, no sign-in.
+          <Link href={account.href} data-magnetic className="landing-cta landing-cta-primary landing-cta-compact text-[13px] font-semibold px-4 flex items-center gap-1.5 whitespace-nowrap shrink-0 no-underline">
+            <span>{account.label}</span>
+          </Link>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={(e) => onOpenAuth(e.currentTarget)}
+              className="landing-cta-secondary landing-cta-compact text-[13px] font-medium px-4 no-underline whitespace-nowrap"
+            >
+              Sign in
+            </button>
+            <button
+              type="button"
+              onClick={(e) => onOpenSignup(e.currentTarget)}
+              data-magnetic className="landing-cta landing-cta-primary landing-cta-compact text-[13px] font-semibold px-4 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            >
+              <span>Get started</span>
+            </button>
+          </>
+        )}
       </div>
 
       {/* Mobile Controls */}
       <div className="hero-header-mobile flex md:hidden items-center gap-2.5 shrink-0">
-        <button
-          type="button"
-          onClick={(e) => onOpenSignup(e.currentTarget)}
-          className="landing-cta landing-cta-primary landing-cta-compact text-sm font-semibold px-4 whitespace-nowrap"
-        >
-          Get started
-        </button>
+        {account ? (
+          <Link href={account.href} className="landing-cta landing-cta-primary landing-cta-compact text-sm font-semibold px-4 flex items-center whitespace-nowrap no-underline">
+            {account.label}
+          </Link>
+        ) : (
+          <button
+            type="button"
+            onClick={(e) => onOpenSignup(e.currentTarget)}
+            className="landing-cta landing-cta-primary landing-cta-compact text-sm font-semibold px-4 whitespace-nowrap"
+          >
+            Get started
+          </button>
+        )}
         <button
           type="button"
           onClick={(e) => {
@@ -204,12 +222,20 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth, onOpenSignup, sectio
           )}
 
           <div data-reveal-content className="mt-auto flex flex-col gap-3 pb-4">
-            <button type="button" onClick={handleSignInClick} className={`${menuButton} bg-transparent text-[#f5efe7] hover:bg-white/5`}>
-              Sign in
-            </button>
-            <button type="button" onClick={handleGetStartedClick} className={`${menuButton} border border-[#f5efe7] bg-[#f5efe7] text-[#151310] hover:bg-white`}>
-              Get started
-            </button>
+            {account ? (
+              <Link href={account.href} onClick={closeMenu} className={`${menuButton} border border-[#f5efe7] bg-[#f5efe7] text-[#151310] no-underline hover:bg-white`}>
+                {account.label}
+              </Link>
+            ) : (
+              <>
+                <button type="button" onClick={handleSignInClick} className={`${menuButton} bg-transparent text-[#f5efe7] hover:bg-white/5`}>
+                  Sign in
+                </button>
+                <button type="button" onClick={handleGetStartedClick} className={`${menuButton} border border-[#f5efe7] bg-[#f5efe7] text-[#151310] hover:bg-white`}>
+                  Get started
+                </button>
+              </>
+            )}
           </div>
         </div>
       )}

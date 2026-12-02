@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { loadTs } = require('./helpers/loadTs');
 
 const root = path.join(__dirname, '..');
 const read = (...parts) => fs.readFileSync(path.join(root, ...parts), 'utf8');
@@ -60,4 +61,25 @@ test('the two main CTAs are magnetic, only with a fine pointer and no reduced-mo
   assert.match(read("components", "landing", "HeroSection.tsx"), /href="\/marketplace"\s+data-magnetic/);
   assert.match(read('lib', 'landing', 'useMagneticCtas.ts'), /hover: hover\) and \(pointer: fine\) and \(prefers-reduced-motion: no-preference/);
   assert.match(read('pages', 'index.tsx'), /useMagneticCtas\(\);/);
+});
+
+test('a visitor signed in on this browser gets one button into the app, named by role, instead of Sign in / Get started', () => {
+  const { accountCta } = loadTs(path.join(root, 'lib', 'landing', 'accountCta.ts'));
+  assert.equal(accountCta(null), null, 'signed out: Sign in / Get started stay');
+  assert.equal(accountCta({ role: null, onboarding_completed: true }), null, 'no role yet: nothing to go to');
+  assert.deepEqual(accountCta({ role: 'client', onboarding_completed: true, start_page: null }), { label: 'Go to Marketplace', href: '/marketplace', listHref: '/client-home?setup=host' });
+  assert.deepEqual(accountCta({ role: 'host', onboarding_completed: true, start_page: null }), { label: 'Go to dashboard', href: '/host-home', listHref: '/list' });
+  assert.equal(accountCta({ role: 'host', onboarding_completed: true, start_page: '/bookings' }).href, '/bookings', "a host's pinned start page");
+  // Not finished, or not known yet (a cached profile): the setup step, which sends a finished account on.
+  assert.equal(accountCta({ role: 'client', onboarding_completed: false }).href, '/marketplace?setup=interests');
+  assert.equal(accountCta({ role: 'client', onboarding_completed: null }).listHref, '/marketplace?setup=interests');
+  assert.equal(accountCta({ role: 'host', onboarding_completed: false }).href, '/onboarding');
+
+  const page = read('pages', 'index.tsx');
+  assert.match(page, /const account = useMemo\(\(\) => \(status === 'signed-in' \? accountCta\(profile\) : null\), \[status, profile\]\);/, 'from the session this browser keeps; no server call');
+  assert.match(page, /if \(account\) \{ void router\.push\(account\.listHref\); return; \}/, 'List your space never asks a signed-in visitor to sign up');
+  assert.match(read('components', 'landing', 'HeroSection.tsx'), /<Navbar [^>]*account=\{account\} \/>/);
+  const nav = read('components', 'landing', 'Navbar.tsx');
+  assert.equal((nav.match(/<Link href=\{account\.href\}/g) || []).length, 3, 'desktop, phone bar and phone menu');
+  assert.equal((nav.match(/\{account \? \(/g) || []).length, 3);
 });
