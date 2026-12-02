@@ -132,10 +132,24 @@ Google Cloud Project"). Until it is enabled:
   Kenya at zoom 6 instead of the area, since that path looks the area up by
   name. Pinned listings are unaffected — they use the approximate cell.
 
-### 3. The 23 existing listings
+### 3. The listings that predate the picker — done
 
-None are pinned. "Set exact location" in the listing ⋮ menu, and a prompt on
-Host home, so the 14 live ones can be pinned without going through the wizard.
+None of the 23 are pinned, and 14 of them are live. They cannot be asked to
+walk the wizard again, so:
+
+- the ⋮ menu on a host’s own listing card offers **Set exact location**
+  (**Move the map pin** once there is one), everywhere that menu appears:
+  Host home, the profile grid and the bookings view;
+- an unpinned listing carries an **Add location** chip on the host’s own card,
+  which opens the same dialog, so the host finds out without going looking;
+- the dialog reads the listing’s own pin through the level-4 endpoint, saves it
+  with a `PATCH`, and clears the location cache so a moved pin is never shown
+  from a stale answer. It pins only — it never rewrites the area the host wrote.
+
+The picker now carries its own stylesheet, so it renders the same in the
+wizard’s step and in the dialog. The ⋮ menu’s styles moved to
+`components/listings/listingMenuStyles.ts` so the dialog can use them without
+importing the menu that opens it.
 
 ### 4. Near you
 

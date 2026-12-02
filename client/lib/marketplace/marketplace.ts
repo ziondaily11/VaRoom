@@ -106,6 +106,8 @@ export interface MarketplaceListing {
   /** When it goes offline (its Silver / Gold term or the host's plan ends). */
   live_until?: string | null;
   publication_state?: string | null;
+  /** unset / pending / confirmed: read on the owner's own cards, to ask for a missing pin. */
+  location_status?: string | null;
 }
 
 export interface MarketplaceSearch {

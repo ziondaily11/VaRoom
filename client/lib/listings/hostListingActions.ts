@@ -20,6 +20,8 @@ export interface MenuListing extends ActionListing {
   listing_draft_id?: string | null;
   under_offer?: boolean | null;
   publication_state?: string | null;
+  /** unset / pending / confirmed: whether the host has pinned the property on the map. */
+  location_status?: string | null;
   /** When it goes offline (its Silver / Gold term or the host's plan); undefined when the page did not read it. */
   live_until?: string | null;
 }
@@ -30,6 +32,7 @@ export interface ListingPatch {
   under_offer?: boolean;
   listing_booking_details?: unknown;
   live_until?: string | null;
+  location_status?: string;
 }
 
 /** What the server saved: the status and, when it says, until when the listing is online. */

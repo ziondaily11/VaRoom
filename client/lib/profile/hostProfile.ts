@@ -13,7 +13,7 @@ import { hostProfilePath } from './usernames';
 
 export const HOST_PROFILE_COLUMNS = 'id,role,full_name,username,bio,avatar_url,banner_image_key,verified,city,created_at,listing_categories';
 /** What a public profile's listing cards show: the Marketplace card's fields (every photo, the full booking details). */
-export const CARD_LISTING_COLUMNS = 'id,title,location_text,category,listing_purpose,under_offer,verified,rights_verified,created_at,host_id,availability_status,publication_state,live_until,listing_photos(storage_path),listing_booking_details(*),host:profiles!listings_host_id_fkey(verified)';
+export const CARD_LISTING_COLUMNS = 'id,title,location_text,category,listing_purpose,under_offer,verified,rights_verified,created_at,host_id,availability_status,publication_state,live_until,location_status,listing_photos(storage_path),listing_booking_details(*),host:profiles!listings_host_id_fkey(verified)';
 export const PROFILE_TTL_MS = 2 * 60 * 1000;
 /** Plans allow up to 20 active listings; this keeps the read bounded. */
 export const LISTING_LIMIT = 200;

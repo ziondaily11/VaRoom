@@ -51,6 +51,8 @@ export interface CardOwnerControls {
   status: { label: string; className: string; style?: Record<string, string> };
   /** Where opening the card goes (a listing with a saved draft opens the draft). */
   href?: string;
+  /** Something this listing still needs, as a chip that does it (an unpinned location). */
+  notice?: { label: string; title?: string; onClick: () => void };
 }
 
 interface Props {
@@ -230,7 +232,17 @@ export default function MarketplaceCard({ listing, saved, token, onOpen, onSave,
           {!owner && flag && <div className="card-flag">{flag}</div>}
         </div>
         {owner ? (
-          <span className={`card-status ${owner.status.className}`.trim()} data-listing-status style={owner.status.style}>{owner.status.label}</span>
+          <>
+            {owner.notice && (
+              <button
+                type="button"
+                className="vr-listing-pin-notice card-nav"
+                title={owner.notice.title}
+                onClick={(event) => { event.preventDefault(); event.stopPropagation(); owner.notice?.onClick(); }}
+              >{owner.notice.label}</button>
+            )}
+            <span className={`card-status ${owner.status.className}`.trim()} data-listing-status style={owner.status.style}>{owner.status.label}</span>
+          </>
         ) : (
         <button
           type="button"
