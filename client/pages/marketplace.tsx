@@ -22,6 +22,7 @@ import {
 import MarketplaceCard from '../components/marketplace/MarketplaceCard';
 import CategoryStrip, { type CategoryTile } from '../components/marketplace/CategoryStrip';
 import MenuButton from '../components/shell/MenuButton';
+import MarketplaceHeader, { ClearIcon } from '../components/marketplace/MarketplaceHeader';
 import { MARKETPLACE_STYLES } from '../components/marketplace/marketplaceStyles';
 import { useCardGrid } from '../components/marketplace/useCardGrid';
 import Pager from '../components/ui/Pager';
@@ -95,13 +96,6 @@ function scrollParent(element: HTMLElement | null): HTMLElement | null {
   }
   return (typeof document !== 'undefined' ? (document.scrollingElement as HTMLElement | null) : null);
 }
-
-const SearchIcon = () => (
-  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m16.5 16.5 4.5 4.5" /></svg>
-);
-const ClearIcon = () => (
-  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
-);
 
 export default function MarketplacePage() {
   const router = useRouter();
@@ -391,47 +385,33 @@ export default function MarketplacePage() {
             </div>
           </div>
         )}
-        <header className="mkt-header">
-          <div className="mkt-title-row">
-            <div className="mkt-heading"><MenuButton /><h1>Marketplace</h1></div>
-            <form className="mkt-search" role="search" onSubmit={(event) => { event.preventDefault(); submit(); }}>
-              <SearchIcon />
-              <input
-                type="search"
-                id="q-dest"
-                placeholder="Search by area, city or name"
-                aria-label="Search places by area, city or name"
-                enterKeyHint="search"
-                value={draft}
-                onChange={(event) => setDraft(event.target.value)}
-                onKeyDown={(event) => { if (event.key === 'Escape' && draft) { event.preventDefault(); clearSearch(); } }}
-              />
-              {draft && <button type="button" className="mkt-search-clear" aria-label="Clear search" onClick={clearSearch}><ClearIcon /></button>}
-            </form>
-          </div>
-          <div className="category-strip">
-            {stepRow ? (
-              // The category's next step replaces the category tiles (key: a new row starts at its own first tile).
-              <CategoryStrip
-                key={`${active.category}-${stepRow.index}`}
-                label={stepRow.step.label}
-                tiles={stepRow.step.options.map(([value, label]) => ({ value, label, image: stepImage(stepRow.step.key, value) }))}
-                active={path[stepRow.index] || ''}
-                controls="results-grid"
-                stepKey={stepRow.step.key}
-                onPick={(value) => chooseStep(stepRow.index, value)}
-              />
-            ) : (
-              <CategoryStrip
-                label="Property categories"
-                tiles={CATEGORY_TILES}
-                active={selectedTile(active.category, path)}
-                controls="results-grid"
-                onPick={chooseTile}
-              />
-            )}
-          </div>
-        </header>
+        <MarketplaceHeader
+          menu={<MenuButton />}
+          draft={draft}
+          onDraft={setDraft}
+          onSubmit={submit}
+          onClear={clearSearch}
+          strip={stepRow ? (
+            // The category's next step replaces the category tiles (key: a new row starts at its own first tile).
+            <CategoryStrip
+              key={`${active.category}-${stepRow.index}`}
+              label={stepRow.step.label}
+              tiles={stepRow.step.options.map(([value, label]) => ({ value, label, image: stepImage(stepRow.step.key, value) }))}
+              active={path[stepRow.index] || ''}
+              controls="results-grid"
+              stepKey={stepRow.step.key}
+              onPick={(value) => chooseStep(stepRow.index, value)}
+            />
+          ) : (
+            <CategoryStrip
+              label="Property categories"
+              tiles={CATEGORY_TILES}
+              active={selectedTile(active.category, path)}
+              controls="results-grid"
+              onPick={chooseTile}
+            />
+          )}
+        />
 
         <div className="mkt-body">
           <main className="results-col">

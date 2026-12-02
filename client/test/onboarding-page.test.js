@@ -231,10 +231,11 @@ test('hosts: the card is a panel on the right over a room photo with the name on
   const parts = read('components', 'onboarding', 'OnboardingParts.tsx');
   const backdrop = read('components', 'onboarding', 'HostBackdrop.tsx');
   const styles = read('components', 'onboarding', 'onboardingStyles.ts');
-  assert.match(page, /<OnboardingLayout\s+backdrop=\{<HostBackdrop \/>\}\s+split/);
-  assert.match(page, /<div className="onb is-split"><HostBackdrop \/><main className="onb-main">\{spinner\}<\/main><\/div>/, 'loading shows the same photo and an empty panel');
+  assert.match(page, /<OnboardingLayout\s+backdrop=\{<HostBackdrop \/>\}/);
+  assert.match(page, /<div className="onb is-split">\s*\{role === 'host' \? <HostBackdrop \/> : <MarketplaceBackdrop interests=\{NO_INTERESTS\} \/>\}\s*<main className="onb-main">\{spinner\}<\/main>/, 'loading shows the same background and an empty panel');
   assert.match(parts, /\{backdrop\}/);
-  assert.match(parts, /split \? ' is-split' : backdrop \? ' has-home' : ''/);
+  assert.match(parts, /backdrop \? ' is-split' : ''/, 'any backdrop puts the card in the panel on the right');
+  assert.doesNotMatch(parts + styles, /has-home/);
   assert.match(backdrop, /aria-hidden="true"/);
   assert.match(backdrop, /<div className="onb-host-name"><span>Va<\/span>Room<\/div>/);
   for (const file of ['host-onboarding.webp', 'host-onboarding-900.webp']) {
@@ -256,7 +257,13 @@ test('clients: the card sits over Marketplace, whose cards move to the picks as 
   const backdrop = read('components', 'onboarding', 'MarketplaceBackdrop.tsx');
   const card = read('components', 'marketplace', 'MarketplaceCard.tsx');
   assert.match(page, /<OnboardingLayout\s+backdrop=\{<MarketplaceBackdrop interests=\{clientDraft\} \/>\}/, 'the live picks, before saving');
-  assert.match(page, /role === 'client' && <MarketplaceBackdrop interests=\{NO_INTERESTS\} \/>/, 'also while the step loads');
+  const styles = read('components', 'onboarding', 'onboardingStyles.ts');
+  // Sharp: no blur and no veil over Marketplace; the card is the same #FAFAFA panel as the hosts'.
+  assert.doesNotMatch(styles, /blur\(|\.onb-home::after|\.onb-mkt::after/);
+  assert.match(styles, /\.onb-mkt-frame\{ position:absolute; inset:0; display:flex; \}/);
+  assert.match(styles, /\.onb\.is-split \.onb-mkt-frame\{ right:calc\(var\(--panel-w\) \+ var\(--panel-gap\)\); \}/, 'Marketplace ends where the card starts');
+  assert.match(styles, /\.onb\.is-split \.onb-mkt \+ \.onb-main\{ margin-top:30vh;/, 'phones: Marketplace shows above the card');
+  assert.doesNotMatch(backdrop, /SegmentedTabs|mkt-title-row/, 'the header is Marketplace\'s own (MarketplaceHeader)');
   // Look only: unreachable and hidden from assistive technology; one shared listings request; no video lookups.
   assert.match(backdrop, /aria-hidden="true" inert/);
   assert.match(backdrop, /let pool: Promise<MarketplaceListing\[\]> \| null = null;/);

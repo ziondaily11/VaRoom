@@ -1,15 +1,18 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { getSupabaseClient } from '../../lib/supabase/client';
-import { CATEGORIES, CATEGORY_LABELS, fetchListingPage, picksFirst, type MarketplaceListing } from '../../lib/marketplace/marketplace';
+import { fetchListingPage, picksFirst, type MarketplaceListing } from '../../lib/marketplace/marketplace';
 import MarketplaceCard from '../marketplace/MarketplaceCard';
-import SegmentedTabs from '../ui/SegmentedTabs';
+import { PICKER_TILES } from '../../lib/marketplace/categoryTiles';
+import CategoryStrip from '../marketplace/CategoryStrip';
+import MarketplaceHeader from '../marketplace/MarketplaceHeader';
 import { MARKETPLACE_STYLES } from '../marketplace/marketplaceStyles';
 import { useCardGrid } from '../marketplace/useCardGrid';
 
 // Behind the client's "What are you looking for?" card: the Marketplace they
-// are about to land on (the shell's icon rail, the real header and real
-// listing cards), lightly blurred. Each pick slides the matching cards to the
-// front, as Marketplace will order them. Look only: inert, no video lookups,
+// are about to land on: the shell's icon rail, then Marketplace's own header
+// (MarketplaceHeader, so it always matches) and listing cards, sharp, beside
+// the card. Each pick slides the matching cards to the front (top left, clear
+// of the card on the right), as Marketplace will order them. Look only: inert, no video lookups,
 // one listings request kept for the visit (the photos it loads are cached for
 // Marketplace itself).
 
@@ -78,21 +81,7 @@ export function MarketplaceBackdrop({ interests }: { interests: readonly string[
       <div className="onb-mkt-frame">
         <div className="onb-mkt-rail"><span>V</span>{Array.from({ length: 6 }, (_, i) => <i key={i} />)}</div>
         <div className="marketplace-page">
-          <header className="mkt-header">
-            <div className="mkt-title-row">
-              <div className="mkt-heading"><h1>Marketplace</h1></div>
-              <div className="mkt-search"><input type="search" placeholder="Search by area, city or name" readOnly tabIndex={-1} /></div>
-            </div>
-            <div className="category-strip">
-              <SegmentedTabs label="Property categories" activeKey="all">
-                {CATEGORIES.map((category) => (
-                  <button key={category} type="button" role="tab" aria-selected={category === 'all'} tabIndex={-1}>
-                    {category === 'all' ? 'All' : CATEGORY_LABELS[category]}
-                  </button>
-                ))}
-              </SegmentedTabs>
-            </div>
-          </header>
+          <MarketplaceHeader strip={<CategoryStrip label="Property categories" tiles={PICKER_TILES} active="all" onPick={noop} />} />
           <div className="mkt-body">
             <main className="results-col">
               <div className="grid" ref={gridRef}>
