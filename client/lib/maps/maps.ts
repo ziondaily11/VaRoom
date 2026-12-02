@@ -45,6 +45,9 @@ export interface LocationResult {
     formatted_address?: string | null;
     neighborhood?: string | null;
     city?: string | null;
+    /** The general area: the pin snapped to a ~1.1 km cell. Public; never the exact point. */
+    approx_lat?: number | null;
+    approx_lng?: number | null;
   } | null;
 }
 
@@ -54,10 +57,16 @@ export interface LocationView {
   status: string;
   statusKind: 'locked' | 'unlocked';
   exact: boolean;
-  /** Where to center the map: the exact point, or Nairobi until the area is found by name. */
+  /** Where to center the map: the exact point, the general area's point, or Nairobi until the area is found by name. */
   center: { lat: number; lng: number };
   zoom: number;
-  /** The general area's name for the map to find ("Nyali, Mombasa, Kenya"); never an address. Null when exact. */
+  /** Draw the approximate circle at `center` (the host has pinned the property). */
+  circle: boolean;
+  /**
+   * The general area's name for the map to find ("Nyali, Mombasa, Kenya");
+   * never an address. Only for a listing whose host has not pinned it yet —
+   * null once there is a point to draw on.
+   */
   areaQuery: string | null;
 }
 
@@ -76,10 +85,16 @@ export function describeLocation(result: LocationResult): LocationView {
       exact: true,
       center: { lat, lng },
       zoom: 16,
+      circle: false,
       areaQuery: null,
     };
   }
   const areaName = [loc.neighborhood, loc.city].filter(Boolean).join(', ');
+  // The pinned property's ~1.1 km cell, when the host has pinned it: the
+  // circle goes straight there, with no address and nothing to look up.
+  const approx = loc.approx_lat != null && loc.approx_lng != null
+    ? { lat: Number(loc.approx_lat), lng: Number(loc.approx_lng) }
+    : null;
   return {
     title: [loc.neighborhood, loc.city].filter(Boolean).join(', ') || loc.city || 'General area only',
     sub: result.pendingApproval
@@ -88,9 +103,10 @@ export function describeLocation(result: LocationResult): LocationView {
     status: result.pendingApproval ? 'Awaiting host approval' : 'General area shown for now',
     statusKind: 'locked',
     exact: false,
-    center: NAIROBI,
-    zoom: 12,
-    areaQuery: areaName ? `${areaName}, Kenya` : null,
+    center: approx || NAIROBI,
+    zoom: approx ? 13 : 12,
+    circle: Boolean(approx),
+    areaQuery: approx || !areaName ? null : `${areaName}, Kenya`,
   };
 }
 

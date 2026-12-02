@@ -2,9 +2,16 @@
 //
 // Per the Google Maps Flow spec (section 14 / 16): the backend — not the
 // frontend — decides whether a requesting user receives general or exact
-// location data. Nothing in client/ should ever query listings.latitude /
-// listings.longitude / bookings.location_snapshot directly from Supabase;
-// all location reads for a listing or booking must go through here.
+// location data. The exact point lives in public.listing_locations, which only
+// the owning host and the service role may read (migration 000108); nothing in
+// client/ should ever read listing_locations or bookings.location_snapshot for
+// someone else's listing. Every location read and write for a listing goes
+// through this file.
+//
+// What is public on listings, and safe to read straight from the browser:
+// neighborhood, city, country, location_status, and approx_lat / approx_lng —
+// the pin snapped to a ~1.1 km grid cell centre, which is what draws the
+// general-area circle and orders the Marketplace by distance.
 //
 // Access levels:
 //   1  Public            — neighborhood, city, approximate status only
@@ -23,8 +30,15 @@
 
 const APPROVED_BOOKING_STATUS = 'approved';
 
+// The listing's own (public) area, plus the pinned point from listing_locations.
 const LISTING_LOCATION_COLUMNS =
-  'id, host_id, latitude, longitude, place_id, formatted_address, neighborhood, city, country, location_status';
+  'id, host_id, neighborhood, city, country, location_status, approx_lat, approx_lng, pin:listing_locations(latitude, longitude, place_id, formatted_address)';
+
+// The pin row of an embedded listing_locations read (one row, or none).
+const pinOf = (listing) => {
+  const pin = listing && (Array.isArray(listing.pin) ? listing.pin[0] : listing.pin);
+  return pin || null;
+};
 
 // Whether a listing's host is deactivated (hidden from everyone else).
 const HOST_STATE = 'live_until, host:profiles!listings_host_id_fkey(deactivated_at)';
@@ -90,7 +104,7 @@ async function getListingLocation(supabaseAdmin, { listingId, requestingUserId }
 async function getBookingLocation(supabaseAdmin, { bookingId, requestingUserId }) {
   const { data: booking, error } = await supabaseAdmin
     .from('bookings')
-    .select('id, client_id, listing_id, status, location_snapshot, listing:listings(host_id, neighborhood, city, country, location_status)')
+    .select('id, client_id, listing_id, status, location_snapshot, listing:listings(host_id, neighborhood, city, country, location_status, approx_lat, approx_lng)')
     .eq('id', bookingId)
     .single();
 
@@ -158,7 +172,7 @@ async function snapshotBookingLocationOnApproval(supabaseAdmin, bookingId) {
     .eq('id', booking.listing_id)
     .single();
 
-  if (listingError || !listing || listing.location_status !== 'confirmed') {
+  if (listingError || !listing || !pinOf(listing)) {
     return { error: 'Listing has no confirmed location to snapshot' };
   }
 
@@ -178,21 +192,26 @@ async function snapshotBookingLocationOnApproval(supabaseAdmin, bookingId) {
   return { snapshot };
 }
 
+// The general area: its name, and the ~1.1 km cell the pin sits in so the map
+// draws its circle in the right place. Never an address or the exact point.
 function publicListingLocation(listing) {
   return {
     neighborhood: listing.neighborhood || null,
     city: listing.city || null,
     country: listing.country || null,
     location_status: listing.location_status || 'unset',
+    approx_lat: listing.approx_lat == null ? null : Number(listing.approx_lat),
+    approx_lng: listing.approx_lng == null ? null : Number(listing.approx_lng),
   };
 }
 
 function fullListingLocation(listing) {
+  const pin = pinOf(listing) || {};
   return {
-    latitude: listing.latitude,
-    longitude: listing.longitude,
-    place_id: listing.place_id,
-    formatted_address: listing.formatted_address,
+    latitude: pin.latitude == null ? null : Number(pin.latitude),
+    longitude: pin.longitude == null ? null : Number(pin.longitude),
+    place_id: pin.place_id || null,
+    formatted_address: pin.formatted_address || null,
     neighborhood: listing.neighborhood,
     city: listing.city,
     country: listing.country,
@@ -225,18 +244,49 @@ function haversineKm(lat1, lng1, lat2, lng2) {
 async function getListingDistance(supabaseAdmin, { listingId, userLat, userLng }) {
   const { data: listing, error } = await supabaseAdmin
     .from('listings')
-    .select(`latitude, longitude, location_status, ${HOST_STATE}`)
+    .select(`pin:listing_locations(latitude, longitude), ${HOST_STATE}`)
     .eq('id', listingId)
     .single();
 
   if (error || !listing || hostDeactivated(listing) || offline(listing)) {
     return { error: 'Listing not found' };
   }
-  if (listing.location_status !== 'confirmed' || listing.latitude == null || listing.longitude == null) {
+  const pin = pinOf(listing);
+  if (!pin || pin.latitude == null || pin.longitude == null) {
     return { distance_km: null };
   }
-  const distance_km = haversineKm(userLat, userLng, listing.latitude, listing.longitude);
+  const distance_km = haversineKm(userLat, userLng, Number(pin.latitude), Number(pin.longitude));
   return { distance_km: Math.round(distance_km * 10) / 10 };
+}
+
+/**
+ * Saves (or moves) a listing's pin. The database trigger
+ * varoom_listing_location_sync then refreshes the listing's public
+ * approx_lat / approx_lng and sets location_status to 'confirmed'.
+ * The caller has already established that this user owns the listing.
+ */
+async function saveListingLocation(supabaseAdmin, { listingId, latitude, longitude, placeId = null, formattedAddress = null }) {
+  const { error } = await supabaseAdmin
+    .from('listing_locations')
+    .upsert({
+      listing_id: listingId,
+      latitude,
+      longitude,
+      place_id: placeId,
+      formatted_address: formattedAddress,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: 'listing_id' });
+  return error ? { error: error.message } : { saved: true };
+}
+
+/** Whether a listing has been pinned (the publish gate). */
+async function listingHasLocation(supabaseAdmin, listingId) {
+  const { count, error } = await supabaseAdmin
+    .from('listing_locations')
+    .select('listing_id', { count: 'exact', head: true })
+    .eq('listing_id', listingId);
+  if (error) return { error: error.message };
+  return { pinned: (count || 0) > 0 };
 }
 
 module.exports = {
@@ -244,4 +294,6 @@ module.exports = {
   getBookingLocation,
   snapshotBookingLocationOnApproval,
   getListingDistance,
+  saveListingLocation,
+  listingHasLocation,
 };
