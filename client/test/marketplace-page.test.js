@@ -345,11 +345,12 @@ test('upgrade: one debounced search, removable summary, return to the same place
   assert.match(page, /aria-label="Clear search"/);
   assert.match(page, /if \(left\) setListScroll\(left, at, scrollTopRef\.current\);/);
   assert.match(page, /<Link href=\{loginUrl\('\/marketplace'\)\} className="pill-btn">Log in<\/Link>/);
-  assert.match(page, /<SegmentedTabs label="Property categories"/);
+  assert.match(page, /label="Property categories"/);
+  assert.match(page, /tiles=\{CATEGORY_TILES\}/, 'the categories are rectangular picture tiles');
   assert.doesNotMatch(page, /fonts\.googleapis|mobile-search|mode-switch/);
 
   const styles = read('components', 'marketplace', 'marketplaceStyles.ts').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-  const own = styles.split('${SEGMENTED_TABS_STYLES}')[0].split('export const MARKETPLACE_STYLES = `')[1];
+  const own = styles.split('${CATEGORY_STRIP_STYLES}')[0].split('export const MARKETPLACE_STYLES = `')[1];
   for (const rule of own.match(/^\s*[^@\s}$][^{};]*\{/gm) || []) {
     if (/^\s*(from|to|\d+%)/.test(rule)) continue;
     assert.match(rule, /marketplace-page/, `unscoped rule: ${rule.trim()}`);

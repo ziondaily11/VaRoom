@@ -2,20 +2,20 @@
 // :root, html or body for the rest of the app (the few rules that reach the
 // shell name the page with :has(), so they apply only while it is open). The
 // look follows Settings and Bookings: soft paper, a title, one rounded search
-// box, the shared segmented control for categories, and the listing cards
+// box, the rectangular category tiles (CategoryStrip), and the listing cards
 // (listingCardStyles, shared with the profile pages, unchanged).
 //
 // Laptops (from 861 px): the header stays put and the listings scroll in
 // .mkt-body. Phones: the page scrolls, and the header (search and
 // categories) sticks to the top.
 //
-// Motion (animation.md): the category pill slides (SegmentedTabs, §8.1);
+// Motion (animation.md): the category tiles press to .97 and lighten on hover;
 // cards rise in once, 30 ms apart, on a first load from the network (a list
 // shown from memory appears at once); the clear button fades in; buttons
 // press to .97. Reduced motion turns it off.
 
 import { listingCardStyles } from '../listings/listingCardStyles';
-import { SEGMENTED_TABS_STYLES } from '../ui/SegmentedTabs';
+import { CATEGORY_STRIP_STYLES } from './CategoryStrip';
 
 export const MARKETPLACE_STYLES = `
   .marketplace-page{
@@ -66,8 +66,6 @@ export const MARKETPLACE_STYLES = `
     animation:mkt-fade var(--motion-micro,150ms) var(--ease-out,ease) both;
   }
   .marketplace-page .category-strip{ display:flex; min-width:0; }
-  .marketplace-page .category-strip .vr-seg{ --seg-accent:var(--red); }
-  .marketplace-page .category-strip .vr-seg > button{ font-size:.85rem; padding:8px 16px; }
 
   /* ---------- Summary line ---------- */
   .marketplace-page .mkt-summary{ display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:14px; }
@@ -136,14 +134,14 @@ export const MARKETPLACE_STYLES = `
     .marketplace-page .mkt-title-row{ flex-direction:column; align-items:stretch; gap:10px; margin-bottom:10px; }
     .marketplace-page .mkt-title-row h1{ font-size:1.4rem; }
     .marketplace-page .mkt-search{ flex:1 1 auto; }
-    .marketplace-page .category-strip{ margin:0 -16px; padding:0 16px; }
-    .marketplace-page .category-strip .vr-seg > button{ font-size:.8rem; padding:7px 13px; }
+    .marketplace-page .category-strip{ margin:0 -16px; }
+    .marketplace-page .category-strip .mkt-cats{ padding:2px 16px; }
     .marketplace-page .results-col{ padding:14px 12px 24px; }
     /* A sticky header needs no clipping ancestor: the shell and page clip sideways without becoming scroll containers. */
     html:has(.marketplace-page), body:has(.marketplace-page), .host-app-layout:has(.marketplace-page), .client-app-layout:has(.marketplace-page){ overflow-x:clip; }
   }
 
-  ${SEGMENTED_TABS_STYLES}
+  ${CATEGORY_STRIP_STYLES}
   ${listingCardStyles('.marketplace-page')}
 
   @media (prefers-reduced-motion:reduce){
