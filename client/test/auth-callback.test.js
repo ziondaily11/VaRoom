@@ -82,7 +82,7 @@ test('a signed-in user with a profile goes to onboarding until done, then to the
   r = await run('', { client: fakeClient({ profile: { role: 'host', onboarding_completed: true } }) });
   assert.deepEqual(r.log.replaced, ['/host-home']);
   r = await run('', { client: fakeClient({ profile: { role: 'client', onboarding_completed: true } }) });
-  assert.deepEqual(r.log.replaced, ['/client-home']);
+  assert.deepEqual(r.log.replaced, ['/marketplace']);
 });
 
 test("a host's pinned start page opens after Google sign-in; a requested page and onboarding still come first", async () => {
@@ -100,7 +100,7 @@ test("a host's pinned start page opens after Google sign-in; a requested page an
     assert.deepEqual(r.log.replaced, ['/host-home'], `ignored: ${bad}`);
   }
   r = await run('', { client: fakeClient({ profile: { role: 'client', onboarding_completed: true, start_page: '/bookings' } }) });
-  assert.deepEqual(r.log.replaced, ['/client-home'], 'clients have no start page');
+  assert.deepEqual(r.log.replaced, ['/marketplace'], 'clients have no start page: they start on Marketplace');
 });
 
 test('redirects to another origin are never followed', async () => {
@@ -165,8 +165,8 @@ test('failures go to sign-in (keeping a safe redirect); no session, profile or s
 
 test('popup sign-in returns the destination (or the error) to the opener with the request id, then closes', async () => {
   let r = await run('?auth_popup=1&auth_popup_id=req1', { opener: {}, client: fakeClient({ profile: { role: 'client', onboarding_completed: true } }) });
-  assert.deepEqual(r.log.broadcast, [{ requestId: 'req1', type: 'varoom:google-auth-complete', destination: '/client-home' }]);
-  assert.deepEqual(r.log.posted, [{ message: { requestId: 'req1', type: 'varoom:google-auth-complete', destination: '/client-home' }, origin: ORIGIN }], 'only to this origin');
+  assert.deepEqual(r.log.broadcast, [{ requestId: 'req1', type: 'varoom:google-auth-complete', destination: '/marketplace' }]);
+  assert.deepEqual(r.log.posted, [{ message: { requestId: 'req1', type: 'varoom:google-auth-complete', destination: '/marketplace' }, origin: ORIGIN }], 'only to this origin');
   assert.equal(r.log.closed, 1);
   assert.deepEqual(r.log.replaced, []);
   r = await run('?auth_popup=1&auth_popup_id=req2', { broadcast: true, client: fakeClient({ sessionResult: { data: { session: null }, error: null } }) });

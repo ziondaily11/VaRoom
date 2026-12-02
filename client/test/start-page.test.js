@@ -43,9 +43,17 @@ test('saveStartPage writes the profile row and reports failures', async () => {
   await assert.rejects(sp.saveStartPage(client({ message: 'denied' }), 'u1', '/bookings'), /denied/);
 });
 
+test('after signing in: a host pin or Host Home; clients always Marketplace', () => {
+  assert.equal(sp.signInHome({ role: 'host', start_page: '/bookings' }), '/bookings');
+  assert.equal(sp.signInHome({ role: 'host', start_page: null }), '/host-home');
+  assert.equal(sp.signInHome({ role: 'client', start_page: '/bookings' }), '/marketplace');
+  assert.equal(sp.signInHome({ role: 'client' }), '/marketplace');
+  assert.equal(sp.signInHome(null), '/marketplace');
+});
+
 test('email sign-in uses the same start page rule', () => {
   const panel = fs.readFileSync(path.join(root, 'components', 'landing', 'AuthPanel.tsx'), 'utf8');
-  assert.match(panel, /redirect \|\| startPageFor\(profile\) \|\| \(role === 'host' \? '\/host-home' : '\/client-home'\)/);
+  assert.match(panel, /redirect \|\| signInHome\(\{ \.\.\.profile, role \}\)/);
   const store = fs.readFileSync(path.join(root, 'lib', 'auth', 'profileStore.ts'), 'utf8');
   assert.match(store, /,start_page';/, 'the shared profile read carries the start page (no extra request)');
 });
