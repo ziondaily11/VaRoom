@@ -93,7 +93,12 @@ test('publishing skips photos the listing already has, after a reload or a reope
   const page = require('node:fs').readFileSync(path.join(root, 'pages', 'list.tsx'), 'utf8');
   assert.match(page, /const onListing = await listingPhotoFingerprints\(client, listingId\);\s*files\.forEach\(\(file\) => \{ if \(!isVideoFile\(file\) && onListing\.has\(photoFingerprint\(file\)\)\) uploadedMedia\.current\.add\(file\); \}\);/);
   // And what went up while the host worked is known before the rest goes up.
-  assert.match(page, /if \(store\) await store\.settled\(\);\s*const \{ uploadedCount, failedCount \} = await uploadPendingMedia\(/);
-  assert.match(page, /const ready = store && store\.done\(file\);\s*return ready \? attachListingPhoto\(client, listingId, ready\) : uploadListingPhoto\(client, userId, file, listingId, index\);/,
+  assert.match(page, /if \(store\) await store\.settled\(\);/, 'what went up early is known before the rest goes up');
+  assert.match(page, /const \{ uploadedCount, failedCount \} = await uploadPendingMedia\(files, uploadedMedia\.current,/);
+  assert.match(page, /const ready = store && store\.uploadedPhoto\(file\);\s*return ready \? attachListingPhoto\(client, listingId, ready\) : uploadListingPhoto\(client, userId, file, listingId, index\);/,
     'a photo already in storage needs only its row, in the order the picker shows');
+  // A video the server has already finished holds publishing up for nothing;
+  // one still being finished is followed until a listing can go online with it.
+  assert.match(page, /const already = store && store\.uploadedVideo\(file\);\s*if \(already && already\.ready\) return;/);
+  assert.match(page, /await waitForVideoReady\(token, listingId, mediaId\);/);
 });
