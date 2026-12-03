@@ -81,7 +81,7 @@ test('one drawer control: no selector listener or window events open the sidebar
 
 test('every page gets the hamburger; detail screens keep only their back arrow', () => {
   const placed = {
-    'pages/marketplace.tsx': /<div className="mkt-heading">\s*<MenuButton \/>/,
+    'pages/marketplace.tsx': /<div className="mkt-heading"><MenuButton \/><h1>Marketplace<\/h1><\/div>/,
     'components/profile/ProfileTopbar.tsx': /<MenuButton \/>\s*<div className="topbar-spacer" \/>/,
     'components/hostProfile/ProfileBanner.tsx': /<div className="profile-banner-menu"><MenuButton \/><\/div>/,
     'components/calendar/CalendarHeader.tsx': /<div className="vc-head-date">\s*<MenuButton \/>/,

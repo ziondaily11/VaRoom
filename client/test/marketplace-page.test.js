@@ -315,8 +315,7 @@ test('page: wording; the shared shell sidebar; the shared shell sidebar; the hid
     assert.ok(page.includes(text), text);
   }
   assert.match(page, /router\.push\(userId \? target : loginUrl\(target\)\)/, 'visitors sign in first, then return to the listing (with its trail)');
-  assert.match(page, /<div className="mkt-heading">\s*<MenuButton \/>/, 'phones: the hamburger opens the sidebar');
-  assert.match(page, /<h1>Marketplace<\/h1>/, 'the page is still titled Marketplace');
+  assert.match(page, /<div className="mkt-heading"><MenuButton \/><h1>Marketplace<\/h1><\/div>/, 'phones: the hamburger opens the sidebar');
   assert.doesNotMatch(page, /price-min|verified-only|filters-reset/);
   assert.equal(fs.existsSync(path.join(root, 'components', 'marketplace', 'MarketplaceNav.tsx')), false, 'the role sidebar comes from the shared shell');
   assert.doesNotMatch(page, /desktop-sidebar|RoleSidebarLinks|MarketplaceBottomNav/);
@@ -341,11 +340,7 @@ test('upgrade: one debounced search, removable summary, return to the same place
   assert.equal(mk.getListScroll(search, 3, 1000 + 3 * 60 * 1000), null, 'two minutes');
 
   const page = read('pages', 'marketplace.tsx');
-  // One search for every width. The page's box and the map's are never both
-  // on screen, and both are the same draft, so there is no second search.
-  const boxes = page.match(/<input\b[\s\S]*?\/>/g) || [];
-  assert.equal(boxes.length, 2, 'the page box and the map box, and no others');
-  boxes.forEach((box) => assert.match(box, /value=\{draft\}/, 'one search box for every width'));
+  assert.equal((page.match(/<input\b/g) || []).length, 1, 'one search box for every width');
   assert.match(page, /window\.setTimeout\(\(\) => runSearch\(\{ \.\.\.search, q \}\), SEARCH_DELAY_MS\)/);
   assert.match(page, /aria-label="Clear search"/);
   assert.match(page, /if \(left\) setListScroll\(left, at, scrollTopRef\.current\);/);

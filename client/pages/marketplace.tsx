@@ -116,6 +116,9 @@ const SearchIcon = () => (
 const ClearIcon = () => (
   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
 );
+const PinIcon = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" aria-hidden="true"><path d="M12 22s7-7.2 7-12.4A7 7 0 0 0 5 9.6C5 14.8 12 22 12 22Z" /><circle cx="12" cy="9.4" r="2.6" /></svg>
+);
 const LocateIcon = () => (
   <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="5" /><path d="M12 1v3.4M12 19.6V23M1 12h3.4M19.6 12H23" /></svg>
 );
@@ -149,8 +152,6 @@ export default function MarketplacePage() {
   // several replaces them, because those places are what the marker stands for.
   const [spot, setSpot] = useState<MapPin | null>(null);
   const [spotCards, setSpotCards] = useState<MarketplaceListing[]>([]);
-  // The map's search is an icon until it is asked for (it stays open while it holds words).
-  const [finding, setFinding] = useState(false);
   const [draft, setDraft] = useState('');
   const [listings, setListings] = useState<MarketplaceListing[]>([]);
   const [total, setTotal] = useState(0);
@@ -165,9 +166,9 @@ export default function MarketplacePage() {
   const saved = useSavedListingIds(userId);
   const requestRef = useRef(0);
   const gridRef = useRef<HTMLDivElement>(null);
-  // Beside the map the rail is narrow, so the same card aims smaller: two
-  // spaces to a row, as in the list, never one very wide one.
-  useCardGrid(gridRef, { onColumns: setColumns, target: mapOpen ? MAP_CARD_TARGET : undefined });
+  // Beside the map the rail is narrow, so cards aim smaller and one column is
+  // allowed: the same card, two to a row, instead of one very wide one.
+  useCardGrid(gridRef, { onColumns: setColumns, target: mapOpen ? MAP_CARD_TARGET : undefined, minColumns: mapOpen ? 1 : undefined });
 
   // A fix this tab already has (asked for before a reload or a page change).
   useEffect(() => { setNear(readViewerPoint(user?.id || null)); }, [user?.id]);
@@ -187,14 +188,12 @@ export default function MarketplacePage() {
     });
   }, [near, user?.id]);
 
-  /** In and out of the map. A new history entry, so Back closes it too. */
-  const setMap = useCallback((open: boolean) => {
+  /** The map open beside the results, or closed again (Back closes it too). */
+  const toggleMap = useCallback(() => {
     const query = { ...router.query };
-    if (open) query.map = '1'; else delete query.map;
+    if (mapOpen) delete query.map; else query.map = '1';
     void router.push({ pathname: '/marketplace', query }, undefined, { shallow: true, scroll: false });
-  }, [router]);
-  const openMap = useCallback(() => setMap(true), [setMap]);
-  const closeMap = useCallback(() => setMap(false), [setMap]);
+  }, [mapOpen, router]);
 
   // Every pinned place in this search, for the map: a point and a price each,
   // read only while the map is open. The cards stay paged, the map shows them all.
@@ -531,19 +530,7 @@ export default function MarketplacePage() {
         )}
         <header className="mkt-header">
           <div className="mkt-title-row">
-            <div className="mkt-heading">
-              <MenuButton />
-              {/* On the map the title becomes the way back out of it. */}
-              {mapOpen ? (
-                <h1 className="mkt-crumb">
-                  <button type="button" onClick={closeMap}>Marketplace</button>
-                  <span aria-hidden="true">›</span>
-                  <span aria-current="page">Map</span>
-                </h1>
-              ) : <h1>Marketplace</h1>}
-            </div>
-            {/* The map has its own search, so the page's is put away there. */}
-            {!mapOpen && (
+            <div className="mkt-heading"><MenuButton /><h1>Marketplace</h1></div>
             <form className="mkt-search" role="search" onSubmit={(event) => { event.preventDefault(); submit(); }}>
               <SearchIcon />
               <input
@@ -558,53 +545,23 @@ export default function MarketplacePage() {
               />
               {draft && <button type="button" className="mkt-search-clear" aria-label="Clear search" onClick={clearSearch}><ClearIcon /></button>}
             </form>
+            {(canMap || mapOpen) && (
+              <div className="mkt-view-key" role="group" aria-label="Results view">
+                <button type="button" className={mapOpen ? '' : 'is-on'} aria-pressed={!mapOpen} onClick={() => { if (mapOpen) toggleMap(); }}>List</button>
+                <button type="button" className={mapOpen ? 'is-on' : ''} aria-pressed={mapOpen} onClick={() => { if (!mapOpen) toggleMap(); }}><PinIcon />Map</button>
+              </div>
             )}
           </div>
-          {/* The picker is here, or on the map — never in both places at once.
-              The map is the last tile of the row: the way in. The breadcrumb
-              above is the way out, so the tile is not shown once it is open. */}
-          {!mapOpen && (
-            <div className="category-strip">
-              {categoryRow(false)}
-              {canMap && (
-                <button type="button" className="mkt-cat mkt-cat-map" onClick={openMap}>
-                  <img className="mkt-cat-photo" src="/assets/categories/map.svg" alt="" loading="lazy" decoding="async" draggable={false} />
-                  <span className="mkt-cat-label">Map</span>
-                </button>
-              )}
-            </div>
-          )}
+          {/* The picker is here, or on the map — never in both places at once. */}
+          {!mapOpen && <div className="category-strip">{categoryRow(false)}</div>}
         </header>
 
         <div className="mkt-body">
           {mapOpen && (
             <div className="mkt-map-col">
               <MarketplaceMap pins={pins} selectedKey={spot ? spot.key : null} near={near} fitKey={fitKey} onPick={setSpot} />
-              {/* The picker, at half the tile, straight on the map it filters,
-                  with the page's search as an icon at the head of the row. */}
-              <div className="mkt-map-cats">
-                {finding || draft ? (
-                  <form className="mkt-search is-on-map" role="search" onSubmit={(event) => { event.preventDefault(); submit(); }}>
-                    <SearchIcon />
-                    <input
-                      type="search"
-                      id="q-map"
-                      placeholder="Search by area, city or name"
-                      aria-label="Search places by area, city or name"
-                      enterKeyHint="search"
-                      autoFocus
-                      value={draft}
-                      onChange={(event) => setDraft(event.target.value)}
-                      onBlur={() => { if (!draft) setFinding(false); }}
-                      onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); if (draft) clearSearch(); setFinding(false); } }}
-                    />
-                    {draft && <button type="button" className="mkt-search-clear" aria-label="Clear search" onClick={clearSearch}><ClearIcon /></button>}
-                  </form>
-                ) : (
-                  <button type="button" className="mkt-map-find" aria-label="Search places by area, city or name" onClick={() => setFinding(true)}><SearchIcon /></button>
-                )}
-                {categoryRow(true)}
-              </div>
+              {/* The picker, at half the tile, over the map it filters. */}
+              <div className="mkt-map-cats">{categoryRow(true)}</div>
               <div className="mkt-map-near">
                 <span className="mkt-map-note" aria-live="polite">
                   {nearProblem || (near ? 'Closest first, within 50 km. Places are shown to about a kilometre.' : '')}
