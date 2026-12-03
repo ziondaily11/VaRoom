@@ -30,7 +30,7 @@ export interface FeedListing {
   live_since?: string | null;
   host_id: string;
   host: FeedHost | null;
-  listing_photos: Array<{ storage_path: string; width?: number | null; height?: number | null }> | null;
+  listing_photos: Array<{ storage_path: string }> | null;
   listing_booking_details?: unknown;
   [field: string]: unknown;
 }
@@ -45,7 +45,7 @@ export interface GlanceListing {
 }
 
 // Typed as plain strings so the client's select-string parser stays shallow.
-export const FEED_SELECT: string = 'id,title,description,location_text,category,listing_purpose,supports_stay,supports_table_reservation,under_offer,verified,rights_verified,availability_status,publication_state,live_until,live_since,location_status,created_at,host_id,host:profiles!listings_host_id_fkey(full_name,verified,avatar_url,username),listing_photos(storage_path,width,height),listing_booking_details(price_amount,price_unit,listing_purpose,units_available)';
+export const FEED_SELECT: string = 'id,title,description,location_text,category,listing_purpose,supports_stay,supports_table_reservation,under_offer,verified,rights_verified,availability_status,publication_state,live_until,live_since,location_status,created_at,host_id,host:profiles!listings_host_id_fkey(full_name,verified,avatar_url,username),listing_photos(storage_path),listing_booking_details(price_amount,price_unit,listing_purpose,units_available)';
 export const GLANCE_SELECT: string = 'id,title,availability_status,paid_listing_until';
 
 /** Host Home's ?view= (Saved moved to Profile → Saved; ?view=saved redirects there). */
