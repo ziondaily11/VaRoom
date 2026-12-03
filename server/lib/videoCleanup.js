@@ -371,7 +371,10 @@ async function cleanupStuckMediaRecords() {
         if (!DRY_RUN) {
           const { data: failedRecord, error: updateError } = await supabaseAdmin
             .from('property_media')
-            .update({ status: 'failed' })
+            // The backstop behind the finalization queue: a row the queue has
+            // given up on (every attempt lost to a restart) is failed with a
+            // reason rather than with nothing (lib/videoFinalization.js).
+            .update({ status: 'failed', processing_error_code: 'abandoned', processing_started_at: null })
             .eq('id', record.id)
             .eq('status', record.status)
             .lte('updated_at', new Date(now - graceMs).toISOString())

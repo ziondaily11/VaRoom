@@ -436,10 +436,11 @@ router.post('/properties/:propertyId/videos/:mediaId/complete', async (req, res)
     }
 
     // Step 6: The file is there and within its limits. Probing, transcoding
-    // and the thumbnail take a minute of ffmpeg or more, so they happen after
-    // this answer (lib/videoFinalization.js) and the host's browser follows
-    // the upload with GET /properties/:id/videos/:mediaId.
-    videoFinalization.queueVideoFinalization(claimedRecord);
+    // and the thumbnail take a minute of ffmpeg or more, so the claim above is
+    // all this request does: the video is now in the queue the database holds,
+    // and this starts it without waiting for the timer. Nothing is lost if the
+    // process stops — the next run takes it (lib/videoFinalization.js).
+    videoFinalization.pumpVideoQueue();
 
     res.status(202).json({
       success: true,
@@ -476,7 +477,7 @@ router.get('/properties/:propertyId/videos/:mediaId', async (req, res) => {
 
     const { data: media, error } = await supabaseAdmin
       .from('property_media')
-      .select('id,status,duration_seconds,width,height')
+      .select('id,status,duration_seconds,width,height,processing_attempts,processing_error_code,next_attempt_at')
       .eq('id', mediaId)
       .eq('property_id', propertyId)
       .eq('host_id', user.id)
@@ -493,6 +494,11 @@ router.get('/properties/:propertyId/videos/:mediaId', async (req, res) => {
       durationSeconds: media.duration_seconds,
       width: media.width,
       height: media.height,
+      // Why it failed, or why it is still working: a video waiting for another
+      // attempt is still being prepared, not broken.
+      reason: media.processing_error_code || null,
+      retrying: media.status === 'processing' && Boolean(media.next_attempt_at)
+        && new Date(media.next_attempt_at).getTime() > Date.now(),
     });
   } catch (error) {
     console.error('Error in video state endpoint:', error);

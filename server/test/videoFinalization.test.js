@@ -14,7 +14,7 @@ const path = require('node:path');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const ffmpegPath = require('ffmpeg-static');
-const { finishVideo, queueVideoFinalization } = require('../lib/videoFinalization');
+const { classifyFailure, drainVideoQueue, finishVideo, pumpVideoQueue } = require('../lib/videoFinalization');
 const mediaOptimizationService = require('../lib/mediaOptimizationService');
 const thumbnailService = require('../lib/videoThumbnailService');
 
@@ -106,7 +106,7 @@ test('a finished video is downloaded once, transcoded, given its picture and mar
   const { log, supabaseAdmin, mediaStorageService } = fakes(h264);
   const result = await finishVideo(claimed, { supabaseAdmin, mediaStorageService, mediaOptimizationService, thumbnailService });
 
-  assert.deepEqual(result, { status: 'ready' });
+  assert.deepEqual(result, { status: 'ready', attempt: 1 });
   assert.equal(log.downloads, 1, 'the probe, the transcode and the picture share one download');
   assert.equal(log.stored.key, claimed.storage_key, 'the transcode replaces what was uploaded');
   assert.equal(log.stored.type, 'video/mp4');
@@ -142,7 +142,7 @@ test('a video whose length is not a whole number of seconds is finished, not fai
   const { log, supabaseAdmin, mediaStorageService } = fakes(fraction);
   const result = await finishVideo(claimed, { supabaseAdmin, mediaStorageService, mediaOptimizationService, thumbnailService });
 
-  assert.deepEqual(result, { status: 'ready' }, 'every real recording has a length like this one');
+  assert.deepEqual(result, { status: 'ready', attempt: 1 }, 'every real recording has a length like this one');
   assert.equal(log.updates[0].duration_seconds, Math.round(measured.durationSeconds));
 });
 
@@ -153,7 +153,7 @@ test('a phone recording is stored as H.264, which browsers play, however its siz
   const result = await finishVideo({ ...claimed, mime_type: 'video/quicktime' },
     { supabaseAdmin, mediaStorageService, mediaOptimizationService, thumbnailService });
 
-  assert.deepEqual(result, { status: 'ready' });
+  assert.deepEqual(result, { status: 'ready', attempt: 1 });
   assert.ok(log.stored, 'the transcode is kept even when the original was smaller');
   assert.equal((await codecsOf(log.stored.buffer)).video, 'h264');
   assert.equal(log.updates[0].mime_type, 'video/mp4');
@@ -179,32 +179,71 @@ test('sound is kept as it is when it is already AAC, and converted when it is no
   }
 });
 
-test('a video longer than the limit is refused and nothing is stored', async () => {
+test('a file that is not a video is given up on at once, and says why', async () => {
+  const unreadable = fakes(Buffer.from('not a video'));
+  assert.deepEqual(
+    await finishVideo(claimed, { ...unreadable, mediaOptimizationService, thumbnailService }),
+    { status: 'failed', reason: 'unreadable', attempt: 1 },
+  );
+  const [update] = unreadable.log.updates;
+  assert.equal(update.status, 'failed');
+  assert.equal(update.processing_error_code, 'unreadable');
+  assert.equal(update.processing_started_at, null, 'nothing holds it any more');
+  assert.ok(update.processing_error_detail, 'the reason is kept with the row');
+});
+
+test('storage that is down is tried again, a minute later, and given up on after three attempts', async () => {
+  const down = fakes(Buffer.alloc(0));
+  down.mediaStorageService.downloadR2Object = async () => { throw new Error('R2 down'); };
+  const before = Date.now();
+  assert.deepEqual(
+    await finishVideo({ ...claimed, processing_attempts: 1 }, { ...down, mediaOptimizationService, thumbnailService }),
+    { status: 'retry', reason: 'storage', attempt: 1 },
+  );
+  const [first] = down.log.updates;
+  assert.equal(first.status, undefined, 'it stays in the queue, not failed');
+  assert.equal(first.processing_error_code, 'storage');
+  assert.equal(first.processing_started_at, null, 'its lease is released for the next run');
+  const waited = Date.parse(first.next_attempt_at) - before;
+  assert.ok(waited >= 60 * 1000 && waited < 65 * 1000, `a minute before the next attempt, not ${waited}ms`);
+
+  // The wait grows, and the third attempt is the last.
+  const second = fakes(Buffer.alloc(0));
+  second.mediaStorageService.downloadR2Object = async () => { throw new Error('R2 down'); };
+  const retried = await finishVideo({ ...claimed, processing_attempts: 2 }, { ...second, mediaOptimizationService, thumbnailService });
+  assert.deepEqual(retried, { status: 'retry', reason: 'storage', attempt: 2 });
+  assert.ok(Date.parse(second.log.updates[0].next_attempt_at) - Date.now() > 4 * 60 * 1000, 'five minutes, not one');
+
+  const last = fakes(Buffer.alloc(0));
+  last.mediaStorageService.downloadR2Object = async () => { throw new Error('R2 down'); };
+  assert.deepEqual(
+    await finishVideo({ ...claimed, processing_attempts: 3 }, { ...last, mediaOptimizationService, thumbnailService }),
+    { status: 'failed', reason: 'storage', attempt: 3 },
+  );
+  assert.equal(last.log.updates[0].status, 'failed');
+});
+
+test('a video too long for a listing is given up on at once, with its length', async () => {
   const { long } = await clips();
   const { log, supabaseAdmin, mediaStorageService } = fakes(long);
   const result = await finishVideo(claimed, {
     supabaseAdmin, mediaStorageService, mediaOptimizationService, thumbnailService, maxDurationSeconds: 5,
   });
-  assert.deepEqual(result, { status: 'failed', reason: 'too-long' });
-  assert.equal(log.stored, null);
-  assert.deepEqual(log.updates.map((update) => update.status), ['failed']);
+  assert.deepEqual(result, { status: 'failed', reason: 'too-long', attempt: 1 });
+  assert.equal(log.stored, null, 'nothing is stored for a video that cannot be used');
+  assert.equal(log.updates[0].processing_error_code, 'too-long');
+  assert.match(log.updates[0].processing_error_detail, /^\d+s$/);
 });
 
-test('a video that cannot be read, or storage that is down, fails the upload instead of throwing', async () => {
-  const unreadable = fakes(Buffer.from('not a video'));
-  assert.deepEqual(
-    await finishVideo(claimed, { ...unreadable, mediaOptimizationService, thumbnailService }),
-    { status: 'failed', reason: 'error' },
-  );
-  assert.deepEqual(unreadable.log.updates.map((update) => update.status), ['failed']);
-
-  const down = fakes(Buffer.alloc(0));
-  down.mediaStorageService.downloadR2Object = async () => { throw new Error('R2 down'); };
-  assert.deepEqual(
-    await finishVideo(claimed, { ...down, mediaOptimizationService, thumbnailService }),
-    { status: 'failed', reason: 'error' },
-  );
-  assert.deepEqual(down.log.updates.map((update) => update.status), ['failed']);
+test('a failure is judged by what it was: hopeless, or worth another attempt', () => {
+  const judge = (message, step) => classifyFailure(Object.assign(new Error(message), { videoStep: step }));
+  assert.deepEqual(judge('Invalid data found when processing input', 'transcode'), { code: 'unreadable', permanent: true });
+  assert.deepEqual(judge('moov atom not found', 'transcode'), { code: 'unreadable', permanent: true });
+  assert.deepEqual(judge('Unable to determine video duration from media metadata', 'transcode'), { code: 'no-duration', permanent: true });
+  // A transcode killed by a restart, storage, and the database: all worth another attempt.
+  assert.deepEqual(judge('Command failed: ffmpeg terminated', 'transcode'), { code: 'transcode', permanent: false });
+  assert.deepEqual(judge('socket hang up', 'storage'), { code: 'storage', permanent: false });
+  assert.deepEqual(judge('invalid input syntax for type integer: "8.53"', 'database'), { code: 'database', permanent: false });
 });
 
 test('a picture that cannot be made does not lose a good video', async () => {
@@ -214,37 +253,87 @@ test('a picture that cannot be made does not lose a good video', async () => {
     supabaseAdmin, mediaStorageService, mediaOptimizationService,
     thumbnailService: { generateVideoThumbnail: async () => { throw new Error('no ffmpeg'); } },
   });
-  assert.deepEqual(result, { status: 'ready' });
+  assert.deepEqual(result, { status: 'ready', attempt: 1 });
   assert.equal(log.updates[0].status, 'ready');
   assert.equal(log.updates[0].thumbnail_key, null);
 });
 
-test('videos are finished one at a time, so a transcode never runs beside another', async () => {
+/** A queue holding `due` claimable videos, which records how it was asked. */
+function queue(due, work = async () => Buffer.alloc(0)) {
+  const waiting = due.slice();
+  const asked = [];
   let running = 0;
   let most = 0;
-  const slow = {
-    supabaseAdmin: fakes(Buffer.alloc(0)).supabaseAdmin,
+  const base = fakes(Buffer.alloc(0));
+  return {
+    ...base,
+    claims: asked,
+    peak: () => most,
+    left: () => waiting.length,
+    supabaseAdmin: {
+      ...base.supabaseAdmin,
+      rpc: async (name, params) => {
+        asked.push([name, params]);
+        const next = waiting.shift();
+        return { data: next ? [next] : [], error: null };
+      },
+    },
     mediaStorageService: {
-      downloadR2Object: async () => {
+      downloadR2Object: async (key) => {
         running += 1;
         most = Math.max(most, running);
-        await new Promise((resolve) => setTimeout(resolve, 20));
-        running -= 1;
-        return Buffer.alloc(0);
+        try { return await work(key); } finally { running -= 1; }
       },
       uploadR2Object: async () => {},
     },
-    mediaOptimizationService: { optimizeVideoBuffer: async () => ({ optimized: false, buffer: Buffer.alloc(0), mimeType: 'video/mp4' }) },
+    mediaOptimizationService: { optimizeVideoBuffer: async () => ({ optimized: false, buffer: Buffer.alloc(0), mimeType: 'video/mp4', durationSeconds: 3 }) },
     thumbnailService: { generateVideoThumbnail: async () => null },
   };
-  const runs = await Promise.all([
-    queueVideoFinalization(claimed, slow),
-    queueVideoFinalization(claimed, slow),
-    queueVideoFinalization(claimed, slow),
-  ]);
-  assert.equal(most, 1);
-  // Each one answers for itself; a failure does not stop the queue.
-  assert.deepEqual(runs.map((run) => run.status), ['failed', 'failed', 'failed']);
+}
+
+test('the queue takes the videos that are due, one at a time, and stops when there are none', async () => {
+  const due = [1, 2, 3].map((n) => ({ ...claimed, id: `${claimed.id.slice(0, -1)}${n}`, processing_attempts: 1 }));
+  const work = queue(due, async () => { await new Promise((resolve) => setTimeout(resolve, 15)); return Buffer.alloc(0); });
+  const result = await drainVideoQueue(work);
+
+  assert.deepEqual(result.outcomes.map((outcome) => outcome.status), ['ready', 'ready', 'ready']);
+  assert.equal(work.peak(), 1, 'a transcode never runs beside another');
+  // Asked four times: three videos, then the answer that there are no more.
+  assert.equal(work.claims.length, 4);
+  assert.deepEqual(work.claims[0], ['claim_due_video_finalization', { p_lease_seconds: 15 * 60, p_max_attempts: 3 }]);
+});
+
+test('a run finishes at most five videos, and leaves the rest to the next', async () => {
+  const due = Array.from({ length: 8 }, (unused, index) => ({ ...claimed, id: `${claimed.id.slice(0, -1)}${index}`, processing_attempts: 1 }));
+  const work = queue(due);
+  assert.equal((await drainVideoQueue(work)).finished, 5);
+  assert.equal(work.left(), 3);
+});
+
+test('starting the queue twice at once runs it once, and it comes back for what arrived meanwhile', async () => {
+  const work = queue([{ ...claimed, processing_attempts: 1 }],
+    async () => { await new Promise((resolve) => setTimeout(resolve, 10)); return Buffer.alloc(0); });
+  const first = pumpVideoQueue(work);
+  const second = pumpVideoQueue(work);
+  assert.equal(first, second, 'the second caller joins the run already going');
+  await first;
+  // One video, then the empty answer, then asked once more for the upload that
+  // prompted the second call: it is not left waiting for the timer.
+  assert.equal(work.claims.length, 3);
+});
+
+test('the work belongs to the server, not to a request: a timer runs the queue, and the claim is the only way in', () => {
+  const read = (...parts) => require('node:fs').readFileSync(path.join(__dirname, '..', ...parts), 'utf8');
+  const server = read('server.js');
+  assert.match(server, /scheduleJob\('Video finalization', \{ first: 15 \* 1000, every: 30 \* 1000 \}/,
+    'a video whose attempt was lost to a restart is picked up without anyone asking');
+  const routes = read('routes', 'videoRoutes.js');
+  assert.match(routes, /videoFinalization\.pumpVideoQueue\(\);/, 'the upload starts the queue and returns');
+  assert.doesNotMatch(routes, /queueVideoFinalization/, 'no second queue lives in the process');
+  const migration = read('migrations', '20261203_000113_durable_listing_media.sql');
+  assert.match(migration, /for update skip locked/, 'two instances cannot take the same video');
+  assert.match(migration, /grant execute on function public\.claim_due_video_finalization\(integer, integer\) to service_role;/);
+  assert.doesNotMatch(migration, /LISTING_MEDIA_NOT_READY/, 'publication no longer waits for media in flight');
 });
 
 test.after(async () => {
