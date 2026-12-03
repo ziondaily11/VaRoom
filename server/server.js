@@ -32,6 +32,7 @@ const adminMoney = require('./lib/adminMoney');
 const { scheduleJob } = require('./lib/jobHealth');
 const { refreshPostedDates } = require('./lib/listingLive');
 const { runFullCleanup } = require('./lib/videoCleanup');
+const { drainVideoQueue } = require('./lib/videoFinalization');
 const { MAX_JSON_BYTES, validateJsonPayload, ValidationError, uuid, text, number } = require('./lib/inputValidation');
 const { ERROR_CODES, sendError } = require('./lib/apiResponse');
 const { createBillingRoutes } = require('./routes/billingRoutes');
@@ -880,6 +881,14 @@ scheduleJob('Verification files', { first: 6 * 60 * 1000, every: 60 * 60 * 1000 
 scheduleJob('Verification holds', { first: 7 * 60 * 1000, every: 60 * 60 * 1000 },
   () => liftEndedHolds(supabaseAdmin),
   (count) => (count ? `Ended ${count} verification pause(s).` : null));
+
+// Listing videos waiting to be transcoded. `complete` starts one at once; this
+// is what picks up a video whose attempt was lost to a restart or a deploy, and
+// one waiting for another attempt (lib/videoFinalization.js).
+scheduleJob('Video finalization', { first: 15 * 1000, every: 30 * 1000 },
+  () => drainVideoQueue(),
+  (result) => (result && result.finished
+    ? `Finished ${result.finished} listing video(s): ${result.outcomes.map((outcome) => outcome.status).join(', ')}.` : null));
 
 // Unused video and media cleanup: once at start, then every VIDEO_CLEANUP_INTERVAL_HOURS.
 scheduleJob('Media cleanup', { first: 0, every: VIDEO_CLEANUP_INTERVAL_MS }, () => runFullCleanup());

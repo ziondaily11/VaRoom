@@ -1,21 +1,29 @@
 'use strict';
 
 // Finishing an uploaded listing video: everything that used to happen inside
-// the request the browser held open. A 60-second 1080p clip took about a
+// the request the browser held open. A 90-second 1080p clip takes about a
 // minute of ffmpeg on a fast machine, several on a shared one, and Vercel's
 // CDN gives the origin 120 seconds to start answering — so the host's upload
 // could fail at the edge while the server was still encoding.
 //
-// The request now claims the upload (status 'processing') and returns; this
-// finishes it from one download of the uploaded file, which feeds the probe,
-// the transcode and the thumbnail alike. The row ends at 'ready' or 'failed',
-// and the browser follows it with GET /properties/:id/videos/:mediaId.
+// The work is the database's, not a promise chain's. `complete` claims the
+// upload ('processing') and returns; this module claims the next due video
+// with a lease (claim_due_video_finalization), finishes it from one download
+// that feeds the probe, the transcode and the thumbnail alike, and ends the
+// row at 'ready' or 'failed'. Because the queue is a table:
 //
-// One video at a time: a transcode is the heaviest thing an instance does.
-// The photo copies have their own queue (lib/photoVariants.js), so a video
-// never holds up a photo or the other way round. If the process stops
-// mid-transcode the row stays 'processing' and the media cleanup marks it
-// failed (lib/videoCleanup.js cleanupStuckMediaRecords).
+//   - a deploy, a crash or a restart mid-transcode loses nothing: the lease
+//     expires and the next run picks the same video up, where a promise chain
+//     left the row at 'processing' until a two-hourly sweep failed it;
+//   - a failure that is worth trying again is tried again, after a minute,
+//     five, then twenty, instead of being terminal at the first attempt;
+//   - a failure that will never work (too long, not a video) stops at once and
+//     records why, so the host can be told something true;
+//   - two instances cannot both take the same video.
+//
+// Still one video at a time per instance: a transcode is the heaviest thing it
+// does. The photo copies have their own queue (lib/photoVariants.js), so a
+// video never holds up a photo or the other way round.
 
 const supabaseDefault = require('./supabaseClient');
 const storageDefault = require('./mediaStorageService');
@@ -23,8 +31,14 @@ const optimizationDefault = require('./mediaOptimizationService');
 const thumbnailDefault = require('./videoThumbnailService');
 const videoEntitlement = require('./videoEntitlement');
 
-/** Videos waiting to be finished, one after another. */
-let queueTail = Promise.resolve();
+/** Attempts a video gets before it is given up on. */
+const MAX_ATTEMPTS = 3;
+/** How long before the next attempt, by attempt number. */
+const RETRY_DELAYS_MS = [60 * 1000, 5 * 60 * 1000, 20 * 60 * 1000];
+/** How long one attempt may hold a video before another run may take it. */
+const LEASE_SECONDS = 15 * 60;
+/** Videos one run finishes before leaving the rest to the next. */
+const PER_RUN = 5;
 
 const positive = (value) => (Number.isInteger(value) && value > 0 ? value : null);
 /**
@@ -35,17 +49,78 @@ const positive = (value) => (Number.isInteger(value) && value > 0 ? value : null
  */
 const wholeSeconds = (value) => (Number.isFinite(value) && value > 0 ? Math.max(1, Math.round(value)) : null);
 
+/** Tags what an error happened in, so a failure can be judged. */
+async function during(code, work) {
+  try {
+    return await work();
+  } catch (error) {
+    const tagged = error instanceof Error ? error : new Error(String(error));
+    if (!tagged.videoStep) tagged.videoStep = code;
+    throw tagged;
+  }
+}
+
 /**
- * Marks a claimed upload failed, so the host can try again and the quota it
- * holds is released. Only a row still 'processing' is touched.
+ * What ffmpeg says about a file whose own contents are the problem. Only these:
+ * anything about the machine ffmpeg ran on (a temporary directory, a killed
+ * process, a full disk) must be tried again, not held against the video.
  */
-function markFailed(supabaseAdmin, claimed) {
+const UNUSABLE = [
+  /invalid data found/i, /moov atom not found/i, /does not contain any stream/i,
+  /unknown format/i, /unsupported codec/i, /could not find codec parameters/i,
+];
+
+/**
+ * Why a video could not be finished, and whether another attempt could help.
+ * A file that is not a video, or is too long, is hopeless however often it is
+ * tried; storage, ffmpeg and the database are not, so those are tried again.
+ */
+function classifyFailure(error) {
+  const message = `${(error && error.message) || error} ${(error && error.stderr) || ''}`;
+  const step = (error && error.videoStep) || 'transcode';
+  if (step === 'transcode' && UNUSABLE.some((pattern) => pattern.test(message))) {
+    return { code: 'unreadable', permanent: true };
+  }
+  if (step === 'transcode' && /duration/i.test(message)) return { code: 'no-duration', permanent: true };
+  return { code: step, permanent: false };
+}
+
+const shortly = (value) => String(value || '').replace(/\s+/g, ' ').slice(0, 200);
+
+/**
+ * Writes to the one row this attempt holds, and only while it is still being
+ * finished: a listing deleted, or a video removed, meanwhile is left alone.
+ */
+function writeToClaimed(supabaseAdmin, claimed, values) {
   return supabaseAdmin.from('property_media')
-    .update({ status: 'failed', updated_at: new Date().toISOString() })
+    .update({ ...values, updated_at: new Date().toISOString() })
     .eq('id', claimed.id).eq('property_id', claimed.property_id).eq('host_id', claimed.host_id)
     .eq('upload_id', claimed.upload_id).eq('media_type', 'video').eq('status', 'processing')
     .is('deleted_at', null)
     .select('id').maybeSingle();
+}
+
+/**
+ * Gives up on a video: the host can try again, and the place it holds among
+ * the listing's videos is released. Only a row still 'processing' is touched.
+ */
+function markFailed(supabaseAdmin, claimed, failure = {}) {
+  return writeToClaimed(supabaseAdmin, claimed, {
+    status: 'failed',
+    processing_started_at: null,
+    processing_error_code: failure.code || null,
+    processing_error_detail: failure.detail || null,
+  });
+}
+
+/** Leaves the video in the queue for another attempt, and says when. */
+function scheduleRetry(supabaseAdmin, claimed, failure, delayMs) {
+  return writeToClaimed(supabaseAdmin, claimed, {
+    processing_started_at: null,
+    next_attempt_at: new Date(Date.now() + delayMs).toISOString(),
+    processing_error_code: failure.code || null,
+    processing_error_detail: failure.detail || null,
+  });
 }
 
 /**
@@ -58,24 +133,29 @@ async function finishVideo(claimed, {
   mediaOptimizationService = optimizationDefault,
   thumbnailService = thumbnailDefault,
   maxDurationSeconds = videoEntitlement.VIDEO_MAX_DURATION_SECONDS,
+  maxAttempts = MAX_ATTEMPTS,
 } = {}) {
+  const attempt = Math.max(1, Number(claimed.processing_attempts) || 1);
+  /** A failure this attempt cannot get past. */
+  const give = async (failure) => {
+    await markFailed(supabaseAdmin, claimed, failure);
+    return { status: 'failed', reason: failure.code, attempt };
+  };
   try {
-    const original = await mediaStorageService.downloadR2Object(claimed.storage_key);
-    const result = await mediaOptimizationService.optimizeVideoBuffer(original, claimed.mime_type || 'video/mp4');
+    const original = await during('storage', () => mediaStorageService.downloadR2Object(claimed.storage_key));
+    const result = await during('transcode', () => mediaOptimizationService.optimizeVideoBuffer(original, claimed.mime_type || 'video/mp4'));
 
     if (!result || !Number.isFinite(result.durationSeconds) || result.durationSeconds <= 0) {
-      await markFailed(supabaseAdmin, claimed);
-      return { status: 'failed', reason: 'duration-unknown' };
+      return give({ code: 'no-duration' });
     }
     if (result.durationSeconds > maxDurationSeconds) {
-      await markFailed(supabaseAdmin, claimed);
-      return { status: 'failed', reason: 'too-long' };
+      return give({ code: 'too-long', detail: `${Math.round(result.durationSeconds)}s` });
     }
 
     // The transcode is what makes the video playable everywhere (a phone's
     // HEVC recording is not), so its result is always what is stored.
     if (result.optimized) {
-      await mediaStorageService.uploadR2Object(claimed.storage_key, result.buffer, result.mimeType);
+      await during('storage', () => mediaStorageService.uploadR2Object(claimed.storage_key, result.buffer, result.mimeType));
     }
 
     // From the finished bytes, so the picture matches the video that plays. A
@@ -87,44 +167,93 @@ async function finishVideo(claimed, {
       console.error('Video thumbnail generation failed:', error.message || error);
     }
 
-    const { data: ready, error: updateError } = await supabaseAdmin.from('property_media')
-      .update({
-        status: 'ready',
-        duration_seconds: wholeSeconds(result.durationSeconds),
-        width: positive(result.width),
-        height: positive(result.height),
-        file_size_bytes: result.buffer.length,
-        mime_type: result.mimeType || claimed.mime_type,
-        thumbnail_key: thumbnailKey,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', claimed.id).eq('property_id', claimed.property_id).eq('host_id', claimed.host_id)
-      .eq('upload_id', claimed.upload_id).eq('media_type', 'video').eq('status', 'processing')
-      .is('deleted_at', null)
-      .select('id').maybeSingle();
-    if (updateError) throw updateError;
+    const { data: ready, error: updateError } = await during('database', () => writeToClaimed(supabaseAdmin, claimed, {
+      status: 'ready',
+      duration_seconds: wholeSeconds(result.durationSeconds),
+      width: positive(result.width),
+      height: positive(result.height),
+      file_size_bytes: result.buffer.length,
+      mime_type: result.mimeType || claimed.mime_type,
+      thumbnail_key: thumbnailKey,
+      processing_started_at: null,
+      processing_error_code: null,
+      processing_error_detail: null,
+    }));
+    if (updateError) throw Object.assign(new Error(updateError.message || 'The finished video could not be recorded'), { videoStep: 'database' });
     // Gone or deleted while it was being finished: nothing to report.
-    if (!ready) return { status: 'abandoned' };
-    return { status: 'ready' };
+    if (!ready) return { status: 'abandoned', attempt };
+    return { status: 'ready', attempt };
   } catch (error) {
-    console.error('Finishing the video upload failed:', error.message || error);
+    const failure = { ...classifyFailure(error), detail: shortly(error && error.message) };
+    const retries = failure.permanent ? false : attempt < maxAttempts;
+    console.error(`Finishing the video upload ${retries ? 'failed, and will be tried again' : 'failed'} (${failure.code}, attempt ${attempt}):`,
+      error.message || error);
     try {
-      await markFailed(supabaseAdmin, claimed);
-    } catch (failError) {
-      console.error('The failed video upload could not be marked:', failError.message || failError);
+      if (retries) {
+        await scheduleRetry(supabaseAdmin, claimed, failure, RETRY_DELAYS_MS[Math.min(attempt, RETRY_DELAYS_MS.length) - 1]);
+        return { status: 'retry', reason: failure.code, attempt };
+      }
+      await markFailed(supabaseAdmin, claimed, failure);
+    } catch (writeError) {
+      console.error('The video upload state could not be recorded:', writeError.message || writeError);
     }
-    return { status: 'failed', reason: 'error' };
+    return { status: 'failed', reason: failure.code, attempt };
   }
 }
 
 /**
- * Queues a claimed video behind the ones already waiting. Returns when this
- * video is finished (for tests and scripts); callers in a request do not wait.
+ * Finishes the videos that are due now, one at a time, up to `perRun`. A video
+ * another instance holds, or one waiting for its next attempt, is left alone.
  */
-function queueVideoFinalization(claimed, options = {}) {
-  const run = queueTail.then(() => finishVideo(claimed, options));
-  queueTail = run.catch(() => undefined);
-  return run;
+async function drainVideoQueue(options = {}) {
+  const { supabaseAdmin = supabaseDefault, perRun = PER_RUN, maxAttempts = MAX_ATTEMPTS, leaseSeconds = LEASE_SECONDS } = options;
+  const outcomes = [];
+  for (let taken = 0; taken < perRun; taken += 1) {
+    const { data, error } = await supabaseAdmin.rpc('claim_due_video_finalization', {
+      p_lease_seconds: leaseSeconds, p_max_attempts: maxAttempts,
+    });
+    if (error) throw new Error(`Unable to claim a video to finish: ${error.message || error}`);
+    const claimed = Array.isArray(data) ? data[0] : data;
+    if (!claimed || !claimed.id) break;
+    outcomes.push(await finishVideo(claimed, options));
+  }
+  return { finished: outcomes.length, outcomes };
 }
 
-module.exports = { queueVideoFinalization, finishVideo };
+let running = null;
+let askedAgain = false;
+
+/**
+ * Runs the queue now, without waiting for the timer: what `complete` calls so
+ * an upload starts being finished at once. One run at a time per process; an
+ * upload that arrives during a run is taken by the same run before it ends.
+ */
+function pumpVideoQueue(options = {}) {
+  if (running) {
+    askedAgain = true;
+    return running;
+  }
+  running = (async () => {
+    try {
+      do {
+        askedAgain = false;
+        await drainVideoQueue(options);
+      } while (askedAgain);
+    } catch (error) {
+      console.error('The video queue could not be run:', error.message || error);
+    } finally {
+      running = null;
+    }
+  })();
+  return running;
+}
+
+module.exports = {
+  finishVideo,
+  drainVideoQueue,
+  pumpVideoQueue,
+  classifyFailure,
+  MAX_ATTEMPTS,
+  RETRY_DELAYS_MS,
+  LEASE_SECONDS,
+};

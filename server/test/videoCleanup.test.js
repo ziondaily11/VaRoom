@@ -59,8 +59,8 @@ test('stale uploads are failed while recent uploads keep their reservation', asy
   const result = await cleanupStuckMediaRecords();
   assert.equal(result.count, 2);
   assert.deepEqual(updates.map(({ id, status, values }) => ({ id, status, values })), [
-    { id: 'abandoned', status: 'pending', values: { status: 'failed' } },
-    { id: 'uploaded-but-abandoned', status: 'uploading', values: { status: 'failed' } },
+    { id: 'abandoned', status: 'pending', values: { status: 'failed', processing_error_code: 'abandoned', processing_started_at: null } },
+    { id: 'uploaded-but-abandoned', status: 'uploading', values: { status: 'failed', processing_error_code: 'abandoned', processing_started_at: null } },
   ]);
   assert.ok(updates.every((update) => Boolean(update['lte:updated_at'])));
 });
@@ -74,7 +74,7 @@ test('stale processing records expire even when the source object remains', asyn
   assert.equal(result.count, 1);
   assert.equal(updates[0].id, 'stuck-processing');
   assert.equal(updates[0].status, 'processing');
-  assert.deepEqual(updates[0].values, { status: 'failed' });
+  assert.deepEqual(updates[0].values, { status: 'failed', processing_error_code: 'abandoned', processing_started_at: null });
 });
 
 test('cleanup does not overwrite a lifecycle transition that won the race', async () => {
@@ -85,5 +85,5 @@ test('cleanup does not overwrite a lifecycle transition that won the race', asyn
   const result = await cleanupStuckMediaRecords();
   assert.equal(result.count, 0);
   assert.equal(updates[0].status, 'processing');
-  assert.deepEqual(updates[0].values, { status: 'failed' });
+  assert.deepEqual(updates[0].values, { status: 'failed', processing_error_code: 'abandoned', processing_started_at: null });
 });

@@ -192,7 +192,10 @@ async function withServer(options, run) {
     contentLength: 100,
     contentType: 'video/mp4',
   });
-  videoFinalization.queueVideoFinalization = (claimed) => {
+  // The route claims the upload and starts the queue; the queue's own work is
+  // what this harness runs, on the row the claim returns.
+  videoFinalization.pumpVideoQueue = () => {
+    const claimed = { ...mediaRecord, status: 'processing', processing_attempts: 1 };
     finalizations++;
     finalization = (async () => {
       if (options.optimizationDelay) await new Promise((resolve) => setTimeout(resolve, options.optimizationDelay));
@@ -326,7 +329,7 @@ test('allows initialization below the video-count limit', async () => {
           assert.equal(initialized.status, 200);
           const completed = await completeUpload(state.send, undefined, initialized.body.uploadId, initialized.body.mediaId);
           assert.equal(completed.status, 202);
-          assert.deepEqual(await state.settled(), { status: 'ready' });
+          assert.deepEqual(await state.settled(), { status: 'ready', attempt: 1 });
         });
       });
     }
@@ -372,7 +375,7 @@ test('a video longer than the limit is refused, whatever duration the client rep
       // which happens after the answer.
       const response = await completeUpload(state.send, reported, initialized.body.uploadId, initialized.body.mediaId);
       assert.equal(response.status, 202);
-      assert.deepEqual(await state.settled(), { status: 'failed', reason: 'too-long' });
+      assert.deepEqual(await state.settled(), { status: 'failed', reason: 'too-long', attempt: 1 });
       assert.equal(state.recordStatus, 'failed');
       assert.equal(state.storedBytes, null, 'nothing a listing could show was stored');
     });
@@ -389,7 +392,7 @@ test('the upload answers as soon as the file is there, and the video is finished
     assert.equal(response.body.status, 'processing');
     assert.equal(state.finalizations, 1);
 
-    assert.deepEqual(await state.settled(), { status: 'ready' });
+    assert.deepEqual(await state.settled(), { status: 'ready', attempt: 1 });
     assert.equal(state.recordStatus, 'ready');
     assert.equal(state.savedDuration, 3, 'the duration the probe found, not the one the browser reported');
     assert.deepEqual(state.storedBytes, { key: 'videos/test/original.mp4', size: 80, type: 'video/mp4' },
@@ -452,7 +455,7 @@ test('finishing a video cannot overwrite a lifecycle change made while it ran', 
   await withServer({ changeStateBeforeReady: 'failed', actualDuration: 3 }, async (state) => {
     const response = await completeUpload(state.send);
     assert.equal(response.status, 202);
-    assert.deepEqual(await state.settled(), { status: 'abandoned' });
+    assert.deepEqual(await state.settled(), { status: 'abandoned', attempt: 1 });
     assert.equal(state.recordStatus, 'failed', 'what happened to the row meanwhile stands');
   });
 });
@@ -465,7 +468,7 @@ test('concurrent completion requests claim and hand off a video only once', asyn
     ]);
     assert.deepEqual(results.map((result) => result.status).sort(), [202, 409]);
     assert.equal(state.finalizations, 1);
-    assert.deepEqual(await state.settled(), { status: 'ready' });
+    assert.deepEqual(await state.settled(), { status: 'ready', attempt: 1 });
     assert.equal(state.recordStatus, 'ready');
   });
 });
