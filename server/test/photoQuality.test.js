@@ -16,15 +16,18 @@ const realPhoto = path.join(client, 'public', 'assets', 'apartment-interior.png'
 test('a real photo passes; too small, too blurry or not a photo is refused', async () => {
   const photo = await sharp(realPhoto).resize(2000).jpeg().toBuffer();
   assert.equal(await photoProblem(photo), null);
-  assert.match(await photoProblem(await sharp(photo).resize(800).toBuffer()), /too small \(800×450\)\. Use a photo at least 1080 pixels/);
+  assert.match(await photoProblem(await sharp(photo).resize(800).toBuffer()), /too small \(800×450\)\. Use a photo at least 600 pixels/);
   assert.match(await photoProblem(await sharp(photo).blur(16).toBuffer()), /too blurry/);
   assert.match(await photoProblem(Buffer.from('not a photo')), /not a photo we can read/);
   // A portrait phone photo is judged on its shortest side: 1125×2000 passes.
   assert.equal(await photoProblem(await sharp(photo).rotate(90).toBuffer()), null);
   // The feed crops to the stage width, so a photo wide enough but not tall enough is refused
   // even though its longest side is far over the floor.
-  assert.match(await photoProblem(await sharp(photo).resize(1600, 900, { fit: 'fill' }).toBuffer()),
-    /too small \(1600×900\)\. Use a photo at least 1080 pixels on its shortest side/);
+  assert.match(await photoProblem(await sharp(photo).resize(1600, 500, { fit: 'fill' }).toBuffer()),
+    /too small \(1600×500\)\. Use a photo at least 600 pixels on its shortest side/);
+  // A WhatsApp-forwarded photo, which is what hosts mostly have, is kept: 736x1308 is the
+  // largest on the platform and a 1080 floor refused every one of them.
+  assert.equal(await photoProblem(await sharp(photo).resize(736, 1308, { fit: 'fill' }).toBuffer()), null);
 });
 
 test('the server and the browser use the same measure and limits', () => {

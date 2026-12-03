@@ -8,7 +8,9 @@
 
 const sharp = require('sharp');
 
-const MIN_SHORT_SIDE = 1080;
+// The shortest side fills the card (the feed crops to the stage width, ~706px
+// at its widest). Kept in step with lib/listWizard/photoQuality.ts.
+const MIN_SHORT_SIDE = 600;
 const BLURRY = 30;
 const MEASURE_SIDE = 512;
 

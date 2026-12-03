@@ -30,7 +30,7 @@ test('the rules', () => {
   assert.equal(pq.minPhotosFor(false), 5);
   assert.equal(pq.PHOTO_RULES.maxMedia, 8);
   assert.equal(pq.PHOTO_RULES.maxVideos, 2);
-  assert.equal(pq.PHOTO_RULES.minShortSide, 1080, 'measured on the short side: the feed crops to the stage width');
+  assert.equal(pq.PHOTO_RULES.minShortSide, 600, 'measured on the short side: the feed crops to the stage width');
 });
 
 test('a good photo is kept; too small, blurry or the same photo again is refused', () => {
@@ -40,7 +40,7 @@ test('a good photo is kept; too small, blurry or the same photo again is refused
   assert.deepEqual(kept.notes, []);
   assert.match(kept.hash, /^[0-9a-f]{16}$/);
 
-  assert.match(pq.judgePhoto('tiny.jpg', image(256, 170, detailed, { width: 900, height: 600 }), []).refused, /"tiny\.jpg" is too small \(900×600\)/);
+  assert.match(pq.judgePhoto('tiny.jpg', image(256, 170, detailed, { width: 700, height: 450 }), []).refused, /"tiny\.jpg" is too small \(700×450\)/);
   assert.match(pq.judgePhoto('soup.jpg', image(256, 170, smooth), []).refused, /"soup\.jpg" is too blurry/);
   assert.match(pq.judgePhoto('again.jpg', good, [kept.hash]).refused, /"again\.jpg" is the same photo as one you've already added/);
   assert.equal(pq.judgePhoto('other.jpg', image(256, 170, (x, y) => detailed(y, x)), [kept.hash]).refused, null, 'a different photo');

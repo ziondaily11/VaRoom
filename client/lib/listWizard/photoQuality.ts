@@ -14,8 +14,15 @@ export const PHOTO_RULES = {
   /** Photos and videos together. */
   maxMedia: 8,
   maxVideos: 2,
-  /** Shortest side, in pixels. The feed crops to the stage width, so the short side is the one that has to be sharp; 1080 is what phones and Instagram produce. */
-  minShortSide: 1080,
+  /**
+   * Shortest side, in pixels. The feed crops to the stage width, so the short
+   * side is the one that fills the card. The widest stage is ~706px, so 600 is
+   * about a 1.18x upscale at worst: enough to turn away thumbnails, icons and
+   * small screenshots without turning away the photos hosts actually have
+   * (measured in production: 600 to 736 on the short side, averaging 724).
+   * Softness is the sharpness check's job, not this one's.
+   */
+  minShortSide: 600,
   /** Refused below this sharpness; noted as soft below the next. */
   blurry: 30,
   soft: 100,
