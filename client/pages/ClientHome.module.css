@@ -696,7 +696,8 @@
 .carousel {
   --feed-media-ratio: 4 / 5;
   --feed-slide-gap: 0px;
-  --feed-slide-peek: 0px;
+  /* How much of the next slide shows, as a share of one slide. */
+  --feed-slide-peek: 0;
   --feed-slide-width: 100%;
   width: calc(100% - 8px);
 }
@@ -717,19 +718,19 @@
   .carousel {
     --feed-media-max-height: 62vh;
     --feed-slide-gap: 4px;
-    --feed-slide-peek: 56px;
+    --feed-slide-peek: 0.5;
     /* Never wider than the stage that clips it: on a tall, narrow window the
        cap alone comes out larger than the column. There the photo simply
        fills the stage and nothing peeks, as it did before. */
     --feed-slide-width: min(100%, calc(var(--feed-media-max-height) * var(--feed-media-ratio)));
-    width: min(calc(100% - 8px), calc(var(--feed-media-max-height) * var(--feed-media-ratio) + var(--feed-slide-gap) + var(--feed-slide-peek)));
+    width: min(calc(100% - 8px), calc(var(--feed-media-max-height) * var(--feed-media-ratio) * (1 + var(--feed-slide-peek)) + var(--feed-slide-gap)));
   }
 
   /* A lone photo has nothing to peek at: the stage stops at the slide rather
      than leaving a strip of empty black beside it. */
   .carousel.singleMedia {
     --feed-slide-gap: 0px;
-    --feed-slide-peek: 0px;
+    --feed-slide-peek: 0;
   }
 }
 
@@ -786,11 +787,13 @@
   border-radius: 12px;
 }
 
+/* Pinned inside the photo, not the stage: the stage runs on past the photo
+   to show the peek, and the counter belongs to the picture it counts. */
 .mediaIndex {
   position: absolute;
   z-index: 2;
   top: 0.7rem;
-  right: 0.7rem;
+  right: calc(100% - var(--feed-slide-width) + 0.7rem);
   padding: 0.28rem 0.6rem;
   border-radius: 999px;
   background: rgba(26, 18, 16, 0.68);
@@ -801,11 +804,12 @@
   backdrop-filter: blur(6px);
 }
 
+/* Centred on the photo rather than the stage, for the same reason. */
 .mediaDots {
   position: absolute;
   z-index: 3;
   bottom: 0.65rem;
-  left: 50%;
+  left: calc(var(--feed-slide-width) / 2);
   display: flex;
   min-height: 16px;
   align-items: center;
@@ -871,7 +875,7 @@
    sitting on the photo. Phones have no peek, so it stays inside the slide. */
 @media (min-width: 861px) {
   .next {
-    right: calc((var(--feed-slide-peek) - 34px) / 2);
+    right: calc((100% - var(--feed-slide-width) - var(--feed-slide-gap) - 34px) / 2);
   }
 }
 
