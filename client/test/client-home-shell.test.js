@@ -117,6 +117,19 @@ test('native Client Home crops photos to one shape, and keeps the skeleton and f
   assert.match(styles, /\.carousel\.singleMedia \{\s*--feed-slide-gap: 0px;\s*--feed-slide-peek: 0;/);
   // One step is a slide plus the gutter, which stops being the stage's width once it peeks.
   assert.match(styles, /translateX\(calc\(-1 \* var\(--active, 0\) \* \(var\(--feed-slide-width\) \+ var\(--feed-slide-gap\)\)\)\)/);
+  // The last slide has no next slide to peek, so it parks against the right edge and the
+  // one before it peeks on the left instead of leaving the stage ending on empty space.
+  // The shift is the stage's spare width, so it is zero wherever nothing peeks.
+  assert.match(styles, /\.carousel\.atEnd \.slideTrack \{\s*transform: translateX\(calc\(-1 \* var\(--active, 0\) \* \(var\(--feed-slide-width\) \+ var\(--feed-slide-gap\)\) \+ 100% - var\(--feed-slide-width\)\)\)/);
+  // There the overlays move across with the photo they belong to.
+  assert.match(styles, /\.carousel\.atEnd \.mediaIndex \{\s*right: 0\.7rem/);
+  assert.match(styles, /\.carousel\.atEnd \.mediaDots \{\s*left: calc\(100% - var\(--feed-slide-width\) \/ 2\)/);
+  // Each arrow centres in the peek it brings in, and never leaves the stage when there is none.
+  assert.match(styles, /\.carousel\.atEnd \.previous \{\s*left: max\(0\.65rem, calc\(\(100% - var\(--feed-slide-width\) - var\(--feed-slide-gap\) - 34px\) \/ 2\)\)/);
+  assert.match(styles, /\.next \{\s*right: max\(0\.65rem, calc\(\(100% - var\(--feed-slide-width\) - var\(--feed-slide-gap\) - 34px\) \/ 2\)\)/);
+  // An arrow pointing past the ends has nothing to show, so it is not rendered there.
+  assert.match(source, /activeIndex > 0 && <button[^>]*aria-label="Previous photo"/);
+  assert.match(source, /!atEnd && <button[^>]*aria-label="Next photo"/);
   assert.match(styles, /\.listingImage \{[\s\S]*?object-fit: cover/);
   // The blurred backdrop filled the letterbox gaps a per-listing fit left behind; both are gone.
   assert.doesNotMatch(source, /mediaAmbient|calculateMediaFrames|safeCssUrl/);

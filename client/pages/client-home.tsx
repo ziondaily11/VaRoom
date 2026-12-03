@@ -287,6 +287,8 @@ function Gallery({
   const slides: Array<{ key: string; photo?: typeof media[number]; photoIndex: number }> = media.map((photo, index) => ({ key: photo.url, photo, photoIndex: index }));
   if (video && videoIndex >= 0) slides.splice(videoIndex, 0, { key: `video:${video.url}`, photoIndex: -1 });
   const changeIndex = (next: number) => setActiveIndex(Math.max(0, Math.min(slides.length - 1, next)));
+  // On the last slide the peek flips to the left, so the stage never ends on empty space.
+  const atEnd = slides.length > 1 && activeIndex === slides.length - 1;
   const onPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (pointerStart.current === null) return;
     const delta = event.clientX - pointerStart.current;
@@ -360,7 +362,7 @@ function Gallery({
   return (
     <div
       ref={stage}
-      className={`${styles.mediaStage} ${styles.carousel} ${slides.length === 1 ? styles.singleMedia : ''}`}
+      className={`${styles.mediaStage} ${styles.carousel} ${slides.length === 1 ? styles.singleMedia : ''} ${atEnd ? styles.atEnd : ''}`}
       onPointerDown={(event) => {
         if ((event.target as HTMLElement).closest('button')) return;
         pointerStart.current = event.clientX;
@@ -418,8 +420,8 @@ function Gallery({
       {slides.length > 1 && (
         <>
           <span className={styles.mediaIndex}>{activeIndex + 1}/{slides.length}</span>
-          <button type="button" className={`${styles.carouselArrow} ${styles.previous}`} aria-label="Previous photo" onClick={() => changeIndex(activeIndex - 1)}>‹</button>
-          <button type="button" className={`${styles.carouselArrow} ${styles.next}`} aria-label="Next photo" onClick={() => changeIndex(activeIndex + 1)}>›</button>
+          {activeIndex > 0 && <button type="button" className={`${styles.carouselArrow} ${styles.previous}`} aria-label="Previous photo" onClick={() => changeIndex(activeIndex - 1)}>‹</button>}
+          {!atEnd && <button type="button" className={`${styles.carouselArrow} ${styles.next}`} aria-label="Next photo" onClick={() => changeIndex(activeIndex + 1)}>›</button>}
           <div className={styles.mediaDots} aria-label="Choose photo">
             {slides.map((slide, index) => (
               <button

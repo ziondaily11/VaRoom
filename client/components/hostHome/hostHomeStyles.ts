@@ -677,7 +677,7 @@ export const HOST_HOME_STYLES = `
   /* Centred in the peek, so it points at the slide it brings in instead of
      sitting on the photo. Phones have no peek, so it stays inside the slide. */
   @media (min-width:861px){
-    .host-home-page #feed-list.discover-media-feed .media-carousel-arrow.next{ right:calc((100% - var(--feed-slide-width) - var(--feed-slide-gap) - 34px) / 2); }
+    .host-home-page #feed-list.discover-media-feed .media-carousel-arrow.next{ right:max(.65rem, calc((100% - var(--feed-slide-width) - var(--feed-slide-gap) - 34px) / 2)); }
   }
   @media (hover:hover) and (pointer:fine){ .host-home-page .media-carousel:not(.single-media) .media-carousel-arrow{ display:grid; } }
   .host-home-page .card-video{ position:relative; border-radius:12px; border:1px solid var(--line); overflow:hidden; margin-bottom:.65rem; background:#000; }
@@ -744,6 +744,18 @@ export const HOST_HOME_STYLES = `
     .host-home-page #feed-list.discover-media-feed .media-carousel.single-media{
       --feed-slide-gap:0px; --feed-slide-peek:0;
     }
+    /* The last slide has nothing after it, so its peek would be an empty strip.
+       Park the photo against the stage's right edge instead and let the slide
+       before it peek on the left: {peek}{photo} rather than {photo}{empty}. The
+       shift is the stage's spare width, which is zero wherever nothing peeks. */
+    .host-home-page #feed-list.discover-media-feed .media-carousel.at-end .media-slide-track{
+      transform:translateX(calc(-1 * var(--active, 0) * (var(--feed-slide-width) + var(--feed-slide-gap)) + 100% - var(--feed-slide-width) + var(--drag, 0px)));
+    }
+    /* The photo's overlays move across with it, and the arrow that is left
+       centres in the peek, which is now on the other side. */
+    .host-home-page #feed-list.discover-media-feed .media-carousel.at-end .media-index-pill{ right:.7rem; }
+    .host-home-page #feed-list.discover-media-feed .media-carousel.at-end .media-dots{ left:calc(100% - var(--feed-slide-width) / 2); }
+    .host-home-page #feed-list.discover-media-feed .media-carousel.at-end .media-carousel-arrow.prev{ left:max(.65rem, calc((100% - var(--feed-slide-width) - var(--feed-slide-gap) - 34px) / 2)); }
   }
   .host-home-page #feed-list.discover-media-feed .card-video{
     width:var(--discover-media-width, calc(100% - var(--discover-content-inset))); height:var(--discover-media-height, auto);

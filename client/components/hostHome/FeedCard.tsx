@@ -113,6 +113,8 @@ function PhotoCarousel({ listing, photos, priority, videoAt }: {
   const goTo = (index: number) => setActive(Math.max(0, Math.min(count - 1, index)));
   const markLoaded = (index: number) => setLoaded((set) => (set.has(index) ? set : new Set(set).add(index)));
   const single = count === 1;
+  // On the last slide the peek flips to the left, so the stage never ends on empty space.
+  const atEnd = active === count - 1;
   // The track steps by a slide plus the gutter (CSS holds both, since the peek
   // makes them differ from the stage's width); the drag rides on top in pixels.
   const trackStyle = {
@@ -155,7 +157,7 @@ function PhotoCarousel({ listing, photos, priority, videoAt }: {
   }
   return (
     <div
-      className="media-carousel"
+      className={`media-carousel${atEnd ? ' at-end' : ''}`}
       data-listing-id={listing.id}
       data-photo-count={count}
       data-discover-active-index={active}
@@ -181,8 +183,8 @@ function PhotoCarousel({ listing, photos, priority, videoAt }: {
       onPointerLeave={() => { if (dragging.current) { dragging.current = false; setDrag(null); } }}
     >
       <div className="media-index-pill">{active + 1}/{count}</div>
-      <button type="button" className="media-carousel-arrow prev" data-carousel-prev="" aria-label="Previous photo" onClick={() => goTo(active - 1)}>‹</button>
-      <button type="button" className="media-carousel-arrow next" data-carousel-next="" aria-label="Next photo" onClick={() => goTo(active + 1)}>›</button>
+      {active > 0 && <button type="button" className="media-carousel-arrow prev" data-carousel-prev="" aria-label="Previous photo" onClick={() => goTo(active - 1)}>‹</button>}
+      {!atEnd && <button type="button" className="media-carousel-arrow next" data-carousel-next="" aria-label="Next photo" onClick={() => goTo(active + 1)}>›</button>}
       <div className="media-slide-track" style={trackStyle}>{slides}</div>
       <div className="media-dots">
         {slides.map((_, index) => <span key={index} className={`media-dot ${index === active ? 'active' : ''}`} data-index={index} onClick={() => goTo(index)} />)}
