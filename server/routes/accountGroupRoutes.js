@@ -72,7 +72,7 @@ async function removeAccountGroupUser(admin, currentUser, removedUserId) {
 function linkFailure(error) {
   const message = String(error && error.message || '');
   if (message.includes('account_group_limit_reached')) {
-    return { status: 409, error: 'Account limit reached (3/3). This group cannot include another account.' };
+    return { status: 409, error: 'Account limit reached (3/3), counting linked accounts not signed in on this browser. Remove one where it’s signed in, then try again.' };
   }
   if (message.includes('invalid_account_group_members')) {
     return { status: 400, error: 'Choose two different authenticated accounts.' };

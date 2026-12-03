@@ -506,10 +506,10 @@ export function LoginAccountsSection({ userId, onBack, onDelete, notify, onLogou
         </div>
       </div>
       <dialog className="delete-account-dialog" ref={removeDialog} aria-labelledby="remove-linked-account-title" onClose={() => setRemoving(null)}>
-        <h2 id="remove-linked-account-title">Remove saved account?</h2>
+        <h2 id="remove-linked-account-title">Remove linked account?</h2>
         <p>{removing
-          ? `Removes ${name} from this dashboard only. The account and its data aren’t deleted.`
-          : 'Removes it from this dashboard only. The account and its data aren’t deleted.'}</p>
+          ? `Unlinks ${name} from this account on every device. The account and its data aren’t deleted.`
+          : 'Unlinks it from this account on every device. The account and its data aren’t deleted.'}</p>
         <div className="delete-account-actions">
           <button type="button" className="btn btn-ghost" onClick={() => removeDialog.current?.close?.()}>Cancel</button>
           <button type="button" className="btn btn-danger" onClick={confirmRemove}>Remove account</button>

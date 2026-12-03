@@ -303,9 +303,9 @@ test('Settings keeps saved-account removal separate from permanent account delet
   // Native Settings (outside this group): wording and which button shows for which row.
   const settingsCode = read('components', 'settings', 'SettingsSections.tsx');
   const settingsLib = read('lib', 'settings', 'settings.ts');
-  assert.match(settingsCode, /Remove saved account\?/);
+  assert.match(settingsCode, /Remove linked account\?/);
   assert.match(settingsCode, /Remove account/);
-  assert.match(settingsCode, /from this dashboard only\. The account and its data aren’t deleted\./);
+  assert.match(settingsCode, /from this account on every device\. The account and its data aren’t deleted\./);
   assert.match(settingsCode, /removeLinkedAccount\(getSupabaseClient\(\), account\.id\)/);
   const accountRow = settingsCode.slice(settingsCode.indexOf('const row = (account: LinkedAccount, isActive: boolean)'), settingsCode.indexOf('const name = removing'));
   assert.match(accountRow, /\{!isActive && \([\s\S]*?Remove account/);

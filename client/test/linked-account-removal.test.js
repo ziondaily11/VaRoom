@@ -144,7 +144,7 @@ test('X/Y/Z -> remove X -> Y/Z -> link K -> Y/Z/K, across browsers and fresh log
   assert.deepEqual(xFresh.ids(), ['x']);
   const zBrowserWithStaleStorage = createBrowser(backend, 'z', new Map([['varoom_linked_accounts', JSON.stringify([stored('x'), stored('z')])]]));
   await zBrowserWithStaleStorage.api.loadLinkedAccounts(zBrowserWithStaleStorage.client);
-  assert.deepEqual(zBrowserWithStaleStorage.ids(), ['y', 'z']);
+  assert.deepEqual(zBrowserWithStaleStorage.ids(), ['z'], 'Y is linked but not signed in on this browser');
   assert.deepEqual(zBrowserWithStaleStorage.cachedIds(), ['z'], 'stale X credentials are dropped, not imported');
 
   // 4. Link K from Y's browser: the group becomes Y/Z/K.
@@ -154,11 +154,14 @@ test('X/Y/Z -> remove X -> Y/Z -> link K -> Y/Z/K, across browsers and fresh log
   assert.deepEqual(yBrowser.ids(), ['k', 'y', 'z']);
   assert.equal(yBrowser.api.canAddAccount(), false, 'group is full again');
 
-  // All three recognise one another on fresh logins.
+  // A fresh browser lists only the account signed in there; once the others
+  // sign in on it too, all three appear.
   for (const id of ['y', 'z', 'k']) {
     const fresh = createBrowser(backend, id);
     await fresh.api.loadLinkedAccounts(fresh.client);
-    assert.deepEqual(fresh.ids(), ['k', 'y', 'z'], `${id} sees Y/Z/K`);
+    assert.deepEqual(fresh.ids(), [id], `${id} alone on a new browser`);
+    await fresh.seed('k', 'y', 'z');
+    assert.deepEqual(fresh.ids(), ['k', 'y', 'z'], `${id} sees Y/Z/K once they sign in there`);
   }
   const xAgain = createBrowser(backend, 'x');
   await xAgain.api.loadLinkedAccounts(xAgain.client);
