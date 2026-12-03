@@ -51,6 +51,8 @@ That deletes, on both homes: the ambient blur, the per-listing frame maths, the 
 
 Gains: one GPU layer per slide instead of two, no per-load DOM measurement, uniform card heights, and roughly 150 lines less code.
 
+It also quietly fixes a layout shift. `listing_photos.width/height` are nullable (§4), and a photo with unknown dimensions is drawn today at a guessed 4:3 ([`mediaStage.ts:13`](../../client/lib/hostHome/mediaStage.ts), [`client-home.tsx:150`](../../client/pages/client-home.tsx)) and then **re-sized once the real size arrives** from the image's `onLoad`, so the card jumps. With a fixed ratio the stored dimensions stop being load-bearing for photos: unknown sizes cost nothing and nothing jumps.
+
 The cost is honest and should be stated: **a crop loses the edges of photos whose shape differs from the chosen ratio.** The lightbox still shows the whole photo, which is where the full frame belongs.
 
 ## 4. Open decision — which ratio
@@ -60,6 +62,7 @@ This is the one input the plan does not have, and it should come from the data r
 ```sql
 select
   case
+    when width is null or height is null then 'unknown (not backfilled)'
     when width::float / height between 0.9 and 1.1 then 'square-ish'
     when width > height then 'landscape'
     else 'portrait'
@@ -67,10 +70,11 @@ select
   count(*) as photos,
   round(avg(width::float / height)::numeric, 2) as avg_ratio
 from listing_photos
-where width > 0 and height > 0
 group by 1
 order by 2 desc;
 ```
+
+The `unknown` row matters. `width`/`height` are **nullable** — [`000047`](../../server/migrations/20261022_000047_listing_photo_dimensions.sql) added them and left old rows empty for `server/scripts/backfill-listing-photo-dimensions.js` to fill, and we do not know here whether that has been run against production. If the unknown share is large, the ratio decision is being made on a biased subset and the backfill should run first.
 
 How to read it:
 
@@ -135,7 +139,18 @@ If the measurement does not show a win, the change still stands on uniform card 
 
 Regression: Marketplace shares `listingCardStyles.ts` and the lightbox — both need a pass.
 
-## 9. Out of scope
+## 9. SQL migrations
+
+**None.** This work is presentational — CSS aspect ratio and `object-fit`, with frame maths deleted. It reads no column it does not already read, and after it, photos need `listing_photos.width/height` less than they do today, not more (§3). The query in §4 is read-only diagnostics.
+
+Two things that are *not* migrations but may need a run:
+
+- **`server/scripts/backfill-listing-photo-dimensions.js`**, if §4 shows a large `unknown` share. Not required by this change — it is needed to make the ratio decision on honest data.
+- Nothing else. No table, column, index, policy or function changes.
+
+The one future feature here that *would* need a migration is a **per-photo focal point**, so a photo that crops badly centred could be nudged (`object-position`). That is a new column on `listing_photos` and is not in this plan. If centred cropping turns out to be a real problem in testing, that is the escape hatch — raise it then rather than building for it now.
+
+## 10. Out of scope
 
 - The Marketplace card. It already crops and is not changing.
 - A collage **on the listing page** as an Airbnb-style hero (1 big + 4 small). That is a browsing moment and a reasonable idea, but it is its own piece of work.
