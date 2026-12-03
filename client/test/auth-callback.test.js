@@ -133,13 +133,13 @@ test('first Google sign-in creates the profile with the role chosen at sign-up',
   assert.equal(storage.map.has('varoom_intended_role'), false);
   assert.deepEqual(r.log.replaced, ['/onboarding']);
   const noRole = await run('', { client: fakeClient() });
-  assert.deepEqual(noRole.log.replaced, ['/?auth=signup']);
+  assert.deepEqual(noRole.log.replaced, ['/?auth=signup&method=google']);
   assert.equal(noRole.client.calls.upsert.length, 0);
   const metaRole = await run('', { client: fakeClient({ sessionResult: { data: { session: session({ user: user({ user_metadata: { role: 'client', name: 'Z' } }) }) }, error: null } }) });
   assert.equal(metaRole.client.calls.upsert[0].row.role, 'client');
   assert.equal(metaRole.client.calls.upsert[0].row.full_name, 'Z');
   const injected = await run('', { client: fakeClient(), storage: memoryStorage({ varoom_intended_role: 'admin' }) });
-  assert.deepEqual(injected.log.replaced, ['/?auth=signup'], 'only host or client');
+  assert.deepEqual(injected.log.replaced, ['/?auth=signup&method=google'], 'only host or client');
 });
 
 test('an unnamed host starts with no name, so onboarding is not prefilled with the email; a client keeps the email', async () => {

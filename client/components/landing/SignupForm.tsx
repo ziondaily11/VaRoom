@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/router';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { ArrowLeft, Eye, EyeOff, Lock, Mail, User } from 'lucide-react';
 import { accountTypeDescriptions, CODE_RESEND_SECONDS, createEmptyOtpCode, createSubmissionGate } from '../../lib/auth/authFlow';
@@ -6,6 +7,9 @@ import { OtpCodeInput } from './OtpCodeInput';
 import type { OtpCodeInputHandle } from './OtpCodeInput';
 import { GoogleLogo, GoogleSignInButton } from './GoogleSignInButton';
 import { errorMessage } from '../../lib/errors';
+import { useAuth } from '../../lib/auth/AuthProvider';
+import { settleGoogleAccount } from '../../lib/auth/authCallback';
+import { getSupabaseClient } from '../../lib/supabase/client';
 
 type AccountRole = 'host' | 'client';
 // start: pick Google or email · role: pick the account type · details: the email form.
@@ -53,8 +57,14 @@ const isStrongPassword = (password: string) => {
 };
 
 export const SignupForm: React.FC<SignupFormProps> = ({ redirect, initialRole, active, onSwitchToLogin, onRoleShown }) => {
-  const [step, setStep] = useState<SignupStep>('start');
-  const [method, setMethod] = useState<'google' | 'email'>('email');
+  // ?method=google: a Google account with no VaRoom account (One Tap, or Google
+  // log-in) only picks its account type here.
+  const googleChosen = useRouter().query.method === 'google';
+  const [step, setStep] = useState<SignupStep>(googleChosen ? 'role' : 'start');
+  const [method, setMethod] = useState<'google' | 'email'>(googleChosen ? 'google' : 'email');
+  // Already signed in with Google: choosing the type finishes the account.
+  const { status, user } = useAuth();
+  const googleUser = method === 'google' && status === 'signed-in' ? user : null;
   const [role, setRole] = useState<AccountRole>(initialRole);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -95,6 +105,17 @@ export const SignupForm: React.FC<SignupFormProps> = ({ redirect, initialRole, a
     // Only when the step changes, not on every role click.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, active]);
+
+  const finishGoogleSignup = async () => {
+    const client = getSupabaseClient();
+    if (!client || !googleUser || isLoading) return;
+    setAlert('');
+    setIsLoading(true);
+    const result = await settleGoogleAccount(client, googleUser, role, redirect);
+    if (result.kind === 'ready') { window.location.assign(result.destination); return; }
+    setIsLoading(false);
+    setAlert(result.kind === 'error' ? result.message : 'Choose host or client to continue.');
+  };
 
   const chooseMethod = (next: 'google' | 'email') => {
     setAlert('');
@@ -249,7 +270,7 @@ export const SignupForm: React.FC<SignupFormProps> = ({ redirect, initialRole, a
           {isVerifying ? 'Check your email.' : heading[step]}
         </h2>
         <p className="mt-2 text-sm text-[#d9d2c9]/80">
-          {isVerifying ? <>Enter the code sent to <strong className="font-semibold text-[#f5efe7]">{verificationEmail}</strong>.</> : step === 'details' ? `Creating a ${role} account.` : subheading[step]}
+          {isVerifying ? <>Enter the code sent to <strong className="font-semibold text-[#f5efe7]">{verificationEmail}</strong>.</> : step === 'details' ? `Creating a ${role} account.` : googleUser && step === 'role' ? `Signed in with Google as ${googleUser.email}.` : subheading[step]}
         </p>
       </div>
 
@@ -331,7 +352,11 @@ export const SignupForm: React.FC<SignupFormProps> = ({ redirect, initialRole, a
             ))}
           </div>
           <div className="mt-6">
-            {method === 'google' ? (
+            {googleUser ? (
+              <button type="button" onClick={() => { void finishGoogleSignup(); }} disabled={isLoading} className={`${choiceButton} disabled:cursor-wait disabled:opacity-70`}>
+                <GoogleLogo /> {isLoading ? 'Setting up your account...' : `Continue as ${role}`}
+              </button>
+            ) : method === 'google' ? (
               <GoogleSignInButton
                 active={active && !isVerifying}
                 client={googleClient}

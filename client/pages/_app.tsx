@@ -10,6 +10,7 @@ import { SidebarDrawerProvider } from '../components/shell/SidebarDrawer';
 import LocationCardHost from '../components/maps/LocationCard';
 import LazyAddAccountModal from '../components/LazyAddAccountModal';
 import LazyBecomeHost from '../components/becomeHost/LazyBecomeHost';
+import LazyGoogleOneTap from '../components/auth/LazyGoogleOneTap';
 import { getSupabaseClient } from '../lib/supabase/client';
 import { AuthProvider, useAuth } from '../lib/auth/AuthProvider';
 import { profileStore } from '../lib/auth/session';
@@ -513,6 +514,7 @@ export default function App({ Component, pageProps }: AppProps) {
       </SidebarDrawerProvider>
       <LazyAddAccountModal />
       <LazyBecomeHost />
+      <LazyGoogleOneTap />
     </AuthProvider>
   );
 }

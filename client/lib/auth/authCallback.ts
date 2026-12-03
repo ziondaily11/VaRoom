@@ -1,4 +1,4 @@
-import type { Session, SupabaseClient } from '@supabase/supabase-js';
+import type { Session, SupabaseClient, User } from '@supabase/supabase-js';
 import { getSafeRedirect } from '../safeRedirect';
 import { onboardingPath, signInHome } from '../navigation/startPage';
 import { googleHostedUrl, isDrawnGooglePicture } from './googlePicture';
@@ -177,46 +177,68 @@ export async function runAuthCallback(env: AuthCallbackEnv): Promise<void> {
     return;
   }
 
-  const user = session.user;
-  const { data: profile, error: profileError } = await env.client
+  const result = await settleGoogleAccount(env.client, session.user, read(env.storage, INTENDED_ROLE_KEY), redirect, env.isDrawnPicture);
+  if (result.kind === 'error') { fail(result.message); return; }
+  if (result.kind === 'no-account') { finish(googleSignupPath(redirect)); return; }
+  if (result.created) remove(env.storage, INTENDED_ROLE_KEY);
+  finish(result.destination);
+}
+
+export type GoogleAccountOutcome =
+  | { kind: 'ready'; destination: string; created: boolean }
+  | { kind: 'no-account' }
+  | { kind: 'error'; message: string };
+
+/**
+ * After any Google sign-in (this callback, One Tap, or finishing sign-up with
+ * Google already chosen): where the account goes. A first sign-in sets up the
+ * profile only when an account type was chosen; with none it is 'no-account'
+ * and the person picks one on the sign-up panel (googleSignupPath).
+ */
+export async function settleGoogleAccount(
+  client: SupabaseClient,
+  user: User,
+  chosenRole: string | null,
+  redirect: string,
+  isDrawnPicture: (url: string) => Promise<boolean | null> = isDrawnGooglePicture,
+): Promise<GoogleAccountOutcome> {
+  const { data: profile, error: profileError } = await client
     .from('profiles')
     .select('role, onboarding_completed, start_page, avatar_url')
     .eq('id', user.id)
     .maybeSingle();
   if (profileError) {
-    console.error('Sign-in callback could not load the profile.');
-    fail('VaRoom could not load your account. Please try again.');
-    return;
+    console.error('Sign-in could not load the profile.');
+    return { kind: 'error', message: 'VaRoom could not load your account. Please try again.' };
   }
   const existing = profile as { role?: string | null; onboarding_completed?: boolean | null; start_page?: string | null; avatar_url?: string | null } | null;
   if (existing && existing.role) {
-    finish(roleDestination(existing.role, Boolean(existing.onboarding_completed), redirect, existing.start_page || null));
-    return;
+    return { kind: 'ready', destination: roleDestination(existing.role, Boolean(existing.onboarding_completed), redirect, existing.start_page || null), created: false };
   }
 
   // First Google sign-in: create the profile with the role chosen at sign-up.
   const metadata = (user.user_metadata || {}) as { role?: string; full_name?: string; name?: string; avatar_url?: string; picture?: string };
-  const intendedRole = read(env.storage, INTENDED_ROLE_KEY) || metadata.role;
-  if (intendedRole !== 'host' && intendedRole !== 'client') {
-    finish('/?auth=signup');
-    return;
-  }
+  const intendedRole = chosenRole || metadata.role;
+  if (intendedRole !== 'host' && intendedRole !== 'client') return { kind: 'no-account' };
   // A host names their account in onboarding, which prefills from this, so never use the email.
   const fullName = metadata.full_name || metadata.name || (intendedRole === 'client' ? user.email : '');
   // A client starts with their Google profile photo (never over a photo already there).
   // A picture Google drew (a letter) is not a photo: the app shows VaRoom's default instead.
   const googlePicture = intendedRole === 'client' && !(existing && existing.avatar_url) ? googlePhoto(metadata) : null;
-  const photo = googlePicture && (await (env.isDrawnPicture || isDrawnGooglePicture)(googlePicture)) === false ? googlePicture : null;
-  const { error: upsertError } = await env.client
+  const photo = googlePicture && (await isDrawnPicture(googlePicture)) === false ? googlePicture : null;
+  const { error: upsertError } = await client
     .from('profiles')
     .upsert({ id: user.id, role: intendedRole as Role, full_name: fullName, ...(photo ? { avatar_url: photo } : {}) }, { onConflict: 'id' });
   if (upsertError) {
-    console.error('Sign-in callback could not finish setting up the profile.');
-    fail('VaRoom could not finish setting up your account. Please try again.');
-    return;
+    console.error('Sign-in could not finish setting up the profile.');
+    return { kind: 'error', message: 'VaRoom could not finish setting up your account. Please try again.' };
   }
-  remove(env.storage, INTENDED_ROLE_KEY);
-  finish(roleDestination(intendedRole, false, redirect));
+  return { kind: 'ready', destination: roleDestination(intendedRole, false, redirect), created: true };
+}
+
+/** The sign-up panel with Google already chosen: a signed-in Google account with no VaRoom account picks its type there. */
+export function googleSignupPath(redirect: string): string {
+  return '/?auth=signup&method=google' + (redirect ? '&redirect=' + encodeURIComponent(redirect) : '');
 }
 
 /** The Google profile photo in the sign-in details: a Google-hosted https link only. */
