@@ -175,10 +175,15 @@ test('a carousel loads the shown photo and its neighbours; the first card is fet
   assert.deepEqual(media.feedImageHints(false), { loading: 'lazy', decoding: 'async' });
 });
 
-test('Client Home no longer paints every slide full size as a CSS backdrop', () => {
+test('Client Home paints no backdrop at all: the photo is cropped to the stage', () => {
   const source = read('pages', 'client-home.tsx');
-  assert.match(source, /style=\{near \? \{ backgroundImage: safeCssUrl\(previewPhotoUrl\(photo\.url\)\) \} : undefined\}/);
-  assert.doesNotMatch(source, /backgroundImage: safeCssUrl\(photo\.url\)/);
+  const styles = read('pages', 'ClientHome.module.css');
+  const host = read('components', 'hostHome', 'hostHomeStyles.ts');
+  // A blurred copy of every slide was the most expensive layer in the feed.
+  assert.doesNotMatch(source, /backgroundImage|mediaAmbient/);
+  for (const sheet of [styles, host]) assert.doesNotMatch(sheet, /blur\(24px\)/);
+  // Nothing is measured per photo any more, so nothing has to be re-measured.
+  assert.doesNotMatch(source, /calculateMediaFrames|naturalSizes/);
   assert.match(source, /\{near && <img/);
 });
 
