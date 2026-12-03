@@ -92,3 +92,17 @@ export function openingCenter(pins: MapPin[], near: ViewerPoint | null): ViewerP
   const box = pinBounds(pins);
   return box ? { lat: (box.south + box.north) / 2, lng: (box.west + box.east) / 2 } : null;
 }
+
+/**
+ * The places of a chosen marker that have to be read, as one cache key, or ''
+ * when the page being shown already holds them.
+ *
+ * The map draws every place in the search while the cards stay paged, so most
+ * markers stand for a place that is not on the page in front of the viewer.
+ * Reading only the markers that hold two or more left all the others doing
+ * nothing at all when they were tapped.
+ */
+export function spotToRead(spot: MapPin | null, pageIds: ReadonlySet<string>): string {
+  if (!spot || !spot.ids.length) return '';
+  return spot.ids.length > 1 || !pageIds.has(spot.ids[0]) ? spot.ids.join(',') : '';
+}
