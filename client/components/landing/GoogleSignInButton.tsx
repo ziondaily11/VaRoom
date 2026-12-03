@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { cancelOneTap } from '../../lib/auth/googleOneTap';
 
 interface GoogleSignInButtonProps {
   client: SupabaseClient | null;
@@ -59,6 +60,7 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
     }
 
     setError('');
+    cancelOneTap();
     await googleSignIn.oauth({
       client,
       redirectTo,

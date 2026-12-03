@@ -16,6 +16,8 @@ import type { FeaturedReview } from '../lib/reviews/varoomReviews';
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from '../lib/supabase/config';
 import { normalizeSignupRole } from '../lib/auth/authFlow';
 import { useAuth } from '../lib/auth/AuthProvider';
+import { getSupabaseClient } from '../lib/supabase/client';
+import { accountRole } from '../lib/types/profile';
 import { accountCta } from '../lib/landing/accountCta';
 import { useMagneticCtas } from '../lib/landing/useMagneticCtas';
 import { originOf } from '../lib/landing/useTriggerReveal';
@@ -48,9 +50,16 @@ export default function LandingPage({ spaces, reviews }: LandingPageProps) {
   const [signupRole, setSignupRole] = useState<'host' | 'client'>('client');
   // The control that opened the auth panel: it grows out of it and closes back into it.
   const [authOrigin, setAuthOrigin] = useState<RevealOrigin>(null);
+  // Signed in on this browser (the kept session, read here with no sign-in):
+  // one button into the app, and List your space goes where this account lists.
+  const { status, profile } = useAuth();
+  // A Google account that never picked host or client is not an account yet:
+  // leaving sign-up signs it out here rather than keep it half set up.
+  const unfinished = status === 'signed-in' && Boolean(profile) && !accountRole(profile);
   const closeAuth = useCallback(() => {
     setAuthOpen(false);
-  }, []);
+    if (unfinished) void getSupabaseClient()?.auth.signOut({ scope: 'local' });
+  }, [unfinished]);
   const openSignIn = useCallback((trigger?: HTMLElement) => {
     setAuthOrigin(originOf(trigger));
     setInitialAuthView('login');
@@ -63,9 +72,6 @@ export default function LandingPage({ spaces, reviews }: LandingPageProps) {
     setSignupRole(role);
     setAuthOpen(true);
   }, []);
-  // Signed in on this browser (the kept session, read here with no sign-in):
-  // one button into the app, and List your space goes where this account lists.
-  const { status, profile } = useAuth();
   const account = useMemo(() => (status === 'signed-in' ? accountCta(profile) : null), [status, profile]);
   const openHostSignup = useCallback((trigger: HTMLElement) => {
     if (account) { void router.push(account.listHref); return; }
