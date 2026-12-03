@@ -34,13 +34,14 @@ function table(rows) {
     select() { return this; },
     eq(column, value) { filters.push((row) => row[column] === value); return this; },
     in(column, list) { filters.push((row) => list.includes(row[column])); return this; },
+    is(column, value) { filters.push((row) => (row[column] ?? null) === value); return this; },
     update(next) { values = next; return this; },
     async maybeSingle() { const { data } = run(); return { data: data[0] || null, error: null }; },
     then(resolve, reject) { return Promise.resolve(run()).then(resolve, reject); },
   };
 }
 
-async function withServer({ listing = {}, details = {}, rpc = async () => ({ data: null, error: null }) } = {}, run) {
+async function withServer({ listing = {}, details = {}, media = [], rpc = async () => ({ data: null, error: null }) } = {}, run) {
   const previous = { from: supabaseAdmin.from, rpc: supabaseAdmin.rpc, getUser: supabaseAdmin.auth.getUser };
   const listings = [{ id: listingId, host_id: ownerId, category: 'property', listing_purpose: 'sale', availability_status: 'available', publication_state: 'published', ...listing }];
   const bookingDetails = [{ listing_id: listingId, listing_purpose: null, units_available: 4, ...details }];
@@ -51,6 +52,8 @@ async function withServer({ listing = {}, details = {}, rpc = async () => ({ dat
     if (name === 'account_controls') return table([]);
     if (name === 'listings') return table(listings);
     if (name === 'listing_booking_details') return table(bookingDetails);
+    // Going online clears any upload that failed, so it cannot hold the listing back.
+    if (name === 'property_media') return table(media);
     throw new Error(`Unexpected table: ${name}`);
   };
   supabaseAdmin.rpc = async (name, params) => { calls.push([name, params]); return rpc(name, params); };
@@ -65,7 +68,7 @@ async function withServer({ listing = {}, details = {}, rpc = async () => ({ dat
     });
     return { status: response.status, body: await response.json().catch(() => ({})) };
   };
-  try { await run({ send, calls, listings, bookingDetails }); } finally {
+  try { await run({ send, calls, listings, bookingDetails, media }); } finally {
     await new Promise((resolve) => server.close(resolve));
     Object.assign(supabaseAdmin, { from: previous.from, rpc: previous.rpc });
     supabaseAdmin.auth.getUser = previous.getUser;

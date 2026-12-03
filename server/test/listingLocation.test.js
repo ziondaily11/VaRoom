@@ -64,8 +64,10 @@ function queryFor(table, rows) {
   };
 }
 
-async function withListingServer({ publicationState = 'draft', pins = [], category = 'airbnb' } = {}, run) {
+async function withListingServer({ publicationState = 'draft', pins = [], category = 'airbnb', photos = [], media = [] } = {}, run) {
   const previous = { from: supabaseAdmin.from, getUser: supabaseAdmin.auth.getUser };
+  const listingPhotos = structuredClone(photos);
+  const propertyMedia = structuredClone(media);
   const listings = [{
     id: listingId, host_id: ownerId, category, title: 'A place', location_text: 'Kilimani, Nairobi',
     publication_state: publicationState, availability_status: publicationState === 'published' ? 'available' : 'draft',
@@ -79,6 +81,8 @@ async function withListingServer({ publicationState = 'draft', pins = [], catego
     if (table === 'profiles') return queryFor(table, [{ id: ownerId, role: 'host', niches: ['airbnb'] }, { id: otherId, role: 'host' }]);
     if (table === 'listings') return queryFor(table, listings);
     if (table === 'listing_locations') return queryFor(table, locations);
+    if (table === 'listing_photos') return queryFor(table, listingPhotos);
+    if (table === 'property_media') return queryFor(table, propertyMedia);
     return queryFor(table, []);
   };
   const app = express();
@@ -100,6 +104,8 @@ async function withListingServer({ publicationState = 'draft', pins = [], catego
       setStatus: (status, token) => call(`/listings/${listingId}/status`, 'PATCH', { status }, token),
       listings,
       locations,
+      photos: listingPhotos,
+      media: propertyMedia,
     });
   } finally {
     await new Promise((resolve) => server.close(resolve));
@@ -157,6 +163,40 @@ test('half a pin, or a pin outside Kenya, is refused and saves nothing', async (
     assert.equal(nullIsland.response.status, 400);
     assert.equal(locations.length, 0);
   });
+});
+
+test('a video lets a listing publish without five photos, and a failed upload no longer holds it back', async () => {
+  const pinned = [{ listing_id: listingId, ...KILIMANI }];
+  const video = (status) => [{
+    id: '55555555-5555-4555-8555-555555555555', property_id: listingId, media_type: 'video',
+    status, deleted_at: null, storage_provider: 'r2',
+  }];
+
+  // Nothing to show: the photo minimum speaks, and says a video will do instead.
+  await withListingServer({ pins: pinned }, async ({ setStatus }) => {
+    const none = await setStatus('available');
+    assert.equal(none.body.code, 'PHOTOS_REQUIRED');
+    assert.match(none.body.error, /at least 5 photos, or a video/i);
+  });
+
+  // One video and no photos at all: the media rule is satisfied, so the next
+  // check (this host's plan) is what answers.
+  await withListingServer({ pins: pinned, media: video('ready') }, async ({ setStatus }) => {
+    const withVideo = await setStatus('available');
+    assert.notEqual(withVideo.body.code, 'PHOTOS_REQUIRED');
+    assert.equal(withVideo.body.code, 'PLAN_REQUIRED');
+  });
+
+  // An upload that failed used to block publication for ever, reported as
+  // "still processing". It is cleared out of the way instead.
+  await withListingServer({ pins: pinned, media: video('failed'), photos: Array.from({ length: 5 }, (_, index) => ({ id: `photo-${index}`, listing_id: listingId })) },
+    async ({ setStatus, media }) => {
+      const past = await setStatus('available');
+      assert.notEqual(past.body.code, 'LISTING_MEDIA_NOT_READY');
+      assert.equal(past.body.code, 'PLAN_REQUIRED');
+      assert.equal(media[0].status, 'deleted');
+      assert.ok(media[0].deleted_at, 'and it is out of the way for good');
+    });
 });
 
 test('only the host may pin their listing', async () => {

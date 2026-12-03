@@ -129,6 +129,8 @@ export default function ListPage() {
   const [policyRemoving, setPolicyRemoving] = useState(false);
   const [leave, setLeave] = useState<{ open: boolean; stage: LeaveStage; destination: string; busy: 'save' | 'discard' | null }>({ open: false, stage: 'choose', destination: '/host-home', busy: null });
   const [publishLabel, setPublishLabel] = useState<string | null>(null);
+  /** A video the server could not finish, so publishing says that rather than "media upload failed". */
+  const videoUnfinished = useRef(false);
   /** The Silver / Gold plan being paid for in the checkout window. */
   const [checkoutCard, setCheckoutCard] = useState<PlanCard | null>(null);
   /** Which chosen photo the review shows (the carousel and the review card's thumbnail). */
@@ -349,11 +351,13 @@ export default function ListPage() {
       }
     }
     if (step === 4) {
-      // A new listing needs enough photos (videos don't count); a hotel restaurant-only listing needs fewer.
+      // A new listing needs enough photos, or a video, which shows the space on
+      // its own; a hotel restaurant-only listing needs fewer photos.
       const photos = state.media.mediaFiles.filter((file) => !isVideoFile(file)).length + existingPhotos.length;
+      const videos = state.media.mediaFiles.filter(isVideoFile).length;
       const needed = minPhotosFor(cat === 'hotel' && state.form.hotelListingMode === 'table');
-      const missing = !editMode && photos < needed
-        ? `Add at least ${needed} photos (${photos} so far). Videos don't count towards this.`
+      const missing = !editMode && photos < needed && !videos
+        ? `Add at least ${needed} photos (${photos} so far), or one video.`
         : isOfficeShop(cat) && state.media.mediaFiles.length === 0 && existingPhotos.length === 0
           ? 'Add at least one photo or video of the actual unit before continuing.'
           : null;
@@ -769,6 +773,7 @@ export default function ListPage() {
         return;
       }
       setPublishLabel(editMode ? 'Saving changes...' : 'Publishing...');
+      videoUnfinished.current = false;
       const accessToken = await token();
       if (!accessToken) throw new Error('Please sign in again before publishing.');
       // A retry after a failure reuses the listing the first attempt created.
@@ -818,7 +823,10 @@ export default function ListPage() {
         if (already && already.ready) return;
         const mediaId = already ? already.mediaId : await uploadListingVideo(accessToken, file, listingId);
         setPublishLabel('Preparing your video...');
-        await waitForVideoReady(token, listingId, mediaId);
+        if (!(await waitForVideoReady(token, listingId, mediaId))) {
+          videoUnfinished.current = true;
+          throw new Error('The video could not be prepared.');
+        }
       };
       const { uploadedCount, failedCount } = await uploadPendingMedia(files, uploadedMedia.current,
         (file, index) => {
@@ -828,7 +836,9 @@ export default function ListPage() {
         },
         (index, total) => setPublishLabel(`Uploading media ${index + 1} of ${total}...`));
       if (mediaUploadBlocksPublish(editMode, files.length, failedCount)) {
-        showMessage('Media upload failed, so the listing was not published. Your private draft and uploaded media are preserved; select Publish Listing to retry the remaining files.', true);
+        showMessage(videoUnfinished.current
+          ? 'Your video could not be prepared, so the listing was not published. Select Publish Listing to try again, or remove the video and publish without it.'
+          : 'Media upload failed, so the listing was not published. Your private draft and uploaded media are preserved; select Publish Listing to retry the remaining files.', true);
         setPublishLabel(null);
         return;
       }

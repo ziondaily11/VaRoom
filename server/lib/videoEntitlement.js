@@ -19,7 +19,9 @@ const VIDEO_MAX_FILE_SIZE_MB = parseInt(process.env.VIDEO_MAX_FILE_SIZE_MB || '1
 /** Videos on one listing (it shares the 8 photo-and-video places). */
 const VIDEO_MAX_COUNT_PER_PROPERTY = 2;
 const VIDEO_MAX_DURATION_SECONDS = parseInt(process.env.VIDEO_MAX_DURATION_SECONDS || '60', 10);
-const ACTIVE_VIDEO_STATUSES = ['pending', 'uploading', 'processing', 'ready'];
+/** Still being uploaded or finished: publishing waits for these, and only these. */
+const IN_FLIGHT_VIDEO_STATUSES = ['pending', 'uploading', 'processing'];
+const ACTIVE_VIDEO_STATUSES = [...IN_FLIGHT_VIDEO_STATUSES, 'ready'];
 const PHOTO_ONLY_CATEGORIES = new Set(['property', 'shop', 'office']);
 const { getHostEntitlements } = require('./billingEntitlement');
 
@@ -153,6 +155,9 @@ module.exports = {
   getPropertyVideoCount,
   validateVideoFile,
   getFileExtension,
+  // What publishing waits for, and what it does not.
+  IN_FLIGHT_VIDEO_STATUSES,
+  ACTIVE_VIDEO_STATUSES,
   // Configuration constants
   VIDEO_UPLOADS_ENABLED,
   VIDEO_MAX_FILE_SIZE_MB,

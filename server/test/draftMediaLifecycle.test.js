@@ -82,6 +82,47 @@ test('copies and verifies media before changing its authoritative database refer
   assert.equal(photos[0].storage_path.startsWith('photos/'), true);
 });
 
+test('a failed upload is stepped over, and one still being finished stops publication', async () => {
+  const promotion = (status) => {
+    const media = [{ id: 'media-id', host_id: hostId, storage_key: videoSource, status }];
+    const copies = [];
+    const supabaseAdmin = {
+      from(table) {
+        return {
+          select() { return this; },
+          eq() { return this; },
+          is() { return this; },
+          upsert() { return Promise.resolve({ error: null }); },
+          update(values) { this.values = values; return this; },
+          async maybeSingle() { return { data: { id: 'media-id' }, error: null }; },
+          then(resolve, reject) {
+            const data = table === 'property_media' ? media : [];
+            return Promise.resolve({ data, error: null }).then(resolve, reject);
+          },
+        };
+      },
+    };
+    const mediaStorageService = {
+      async copyR2Object(source, destination) { copies.push(destination); return { exists: true }; },
+      async verifyR2ObjectExists() { return false; },
+    };
+    return {
+      run: () => promoteListingMedia(listingId, { supabaseAdmin, mediaStorageService, hostId, scheduleVariants() {} }),
+      copies,
+    };
+  };
+
+  // An upload whose transcode failed has nothing to promote, and must not hold
+  // the listing back: it used to refuse publication for ever.
+  const failed = promotion('failed');
+  await failed.run();
+  assert.deepEqual(failed.copies, [], 'nothing of a failed upload is promoted');
+
+  for (const status of ['pending', 'uploading', 'processing']) {
+    await assert.rejects(promotion(status).run(), /not ready for publication/, status);
+  }
+});
+
 test('leaves draft references unchanged if an R2 copy cannot be verified', async () => {
   const media = [{ id: 'media-id', host_id: hostId, storage_key: videoSource, status: 'ready' }];
   const supabaseAdmin = {

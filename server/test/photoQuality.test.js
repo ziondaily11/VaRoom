@@ -40,8 +40,24 @@ test('the upload refuses a poor listing photo and removes it; listings need 5 ph
   assert.match(photoRoutes, /await mediaStorageService\.deleteR2Object\(key\)[\s\S]{0,200}return res\.status\(422\)\.json\(\{ error: problem, code: 'PHOTO_QUALITY' \}\);/);
   const listingRoutes = fs.readFileSync(path.join(__dirname, '..', 'routes', 'listingRoutes.js'), 'utf8');
   assert.match(listingRoutes, /const MIN_PHOTOS = 5;\s*const MIN_PHOTOS_RESTAURANT = 3;/);
-  assert.match(listingRoutes, /if \(status === 'available' && listing\.publication_state !== 'published'\) \{\s*const needed = listing\.category === 'hotel' && listing\.supports_stay === false \? MIN_PHOTOS_RESTAURANT : MIN_PHOTOS;/);
+  assert.match(listingRoutes, /const needed = listing\.category === 'hotel' && listing\.supports_stay === false \? MIN_PHOTOS_RESTAURANT : MIN_PHOTOS;/);
   assert.match(listingRoutes, /code: 'PHOTOS_REQUIRED'/);
+  // A video shows the space on its own, so the photo minimum asks for one instead.
+  assert.match(listingRoutes, /\.eq\('media_type', 'video'\)\.eq\('status', 'ready'\)\.is\('deleted_at', null\);\s*if \(videoCountError\)[\s\S]{0,140}if \(!videos\) \{/);
+  assert.match(listingRoutes, /Add at least \$\{needed\} photos, or a video, before publishing\./);
+  // Publishing waits for media still in flight, never for an upload that failed:
+  // that blocked a listing for ever, and called it "still processing".
+  assert.match(listingRoutes, /\.in\('status', IN_FLIGHT_VIDEO_STATUSES\);/);
+  assert.doesNotMatch(listingRoutes, /not\('status', 'in', '\("ready","deleted"\)'\)/);
+  assert.match(listingRoutes, /\.eq\('property_id', req\.params\.id\)\.eq\('status', 'failed'\)\.is\('deleted_at', null\);/,
+    'a failed upload is cleared out of the way at publish');
+  const entitlement = fs.readFileSync(path.join(__dirname, '..', 'lib', 'videoEntitlement.js'), 'utf8');
+  assert.match(entitlement, /const IN_FLIGHT_VIDEO_STATUSES = \['pending', 'uploading', 'processing'\];/);
+  assert.match(entitlement, /const ACTIVE_VIDEO_STATUSES = \[\.\.\.IN_FLIGHT_VIDEO_STATUSES, 'ready'\];/);
+  // The same rule in the database, for the niches that publish through the RPC.
+  const migration = fs.readFileSync(path.join(__dirname, '..', 'migrations', '20261203_000112_publish_waits_only_for_media_in_flight.sql'), 'utf8');
+  assert.match(migration, /and status in \('pending', 'uploading', 'processing'\)/);
+  assert.doesNotMatch(migration.split('-- Undo:')[0], /status not in \('ready', 'deleted'\)/);
   // A listing with a video goes online only with a free video place on the plan.
   assert.match(listingRoutes, /const videoCount = await getPropertyVideoCount\(supabaseAdmin, req\.params\.id\);[\s\S]*if \(allowance\.used >= allowance\.limit\)[\s\S]*code: 'VIDEO_LIMIT_REACHED'/);
 });

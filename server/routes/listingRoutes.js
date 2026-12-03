@@ -12,7 +12,7 @@ const { promoteListingMedia } = require('../lib/listingMediaPromotion');
 const { draftStillKept, UNPUBLISHED_STATES } = require('../lib/draftRetention');
 const { createDestinationCounts } = require('../lib/destinationCounts');
 const { planAllowance } = require('../lib/listingLive');
-const { getPropertyVideoCount, videoListingAllowance } = require('../lib/videoEntitlement');
+const { getPropertyVideoCount, videoListingAllowance, IN_FLIGHT_VIDEO_STATUSES } = require('../lib/videoEntitlement');
 const { saveListingLocation, listingHasLocation } = require('../lib/locationAccess');
 // Photos a listing needs before its first publication (client/lib/listWizard/photoQuality.ts PHOTO_RULES).
 const MIN_PHOTOS = 5;
@@ -539,13 +539,34 @@ async function applyListingStatus(req, res, user, listing, status) {
       return res.status(422).json({ error: 'Pin the property on the map before publishing.', code: 'LOCATION_REQUIRED' });
     }
   }
-  // First publication: enough photos (videos don't count). Listings published before this rule keep publishing as they are.
+  // First publication: enough photos, or a video, which shows the space on its
+  // own. Listings published before this rule keep publishing as they are.
   if (status === 'available' && listing.publication_state !== 'published') {
     const needed = listing.category === 'hotel' && listing.supports_stay === false ? MIN_PHOTOS_RESTAURANT : MIN_PHOTOS;
     const { count, error: photoCountError } = await supabaseAdmin.from('listing_photos')
       .select('id', { count: 'exact', head: true }).eq('listing_id', req.params.id);
     if (photoCountError) return res.status(500).json({ error: 'Unable to count the listing photos' });
-    if ((count || 0) < needed) return res.status(422).json({ error: `Add at least ${needed} photos before publishing.`, code: 'PHOTOS_REQUIRED' });
+    if ((count || 0) < needed) {
+      const { count: videos, error: videoCountError } = await supabaseAdmin.from('property_media')
+        .select('id', { count: 'exact', head: true }).eq('property_id', req.params.id)
+        .eq('media_type', 'video').eq('status', 'ready').is('deleted_at', null);
+      if (videoCountError) return res.status(500).json({ error: 'Unable to count the listing videos' });
+      if (!videos) {
+        return res.status(422).json({
+          error: `Add at least ${needed} photos, or a video, before publishing.`,
+          code: 'PHOTOS_REQUIRED',
+        });
+      }
+    }
+  }
+  // An upload that failed is dead weight: it has nothing a guest could see and
+  // never will, so it is cleared rather than left to block the listing (it
+  // blocked publication for ever, saying the media was still processing).
+  if (status === 'available') {
+    const { error: discardError } = await supabaseAdmin.from('property_media')
+      .update({ status: 'deleted', deleted_at: new Date().toISOString() })
+      .eq('property_id', req.params.id).eq('status', 'failed').is('deleted_at', null);
+    if (discardError) return res.status(500).json({ error: 'Unable to clear a failed media upload' });
   }
   if (status === 'available' && OFFICE_SHOP_CATEGORIES.has(listing.category)) {
     const { data: details, error: detailsError } = await supabaseAdmin.from('listing_booking_details')
@@ -622,7 +643,7 @@ async function applyListingStatus(req, res, user, listing, status) {
     if (!(listing.live_until && new Date(listing.live_until).getTime() > Date.now())) changes.live_since = new Date().toISOString();
     const { data: unfinished, error: readinessError } = await supabaseAdmin.from('property_media')
       .select('id').eq('property_id', req.params.id).is('deleted_at', null)
-      .not('status', 'in', '("ready","deleted")');
+      .in('status', IN_FLIGHT_VIDEO_STATUSES);
     if (readinessError) return res.status(500).json({ error: 'Unable to verify listing media readiness' });
     if (unfinished && unfinished.length) {
       return res.status(409).json({ error: 'Listing media is still processing', code: 'LISTING_MEDIA_NOT_READY' });
