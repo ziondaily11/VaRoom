@@ -27,6 +27,13 @@ const videoEntitlement = require('./videoEntitlement');
 let queueTail = Promise.resolve();
 
 const positive = (value) => (Number.isInteger(value) && value > 0 ? value : null);
+/**
+ * `property_media.duration_seconds` is a whole number of seconds, and ffmpeg
+ * reports a real duration (8.53). Sent as it is, the database refuses the row
+ * ("invalid input syntax for type integer") after the transcode and thumbnail
+ * have already been made, and the video is marked failed for nothing.
+ */
+const wholeSeconds = (value) => (Number.isFinite(value) && value > 0 ? Math.max(1, Math.round(value)) : null);
 
 /**
  * Marks a claimed upload failed, so the host can try again and the quota it
@@ -83,7 +90,7 @@ async function finishVideo(claimed, {
     const { data: ready, error: updateError } = await supabaseAdmin.from('property_media')
       .update({
         status: 'ready',
-        duration_seconds: result.durationSeconds,
+        duration_seconds: wholeSeconds(result.durationSeconds),
         width: positive(result.width),
         height: positive(result.height),
         file_size_bytes: result.buffer.length,

@@ -86,10 +86,16 @@ async function clips() {
   await ffmpeg(['-hide_banner', '-loglevel', 'error', '-y',
     '-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=10:duration=7',
     '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '35', '-pix_fmt', 'yuv420p', '-an', long]);
+  // What a real recording is: a length that is not a whole number of seconds.
+  const fraction = path.join(dir, 'fraction.mp4');
+  await ffmpeg(['-hide_banner', '-loglevel', 'error', '-y',
+    '-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=15:duration=2.53',
+    '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '35', '-pix_fmt', 'yuv420p', '-an', fraction]);
   fixtures = {
     h264: await fs.readFile(h264),
     hevc: await fs.readFile(hevc),
     long: await fs.readFile(long),
+    fraction: await fs.readFile(fraction),
     dir,
   };
   return fixtures;
@@ -107,9 +113,15 @@ test('a finished video is downloaded once, transcoded, given its picture and mar
 
   const row = log.updates[0];
   assert.equal(row.status, 'ready');
-  assert.ok(Math.abs(row.duration_seconds - 2) < 0.2);
+  assert.equal(row.duration_seconds, 2);
   assert.equal(row.width, 640);
   assert.equal(row.height, 360);
+  // duration_seconds, width, height and file_size_bytes are integer columns:
+  // a real number in any of them is refused, and the refusal arrives after the
+  // transcode and the picture have already been made.
+  for (const column of ['duration_seconds', 'width', 'height', 'file_size_bytes']) {
+    assert.ok(Number.isInteger(row[column]), `${column} must be a whole number, not ${row[column]}`);
+  }
   assert.equal(row.mime_type, 'video/mp4');
   assert.equal(row.file_size_bytes, log.stored.buffer.length);
   assert.match(row.thumbnail_key, /thumbnail\.jpg$/);
@@ -119,6 +131,19 @@ test('a finished video is downloaded once, transcoded, given its picture and mar
     id: claimed.id, property_id: claimed.property_id, host_id: claimed.host_id,
     upload_id: claimed.upload_id, media_type: 'video', status: 'processing', deleted_at: null,
   });
+});
+
+test('a video whose length is not a whole number of seconds is finished, not failed', async () => {
+  const { fraction } = await clips();
+  const measured = await mediaOptimizationService.optimizeVideoBuffer(fraction, 'video/mp4');
+  assert.ok(!Number.isInteger(measured.durationSeconds),
+    `the fixture must have a fractional length (ffmpeg read ${measured.durationSeconds})`);
+
+  const { log, supabaseAdmin, mediaStorageService } = fakes(fraction);
+  const result = await finishVideo(claimed, { supabaseAdmin, mediaStorageService, mediaOptimizationService, thumbnailService });
+
+  assert.deepEqual(result, { status: 'ready' }, 'every real recording has a length like this one');
+  assert.equal(log.updates[0].duration_seconds, Math.round(measured.durationSeconds));
 });
 
 test('a phone recording is stored as H.264, which browsers play, however its size comes out', async () => {

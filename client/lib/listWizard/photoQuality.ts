@@ -38,6 +38,31 @@ export const PHOTO_RULES = {
   uploadSide: 2560,
 } as const;
 
+/**
+ * How long a listing video may be. The server owns this number
+ * (VIDEO_MAX_DURATION_SECONDS) and sends it with the host's entitlements; the
+ * default matches it so the wizard is right before that answer arrives. It is
+ * held here, and nowhere else, so a refusal and the hint that describes it can
+ * never disagree with what the server accepts.
+ */
+export const VIDEO_RULES = { maxSeconds: 90 };
+
+/** Takes the length limit from the server's entitlement answer. */
+export function applyServerVideoLimits(limits: { maxSeconds?: number } | null | undefined): void {
+  const seconds = Number(limits && limits.maxSeconds);
+  if (Number.isFinite(seconds) && seconds > 0) VIDEO_RULES.maxSeconds = Math.floor(seconds);
+}
+
+/** A video's own length, as a host reads it on a player (108.4 → "1:48"). */
+export const minutesAndSeconds = (seconds: number): string => {
+  const whole = Math.max(0, Math.round(seconds));
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
+};
+
+/** A video's length, as the hint and the refusal say it (90 → "90 seconds", 120 → "2 minutes"). */
+export const videoLengthWords = (seconds = VIDEO_RULES.maxSeconds): string => (seconds % 60 === 0 && seconds >= 120
+  ? `${seconds / 60} minutes` : `${seconds} seconds`);
+
 /** Photos this listing needs before it can be published. */
 export const minPhotosFor = (restaurantOnly: boolean) => (restaurantOnly ? PHOTO_RULES.minPhotosRestaurant : PHOTO_RULES.minPhotos);
 

@@ -6,7 +6,7 @@ const { bearerToken, accountUser } = require('../lib/requestUser');
 const { actAsHost } = require('../lib/team');
 const { createPaystackClient } = require('../lib/paystackClient');
 const { getCurrentSubscription, getHostEntitlements } = require('../lib/billingEntitlement');
-const { videoListingAllowance } = require('../lib/videoEntitlement');
+const { videoListingAllowance, VIDEO_MAX_DURATION_SECONDS } = require('../lib/videoEntitlement');
 const { applyVerifiedTransaction, cancelReplacedSubscription } = require('../lib/billingService');
 const { ValidationError, assertAllowedKeys, text, uuid } = require('../lib/inputValidation');
 const { LISTING_TIERS, LISTING_TIER_NICHES, listingTierPlans, mpesaPhone } = require('../lib/listingTiers');
@@ -182,6 +182,10 @@ function createBillingRoutes({ supabaseAdmin = supabaseDefault, paystack = creat
       (credits || []).forEach((credit) => { if (credit.listing_tier in entitlements.listingCredits) entitlements.listingCredits[credit.listing_tier] += 1; });
       // Video: how many listings the plan allows a video on, and how many have one (server/lib/videoEntitlement.js).
       entitlements.videoListings = entitlements.listingTiers ? { limit: 0, used: 0 } : await videoListingAllowance(supabaseAdmin, user.id);
+      // The length a video is held to, so the wizard refuses and describes
+      // exactly what the server would (server/lib/videoEntitlement.js) instead
+      // of keeping a second copy of the number.
+      entitlements.videoLimits = { maxSeconds: VIDEO_MAX_DURATION_SECONDS };
       const limit = Number(entitlements.listingLimit);
       const hostCategory = Array.isArray(profile?.listing_categories) ? profile.listing_categories[0] : null;
       const plan = entitlements.active && PLAN_CATEGORIES.has(hostCategory) ? await planAllowance(supabaseAdmin, user.id, hostCategory) : null;

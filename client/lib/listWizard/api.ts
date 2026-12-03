@@ -3,7 +3,7 @@ import type { DocumentRef, ListingDocument } from './policyDocuments';
 import type { DocumentRefs, MediaMetadata, RemoteDraft } from './drafts';
 import { listingDocumentMimeType } from './officeShop';
 import type { ListingTier } from '../billing/pricing';
-import { PHOTO_RULES, shrinkPhotoSized } from './photoQuality';
+import { PHOTO_RULES, VIDEO_RULES, applyServerVideoLimits, minutesAndSeconds, shrinkPhotoSized, videoLengthWords } from './photoQuality';
 import { discardPhoto } from '../supabase/r2PhotoStorage';
 
 // The listing wizard's requests (unchanged from legacy-pages/list.html).
@@ -132,6 +132,7 @@ interface EntitlementResult {
   canCreateAnotherListing?: { allowed?: boolean; limit?: number | null; planId?: string } | null;
   listingCredits?: Partial<ListingCredits> | null;
   videoListings?: { limit?: number; used?: number } | null;
+  videoLimits?: { maxSeconds?: number } | null;
 }
 
 export type ListingCredits = Record<ListingTier, number>;
@@ -160,6 +161,9 @@ export async function fetchListingEntitlement(token: string, category: string): 
   const covering = category === 'property' ? ['property'] : ['shop', 'office'].includes(category) ? ['shops_offices'] : [category, 'legacy'];
   const allowance = entitlement.canCreateAnotherListing;
   const credits = entitlement.listingCredits || {};
+  // The server's own video length, so nothing in the wizard describes or
+  // refuses a length the server would have accepted.
+  applyServerVideoLimits(entitlement.videoLimits);
   // active: the server's own check (a live status and a period not yet over).
   const running = Boolean(entitlement.active && entitlement.subscription && covering.includes(entitlement.subscription.niche || ''));
   const cap = creditCount(allowance.limit);
@@ -288,10 +292,12 @@ function videoDuration(file: File): Promise<number> {
   });
 }
 
-/** A listing video through R2 (60 s at most). */
+/** A listing video through R2, up to the length the server allows (VIDEO_RULES). */
 export async function uploadListingVideo(token: string, file: File, listingId: string): Promise<string> {
   const durationSeconds = await videoDuration(file);
-  if (durationSeconds > 60) throw new Error('Videos must be 60 seconds or less.');
+  if (durationSeconds > VIDEO_RULES.maxSeconds) {
+    throw new Error(`This video is ${minutesAndSeconds(durationSeconds)}. Listings take videos up to ${videoLengthWords()} — trim it and try again.`);
+  }
   const base = `/api/properties/${encodeURIComponent(listingId)}/videos`;
   const initResponse = await fetch(`${base}/upload-init`, {
     method: 'POST', headers: jsonHeaders(token),

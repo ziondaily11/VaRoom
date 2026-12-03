@@ -247,7 +247,7 @@ test('edit mode reads the listing documents back into references', async () => {
   assert.equal(form.fields['os-role'], 'agent');
 });
 
-test('a video over 60 seconds is refused before any upload; others finish through the proxied route', async () => {
+test('a video longer than the server allows is refused before any upload; others finish through the proxied route', async () => {
   const fakeVideo = (duration) => ({
     document: { createElement: () => { const video = {}; Object.defineProperty(video, 'src', { set() { video.duration = duration; queueMicrotask(() => video.onloadedmetadata()); } }); return video; } },
     URL: { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} },
@@ -258,9 +258,17 @@ test('a video over 60 seconds is refused before any upload; others finish throug
     'POST /api/properties/l1/videos/m%201/complete': {},
   });
   const file = new File(['v'], 'clip.mp4', { type: 'video/mp4' });
-  const long = loadWizard('api.ts', { fetch: network.fetch, ...fakeVideo(61) });
-  await assert.rejects(long.uploadListingVideo('t', file, 'l1'), /Videos must be 60 seconds or less\./);
+  // The limit is the server's (VIDEO_MAX_DURATION_SECONDS, 90), and the refusal
+  // names the video's own length so the host knows how much to trim.
+  const long = loadWizard('api.ts', { fetch: network.fetch, ...fakeVideo(108.4) });
+  await assert.rejects(long.uploadListingVideo('t', file, 'l1'),
+    /This video is 1:48\. Listings take videos up to 90 seconds — trim it and try again\./);
   assert.equal(network.calls.length, 0);
+
+  // 75 seconds: refused by the wizard before this, accepted by the server all along.
+  const allowed = loadWizard('api.ts', { fetch: network.fetch, ...fakeVideo(75) });
+  assert.equal(await allowed.uploadListingVideo('t', file, 'l1'), 'm 1');
+  network.calls.length = 0;
 
   const short = loadWizard('api.ts', { fetch: network.fetch, ...fakeVideo(30) });
   assert.equal(await short.uploadListingVideo('t', file, 'l1'), 'm 1');
