@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const sharp = require('sharp');
-const { photoProblem, sharpness, MIN_LONG_SIDE, BLURRY } = require('../lib/photoQuality');
+const { photoProblem, sharpness, MIN_SHORT_SIDE, BLURRY } = require('../lib/photoQuality');
 
 // The server's check of an uploaded listing photo: too small or too blurry is
 // refused, with the same measures and limits as the browser's check.
@@ -16,16 +16,20 @@ const realPhoto = path.join(client, 'public', 'assets', 'apartment-interior.png'
 test('a real photo passes; too small, too blurry or not a photo is refused', async () => {
   const photo = await sharp(realPhoto).resize(2000).jpeg().toBuffer();
   assert.equal(await photoProblem(photo), null);
-  assert.match(await photoProblem(await sharp(photo).resize(800).toBuffer()), /too small \(800×450\)\. Use a photo at least 1000 pixels/);
+  assert.match(await photoProblem(await sharp(photo).resize(800).toBuffer()), /too small \(800×450\)\. Use a photo at least 1080 pixels/);
   assert.match(await photoProblem(await sharp(photo).blur(16).toBuffer()), /too blurry/);
   assert.match(await photoProblem(Buffer.from('not a photo')), /not a photo we can read/);
-  // A portrait phone photo is judged on its longest side.
+  // A portrait phone photo is judged on its shortest side: 1125×2000 passes.
   assert.equal(await photoProblem(await sharp(photo).rotate(90).toBuffer()), null);
+  // The feed crops to the stage width, so a photo wide enough but not tall enough is refused
+  // even though its longest side is far over the floor.
+  assert.match(await photoProblem(await sharp(photo).resize(1600, 900, { fit: 'fill' }).toBuffer()),
+    /too small \(1600×900\)\. Use a photo at least 1080 pixels on its shortest side/);
 });
 
 test('the server and the browser use the same measure and limits', () => {
   const browser = fs.readFileSync(path.join(client, 'lib', 'listWizard', 'photoQuality.ts'), 'utf8');
-  assert.match(browser, new RegExp(`minLongSide: ${MIN_LONG_SIDE},`));
+  assert.match(browser, new RegExp(`minShortSide: ${MIN_SHORT_SIDE},`));
   assert.match(browser, new RegExp(`blurry: ${BLURRY},`));
   // A flat image has no edges; a checkerboard is all edges.
   assert.equal(sharpness(new Uint8Array(100).fill(128), 10, 10), 0);

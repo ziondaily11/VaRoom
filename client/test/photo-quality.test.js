@@ -30,7 +30,7 @@ test('the rules', () => {
   assert.equal(pq.minPhotosFor(false), 5);
   assert.equal(pq.PHOTO_RULES.maxMedia, 8);
   assert.equal(pq.PHOTO_RULES.maxVideos, 2);
-  assert.equal(pq.PHOTO_RULES.minLongSide, 1000, 'Instagram photos (1080px) pass');
+  assert.equal(pq.PHOTO_RULES.minShortSide, 1080, 'measured on the short side: the feed crops to the stage width');
 });
 
 test('a good photo is kept; too small, blurry or the same photo again is refused', () => {
@@ -49,7 +49,8 @@ test('a good photo is kept; too small, blurry or the same photo again is refused
 test('borderline photos are kept with a note: dark, washed out, soft, an odd shape', () => {
   assert.deepEqual(pq.judgePhoto('night.jpg', image(256, 170, (x, y) => Math.round(detailed(x, y) / 4)), []).notes, ['looks dark']);
   assert.deepEqual(pq.judgePhoto('glare.jpg', image(256, 170, (x, y) => 240 + (detailed(x, y) % 15)), []).notes, ['looks washed out']);
-  assert.deepEqual(pq.judgePhoto('strip.jpg', image(256, 100, detailed, { width: 3000, height: 1000 }), []).notes, ['looks like a screenshot or panorama']);
+  // Over the short-side floor, so it is kept — with the panorama note.
+  assert.deepEqual(pq.judgePhoto('strip.jpg', image(256, 100, detailed, { width: 3600, height: 1200 }), []).notes, ['looks like a screenshot or panorama']);
   const soft = image(256, 170, (x, y) => 128 + Math.round(40 * Math.sin(x / 2) + 40 * Math.cos(y / 3)));
   const softness = pq.sharpness(soft.gray, 256, 170);
   assert.ok(softness >= pq.PHOTO_RULES.blurry && softness < pq.PHOTO_RULES.soft, `test image is soft (${softness})`);

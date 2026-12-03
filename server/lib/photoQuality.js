@@ -8,7 +8,7 @@
 
 const sharp = require('sharp');
 
-const MIN_LONG_SIDE = 1000;
+const MIN_SHORT_SIDE = 1080;
 const BLURRY = 30;
 const MEASURE_SIDE = 512;
 
@@ -39,12 +39,12 @@ async function photoProblem(bytes) {
   const width = metadata.autoOrient ? metadata.autoOrient.width : metadata.width;
   const height = metadata.autoOrient ? metadata.autoOrient.height : metadata.height;
   if (!width || !height) return 'This file is not a photo we can read.';
-  if (Math.max(width, height) < MIN_LONG_SIDE) {
-    return `This photo is too small (${width}×${height}). Use a photo at least ${MIN_LONG_SIDE} pixels on its longest side.`;
+  if (Math.min(width, height) < MIN_SHORT_SIDE) {
+    return `This photo is too small (${width}×${height}). Use a photo at least ${MIN_SHORT_SIDE} pixels on its shortest side.`;
   }
   const { data, info } = await image.resize(MEASURE_SIDE, MEASURE_SIDE, { fit: 'inside' }).greyscale().raw().toBuffer({ resolveWithObject: true });
   if (sharpness(data, info.width, info.height) < BLURRY) return 'This photo is too blurry. Try a sharper photo.';
   return null;
 }
 
-module.exports = { MIN_LONG_SIDE, BLURRY, sharpness, photoProblem };
+module.exports = { MIN_SHORT_SIDE, BLURRY, sharpness, photoProblem };

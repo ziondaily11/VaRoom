@@ -14,8 +14,8 @@ export const PHOTO_RULES = {
   /** Photos and videos together. */
   maxMedia: 8,
   maxVideos: 2,
-  /** Longest side, in pixels. Instagram photos are 1080px. */
-  minLongSide: 1000,
+  /** Shortest side, in pixels. The feed crops to the stage width, so the short side is the one that has to be sharp; 1080 is what phones and Instagram produce. */
+  minShortSide: 1080,
   /** Refused below this sharpness; noted as soft below the next. */
   blurry: 30,
   soft: 100,
@@ -105,9 +105,9 @@ export interface PhotoVerdict {
 export function judgePhoto(name: string, measure: PhotoMeasure, otherHashes: string[]): PhotoVerdict {
   const { width, height, gray, grayWidth, grayHeight } = measure;
   const hash = differenceHash(gray, grayWidth, grayHeight);
-  const longSide = Math.max(width, height);
-  if (longSide < PHOTO_RULES.minLongSide) {
-    return { refused: `"${name}" is too small (${width}×${height}). Use a photo at least ${PHOTO_RULES.minLongSide} pixels on its longest side.`, notes: [], hash };
+  const shortSide = Math.min(width, height);
+  if (shortSide < PHOTO_RULES.minShortSide) {
+    return { refused: `"${name}" is too small (${width}×${height}). Use a photo at least ${PHOTO_RULES.minShortSide} pixels on its shortest side.`, notes: [], hash };
   }
   if (otherHashes.some((other) => hashDistance(other, hash) <= PHOTO_RULES.sameDistance)) {
     return { refused: `"${name}" is the same photo as one you've already added.`, notes: [], hash };
@@ -119,7 +119,7 @@ export function judgePhoto(name: string, measure: PhotoMeasure, otherHashes: str
   const light = brightness(gray);
   if (light < PHOTO_RULES.dark) notes.push('looks dark');
   else if (light > PHOTO_RULES.washedOut) notes.push('looks washed out');
-  if (longSide / Math.max(1, Math.min(width, height)) > PHOTO_RULES.oddShape) notes.push('looks like a screenshot or panorama');
+  if (Math.max(width, height) / Math.max(1, shortSide) > PHOTO_RULES.oddShape) notes.push('looks like a screenshot or panorama');
   return { refused: null, notes, hash };
 }
 
