@@ -70,10 +70,10 @@ const loadOverlays = () => import('../components/clientHome/ClientHomeOverlays')
 const Lightbox = dynamic(() => loadOverlays().then((module) => module.Lightbox), { ssr: false });
 const ReportModal = dynamic(() => loadOverlays().then((module) => module.ReportModal), { ssr: false });
 
-const select = 'id,title,description,location_text,category,listing_purpose,supports_stay,supports_table_reservation,under_offer,verified,rights_verified,availability_status,created_at,live_since,host_id,host:profiles!listings_host_id_fkey(full_name,verified,avatar_url,username),listing_photos(storage_path,width,height),listing_booking_details(listing_purpose)';
+const select = 'id,title,description,location_text,category,listing_purpose,supports_stay,supports_table_reservation,under_offer,verified,rights_verified,availability_status,created_at,live_since,host_id,host:profiles!listings_host_id_fkey(full_name,verified,avatar_url,username),listing_photos(storage_path),listing_booking_details(listing_purpose)';
 
 type View = 'home' | 'marketplace';
-type Photo = { storage_path: string; width?: number; height?: number };
+type Photo = { storage_path: string };
 type Host = { full_name?: string; verified?: boolean; avatar_url?: string | null; username?: string };
 type Listing = {
   id: string;
@@ -183,11 +183,7 @@ function Gallery({
   open: (urls: string[], index: number) => void;
 }) {
   const media = useMemo(
-    () => (listing.listing_photos || []).map((photo) => ({
-      url: listingPhoto(photo.storage_path),
-      width: Number(photo.width) || 0,
-      height: Number(photo.height) || 0,
-    })).filter((photo) => photo.url),
+    () => (listing.listing_photos || []).map((photo) => ({ url: listingPhoto(photo.storage_path) })).filter((photo) => photo.url),
     [listing.listing_photos],
   );
   const [activeIndex, setActiveIndex] = useState(0);

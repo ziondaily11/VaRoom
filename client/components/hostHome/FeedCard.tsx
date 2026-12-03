@@ -97,7 +97,7 @@ function useVideoStageSizing(layoutVersion: number, measured: boolean) {
 }
 
 function PhotoCarousel({ listing, photos, priority, videoAt }: {
-  listing: FeedListing; photos: Array<{ url: string; width: number; height: number }>; priority: boolean;
+  listing: FeedListing; photos: Array<{ url: string }>; priority: boolean;
   /** The video's slide and its place among the photos, when the listing has both. */
   videoAt: { node: React.ReactNode; at: number } | null;
 }) {
@@ -255,7 +255,7 @@ export default function FeedCard(props: Props) {
   const hostName = host.full_name || 'Host';
   const hostAvatar = avatarUrl(host.avatar_url);
   const profileHref = own ? '/profile' : hostProfilePath(listing.host_id, host.username);
-  const photos = (listing.listing_photos || []).map((photo) => ({ url: photoUrl(photo.storage_path) || '', width: Number(photo.width) || 0, height: Number(photo.height) || 0 }));
+  const photos = (listing.listing_photos || []).map((photo) => ({ url: photoUrl(photo.storage_path) || '' }));
   const unavailableListing = Boolean(listing.availability_status && listing.availability_status !== 'available');
 
   const actionProps = { listing, own, like, saved, onLike, onSave, onChat };
