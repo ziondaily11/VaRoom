@@ -14,7 +14,7 @@ import type { DocumentRefs, WizardMedia } from '../lib/listWizard/drafts';
 import { captureSnapshot } from '../lib/listWizard/drafts';
 import {
   activateListing, addMediaFiles, deleteListingShell, deleteRemoteDraft, isVideoFile, latestRef, MAX_MEDIA, saveBookingDetails, saveDiningConfig, saveListing,
-  attachListingPhoto, listingPhotoFingerprints, photoFingerprint, uploadListingDocument, uploadListingPhoto, uploadListingVideo, waitForVideoReady,
+  attachListingPhoto, listingPhotoFingerprints, photoFingerprint, uploadListingDocument, uploadListingPhoto, uploadListingVideo,
 } from '../lib/listWizard/api';
 import {
   bookingDetailsFor, diningBody, effectivePriceUnit, isPaidNiche, isPlanNiche, listingPayload, mediaUploadBlocksPublish, needsListingPayment, officeShopDetailsFor,
@@ -27,7 +27,7 @@ import { listingDocumentMimeType, officeShopBusinessHoursError, officeShopCondit
 import { WizardSession, draftContinuationUrl } from '../lib/listWizard/wizardSession';
 import { INITIAL_FLAGS, hasListingCredit, startWizard } from '../lib/listWizard/startup';
 import { differenceHash, judgePhoto, measurePhoto, minPhotosFor } from '../lib/listWizard/photoQuality';
-import { createMediaUploads, type MediaUploads } from '../lib/listWizard/mediaUploads';
+import { createPhotoUploads, type PhotoUploads } from '../lib/listWizard/photoUploads';
 import {
   checkListingPayment, checkReturnedPayment, LISTING_TIER_CARDS, NICHE_PLAN_CARDS, startCheckout, startListingTierCheckout, upgradeCards,
   type ListingPayment, type ListingTier, type PaymentState, type PlanCard,
@@ -463,24 +463,23 @@ export default function ListPage() {
   // ---------- Media ----------
   // Each photo's hash, for spotting the same photo twice (restored photos are measured when next compared).
   const photoHashes = useRef(new WeakMap<File, string>());
-  // The picked photos' and videos' uploads, started as they are picked so that
-  // publishing has only their rows left to add, and nothing left to transcode
-  // (lib/listWizard/mediaUploads.ts).
-  const mediaUploads = useRef<{ hostId: string; store: MediaUploads } | null>(null);
-  const uploadStore = (): MediaUploads | null => {
+  // The picked photos' uploads, started as they are picked so that publishing
+  // has only their rows left to add (lib/listWizard/photoUploads.ts).
+  const photoUploads = useRef<{ hostId: string; store: PhotoUploads } | null>(null);
+  const uploadStore = (): PhotoUploads | null => {
     if (!client || !userId) return null;
-    if (!mediaUploads.current || mediaUploads.current.hostId !== userId) {
-      mediaUploads.current = { hostId: userId, store: createMediaUploads(client, userId, token) };
+    if (!photoUploads.current || photoUploads.current.hostId !== userId) {
+      photoUploads.current = { hostId: userId, store: createPhotoUploads(client, userId) };
     }
-    return mediaUploads.current.store;
+    return photoUploads.current.store;
   };
   /**
-   * Starts uploading media the host has just picked. It needs the listing it
-   * belongs to, so it creates this draft's shell the first time (the same
+   * Starts uploading photos the host has just picked. It needs the listing
+   * they belong to, so it creates this draft's shell the first time (the same
    * shell checkout and "save as draft" use). Anything that fails here is
    * uploaded at publish instead, so the host is never told about it.
    */
-  const startMediaUploads = async (files: File[]) => {
+  const startPhotoUploads = async (files: File[]) => {
     const store = uploadStore();
     const current = sessionRef.current;
     if (!store || !current || !files.length || editMode) return;
@@ -489,10 +488,9 @@ export default function ListPage() {
       if (!accessToken) return;
       const state = latest.current;
       const listingId = await current.ensureShell(accessToken, () => shellPayload(state.category, state.form), isPaidNiche(state.category));
-      store.startPhotos(files.filter((file) => !isVideoFile(file)), listingId);
-      store.startVideos(files.filter(isVideoFile), listingId);
+      store.start(files, listingId);
     } catch (error) {
-      console.warn('This media will be uploaded when the listing is published:', error);
+      console.warn('These photos will be uploaded when the listing is published:', error);
     }
   };
   const hashOf = async (file: File) => {
@@ -537,9 +535,8 @@ export default function ListPage() {
     const kept = latest.current.media.mediaFiles.concat(accepted).slice(0, MAX_MEDIA);
     patchMedia({ mediaFiles: kept });
     queueSave();
-    // Their bytes go up now, while the host carries on with the listing; a
-    // video is transcoded by the server in that time too.
-    void startMediaUploads(kept.filter((file) => accepted.includes(file)));
+    // Their bytes go up now, while the host carries on with the listing.
+    void startPhotoUploads(kept.filter((file) => accepted.includes(file) && !isVideoFile(file)));
   };
   const removeMedia = (index: number) => {
     const files = mediaFiles.slice();
@@ -808,22 +805,10 @@ export default function ListPage() {
       // puts them in the order the picker shows; the rest upload here as before.
       const store = uploadStore();
       if (store) await store.settled();
-      /**
-       * A listing goes online only once its videos are finished, so a video
-       * uploaded while the host worked is usually ready by now. One uploaded
-       * here, or still being finished, is followed until it is.
-       */
-      const publishVideo = async (file: File) => {
-        const already = store && store.uploadedVideo(file);
-        if (already && already.ready) return;
-        const mediaId = already ? already.mediaId : await uploadListingVideo(accessToken, file, listingId);
-        setPublishLabel('Preparing your video...');
-        await waitForVideoReady(token, listingId, mediaId);
-      };
       const { uploadedCount, failedCount } = await uploadPendingMedia(files, uploadedMedia.current,
         (file, index) => {
-          if (isVideoFile(file)) return publishVideo(file);
-          const ready = store && store.uploadedPhoto(file);
+          if (isVideoFile(file)) return uploadListingVideo(accessToken, file, listingId);
+          const ready = store && store.done(file);
           return ready ? attachListingPhoto(client, listingId, ready) : uploadListingPhoto(client, userId, file, listingId, index);
         },
         (index, total) => setPublishLabel(`Uploading media ${index + 1} of ${total}...`));
