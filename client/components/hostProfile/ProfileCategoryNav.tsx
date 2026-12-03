@@ -76,10 +76,10 @@ export default function ProfileCategoryNav({ hostId, viewerId, listings, isOwner
       {error && <p className="profile-category-error" role="alert">{error}</p>}
       <style jsx>{`
         .profile-category-bar { display:flex; align-items:center; gap:12px; padding:10px 0 12px; border-bottom:1px solid var(--host-profile-border,#242424); }
-        .profile-category-manage { flex:0 0 auto; display:inline-flex; align-items:center; gap:7px; margin-left:auto; padding:7px 12px; border:0; border-radius:999px; background:transparent; color:#e5384f; font:inherit; font-size:0.8125rem; font-weight:600; cursor:pointer;
+        .profile-category-manage { flex:0 0 auto; display:inline-flex; align-items:center; gap:7px; margin-left:auto; padding:7px 12px; border:0; border-radius:999px; background:transparent; color:var(--host-profile-accent,#e5384f); font:inherit; font-size:0.8125rem; font-weight:600; cursor:pointer;
           transition:background-color var(--motion-micro) var(--ease-out), transform var(--motion-press) var(--ease-out); }
         .profile-category-manage:active { transform:scale(var(--press-scale)); }
-        .profile-category-manage:focus-visible { outline:2px solid #e5384f; outline-offset:2px; }
+        .profile-category-manage:focus-visible { outline:2px solid var(--host-profile-accent,#e5384f); outline-offset:2px; }
         @media (hover:hover) { .profile-category-manage:hover { background:var(--host-profile-fill,rgba(118,118,128,.24)); } }
         /* Phones: the owner's Manage button takes its own line, so the tabs keep the width. */
         @media (max-width: 760px) { .profile-category-bar { flex-wrap:wrap; gap:6px; } .profile-category-manage { margin-left:0; padding-left:4px; } }

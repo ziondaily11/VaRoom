@@ -42,7 +42,7 @@ test('every place a host is named or their listing shown uses the shared marks w
     'components/bookings/BookingDetail.tsx': ['<VerifiedBadge verified={host.verified} size={15} />', '<VerifiedListingMark verified={host.verified && listing.rights_verified} size={16} />'],
     'pages/chats.tsx': ['<VerifiedBadge verified={participant?.verified} size={14} />', '<VerifiedBadge verified={activeConversation?.participant?.verified} size={15} />'],
     'components/chat/ConversationInfo.tsx': ['<VerifiedBadge verified={person?.verified} size={17} />'],
-    'components/hostProfile/HostProfile.tsx': ['<VerifiedBadge verified={host.verified} size={20} />'],
+    'components/hostProfile/ProfileHero.tsx': ['<VerifiedBadge verified={host.verified} size={20} />'],
     'components/profile/ProfileHeader.tsx': ['<VerifiedBadge verified={profile.verified} size={22} />'],
     'components/marketplace/MarketplaceCard.tsx': ['<VerifiedListingMark verified={listing.host?.verified && listing.rights_verified} size={14} />'],
     'components/shell/HostSidebar.tsx': ['<VerifiedBadge verified={user?.verified} size={14} />'],
@@ -59,7 +59,7 @@ test('every place a host is named or their listing shown uses the shared marks w
   assert.match(read('lib', 'team', 'team.ts'), /const PERSON = 'id,full_name,username,avatar_url,verified';/);
   assert.match(read('..', 'server', 'routes', 'chatRoutes.js'), /\.select\('id,full_name,username,avatar_url,phone,deactivated_at,verified'\)/);
   // The old ticks are gone, and feeds saved before the flag showed are dropped.
-  for (const file of ['pages/client-home.tsx', 'components/hostHome/FeedCard.tsx', 'components/hostHome/hostHomeStyles.ts', 'pages/ClientHome.module.css', 'components/hostProfile/HostProfile.tsx', 'lib/booking/bookingIcons.ts']) {
+  for (const file of ['pages/client-home.tsx', 'components/hostHome/FeedCard.tsx', 'components/hostHome/hostHomeStyles.ts', 'pages/ClientHome.module.css', 'components/hostProfile/HostProfile.tsx', 'components/hostProfile/ProfileHero.tsx', 'lib/booking/bookingIcons.ts']) {
     assert.doesNotMatch(read(...file.split('/')), /✔|verified-tick|BadgeCheck|ICON_VERIFIED|\.verified \{/, file);
   }
   assert.match(read('lib', 'listingFeedCache.ts'), /const ENTRY_VERSION = 5;/);
