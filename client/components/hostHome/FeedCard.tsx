@@ -6,6 +6,7 @@ import { useVideoPlayer } from '../media/lazyVideoPlayer';
 import { timeAgo, type FeedListing } from '../../lib/hostHome/hostHome';
 import { MOBILE_QUERY, sizeVideoStage } from '../../lib/hostHome/mediaStage';
 import { FEED_PHOTO_SIZES, feedImageHints, feedPhotoSrcSet, isSlideNear } from '../../lib/discover/feedMedia';
+import { videoSlide } from '../../lib/clientHome/video';
 import { postedAt } from '../../lib/discover/feedCursor';
 import type { FeedLikeState } from '../../lib/listings/listingLikes';
 import { hostProfilePath } from '../../lib/profile/usernames';
@@ -19,7 +20,11 @@ import { listingAction, statusLabel } from '../../lib/listings/listingAction';
 // others show Report), the caption, a status banner, the photos (carousel)
 // or the video, and Book (Rent, Buy, Lease… by listing type) · Chat · Like · Save.
 
-export interface CardVideo { url: string; thumbnailUrl: string | null; width?: number | null; height?: number | null }
+export interface CardVideo {
+  url: string; thumbnailUrl: string | null; width?: number | null; height?: number | null;
+  /** Its slide among the listing's photos; 0, the cover, unless the host moved it. */
+  position: number;
+}
 export type MediaState = 'unknown' | 'loading' | 'ready' | 'no-media' | 'unavailable';
 
 interface Props {
@@ -80,16 +85,21 @@ function ActionRow({ listing, own, like, saved, onLike, onSave, onChat, extraCla
   );
 }
 
-function useVideoStageSizing(layoutVersion: number) {
+function useVideoStageSizing(layoutVersion: number, measured: boolean) {
   const stage = useRef<HTMLDivElement>(null);
+  // In a carousel the slide gives the video its box, so the stage is not measured.
   const size = useCallback(() => {
-    if (stage.current) sizeVideoStage(stage.current, window.matchMedia(MOBILE_QUERY).matches);
-  }, []);
+    if (measured && stage.current) sizeVideoStage(stage.current, window.matchMedia(MOBILE_QUERY).matches);
+  }, [measured]);
   useLayoutEffect(() => { size(); }, [size, layoutVersion]);
   return { stage, size };
 }
 
-function PhotoCarousel({ listing, photos, priority }: { listing: FeedListing; photos: Array<{ url: string; width: number; height: number }>; priority: boolean }) {
+function PhotoCarousel({ listing, photos, priority, videoAt }: {
+  listing: FeedListing; photos: Array<{ url: string; width: number; height: number }>; priority: boolean;
+  /** The video's slide and its place among the photos, when the listing has both. */
+  videoAt: { node: React.ReactNode; at: number } | null;
+}) {
   // The stage is only read for the drag maths; CSS gives it its shape.
   const stage = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
@@ -98,7 +108,7 @@ function PhotoCarousel({ listing, photos, priority }: { listing: FeedListing; ph
   const start = useRef(0);
   const current = useRef(0);
   const dragging = useRef(false);
-  const count = photos.length;
+  const count = photos.length + (videoAt ? 1 : 0);
   const goTo = (index: number) => setActive(Math.max(0, Math.min(count - 1, index)));
   const markLoaded = (index: number) => setLoaded((set) => (set.has(index) ? set : new Set(set).add(index)));
   const single = count === 1;
@@ -107,8 +117,9 @@ function PhotoCarousel({ listing, photos, priority }: { listing: FeedListing; ph
 
   // Every slide keeps its <img>, but only the shown photo and its neighbours
   // have a source; the rest load as the carousel moves towards them.
-  const slides = photos.map((photo, index) => {
-    const near = isSlideNear(index, active) || loaded.has(index);
+  const slides: React.ReactNode[] = photos.map((photo, index) => {
+    const slide = videoAt && index >= videoAt.at ? index + 1 : index;
+    const near = isSlideNear(slide, active) || loaded.has(index);
     return (
     <div className="media-slide" key={`${photo.url}-${index}`}>
       {!loaded.has(index) && <div className="media-image-skeleton" aria-hidden="true" />}
@@ -127,6 +138,7 @@ function PhotoCarousel({ listing, photos, priority }: { listing: FeedListing; ph
     </div>
     );
   });
+  if (videoAt) slides.splice(videoAt.at, 0, <div className="media-slide is-video" key="video">{videoAt.node}</div>);
 
   if (single) {
     return (
@@ -167,16 +179,18 @@ function PhotoCarousel({ listing, photos, priority }: { listing: FeedListing; ph
       <button type="button" className="media-carousel-arrow next" data-carousel-next="" aria-label="Next photo" onClick={() => goTo(active + 1)}>›</button>
       <div className="media-slide-track" style={{ transform: `translateX(${offset}%)`, ...(drag !== null ? { transition: 'none' } : {}) }}>{slides}</div>
       <div className="media-dots">
-        {photos.map((photo, index) => <span key={index} className={`media-dot ${index === active ? 'active' : ''}`} data-index={index} onClick={() => goTo(index)} />)}
+        {slides.map((_, index) => <span key={index} className={`media-dot ${index === active ? 'active' : ''}`} data-index={index} onClick={() => goTo(index)} />)}
       </div>
     </div>
   );
 }
 
-function CardVideoStage({ listing, index, video, hostName, hostVerified, username, avatarUrl, actions, layoutVersion, refreshVideo }: {
+function CardVideoStage({ listing, index, video, hostName, hostVerified, username, avatarUrl, actions, layoutVersion, refreshVideo, inSlide = false }: {
   listing: FeedListing; index?: number; video: CardVideo; hostName: string; hostVerified: boolean; username: string; avatarUrl: string | null; actions: React.ReactNode; layoutVersion: number; refreshVideo: () => Promise<string | null>;
+  /** In the carousel: the slide gives it its box, so it is not sized or bordered itself. */
+  inSlide?: boolean;
 }) {
-  const { stage, size } = useVideoStageSizing(layoutVersion);
+  const { stage, size } = useVideoStageSizing(layoutVersion, !inSlide);
   const [state, setState] = useState<'loading' | 'loaded' | 'failed' | 'blocked'>('loading');
   // The player's code loads with the feed's first video (components/media/lazyVideoPlayer.ts).
   const { Player, failed: playerFailed } = useVideoPlayer();
@@ -209,7 +223,7 @@ function CardVideoStage({ listing, index, video, hostName, hostVerified, usernam
     };
   }, [stage, size, video.url, video.width, video.height, Player]);
 
-  const classes = ['card-video', 'single', state === 'loaded' ? 'is-loaded' : '', state === 'failed' ? 'is-failed' : '', state === 'blocked' ? 'is-autoplay-blocked' : ''].filter(Boolean).join(' ');
+  const classes = ['card-video', inSlide ? 'in-slide' : 'single', state === 'loaded' ? 'is-loaded' : '', state === 'failed' ? 'is-failed' : '', state === 'blocked' ? 'is-autoplay-blocked' : ''].filter(Boolean).join(' ');
   return (
     <div className={classes} ref={stage} {...(video.width && video.height ? { 'data-media-width': video.width, 'data-media-height': video.height } : {})}>
       <div className="media-loading-indicator" aria-hidden="true" />
@@ -237,9 +251,15 @@ export default function FeedCard(props: Props) {
   const unavailableListing = Boolean(listing.availability_status && listing.availability_status !== 'available');
 
   const actionProps = { listing, own, like, saved, onLike, onSave, onChat };
+  // A video is the listing's cover unless the host dragged a photo in front of
+  // it; either way it takes one slide and the photos keep theirs. A video with
+  // no photos still has the card to itself.
+  const videoStage = (inSlide: boolean) => (
+    <CardVideoStage listing={listing} index={index} video={video as CardVideo} hostName={hostName} hostVerified={Boolean(host.verified)} username={host.username ? `@${host.username}` : ''} avatarUrl={hostAvatar} actions={<ActionRow {...actionProps} extraClass=" varoom-video-viewer-action" />} layoutVersion={layoutVersion} refreshVideo={refreshVideo} inSlide={inSlide} />
+  );
   let media: React.ReactNode;
-  if (video) {
-    media = <CardVideoStage listing={listing} index={index} video={video} hostName={hostName} hostVerified={Boolean(host.verified)} username={host.username ? `@${host.username}` : ''} avatarUrl={hostAvatar} actions={<ActionRow {...actionProps} extraClass=" varoom-video-viewer-action" />} layoutVersion={layoutVersion} refreshVideo={refreshVideo} />;
+  if (video && photos.length === 0) {
+    media = videoStage(false);
   } else if (photos.length === 0 && (mediaState === 'unknown' || mediaState === 'loading')) {
     media = <div className="card-media-loading" role="status" aria-label="Preparing listing media" />;
   } else if (photos.length === 0 && mediaState === 'unavailable') {
@@ -247,7 +267,7 @@ export default function FeedCard(props: Props) {
   } else if (photos.length === 0) {
     media = <div className="card-photos card-media-empty" role="img" aria-label="No media available for this listing" />;
   } else {
-    media = <PhotoCarousel listing={listing} photos={photos} priority={index === 0} />;
+    media = <PhotoCarousel listing={listing} photos={photos} priority={index === 0} videoAt={video ? { node: videoStage(true), at: videoSlide(video.position, photos.length) } : null} />;
   }
 
   return (

@@ -14,7 +14,7 @@ import type { DocumentRefs, WizardMedia } from '../lib/listWizard/drafts';
 import { captureSnapshot } from '../lib/listWizard/drafts';
 import {
   activateListing, addMediaFiles, deleteListingShell, deleteRemoteDraft, isVideoFile, latestRef, MAX_MEDIA, saveBookingDetails, saveDiningConfig, saveListing,
-  attachListingPhoto, listingPhotoFingerprints, photoFingerprint, uploadListingDocument, uploadListingPhoto, uploadListingVideo, waitForVideoReady,
+  attachListingPhoto, listingPhotoFingerprints, photoFingerprint, setVideoPosition, uploadListingDocument, uploadListingPhoto, uploadListingVideo, waitForVideoReady,
 } from '../lib/listWizard/api';
 import {
   bookingDetailsFor, diningBody, effectivePriceUnit, isPaidNiche, isPlanNiche, listingPayload, mediaUploadBlocksPublish, needsListingPayment, officeShopDetailsFor,
@@ -818,10 +818,12 @@ export default function ListPage() {
        * uploaded while the host worked is usually ready by now. One uploaded
        * here, or still being finished, is followed until it is.
        */
-      const publishVideo = async (file: File) => {
+      const publishVideo = async (file: File, index: number) => {
         const already = store && store.uploadedVideo(file);
-        if (already && already.ready) return;
         const mediaId = already ? already.mediaId : await uploadListingVideo(accessToken, file, listingId);
+        // The place the host left it in, which dragging can change after the upload.
+        await setVideoPosition(accessToken, listingId, mediaId, index);
+        if (already && already.ready) return;
         setPublishLabel('Preparing your video...');
         if (!(await waitForVideoReady(token, listingId, mediaId))) {
           videoUnfinished.current = true;
@@ -830,7 +832,7 @@ export default function ListPage() {
       };
       const { uploadedCount, failedCount } = await uploadPendingMedia(files, uploadedMedia.current,
         (file, index) => {
-          if (isVideoFile(file)) return publishVideo(file);
+          if (isVideoFile(file)) return publishVideo(file, index);
           const ready = store && store.uploadedPhoto(file);
           return ready ? attachListingPhoto(client, listingId, ready) : uploadListingPhoto(client, userId, file, listingId, index);
         },

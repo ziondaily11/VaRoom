@@ -148,7 +148,7 @@ router.get('/discover/video-media', async (req, res) => {
       .map((listing) => listing.id);
     // publishedIds tells callers which listings this answer covers: an absent
     // video for a listing outside it means "not public", not "no video".
-    if (!publishedIds.length) return res.json({ videoMedia: {}, publishedIds: [] });
+    if (!publishedIds.length) return res.json({ videoMedia: {}, videoPositions: {}, publishedIds: [] });
     const { data, error } = await supabaseAdmin
       .from('property_media')
       .select('id,property_id,sort_order,width,height')
@@ -162,15 +162,19 @@ router.get('/discover/video-media', async (req, res) => {
 
     const videoMedia = {};
     const videoDimensions = {};
+    // Where the host left the video among the photos (listing.tsx stores it as
+    // sort_order), so a card can show it in that place instead of on its own.
+    const videoPositions = {};
     (data || []).forEach((media) => {
       if (videoMedia[media.property_id]) return;
       videoMedia[media.property_id] = media.id;
+      videoPositions[media.property_id] = Number.isInteger(media.sort_order) && media.sort_order >= 0 ? media.sort_order : 0;
       videoDimensions[media.property_id] = {
         width: Number.isInteger(media.width) && media.width > 0 ? media.width : null,
         height: Number.isInteger(media.height) && media.height > 0 ? media.height : null,
       };
     });
-    return res.json({ videoMedia, videoDimensions, publishedIds });
+    return res.json({ videoMedia, videoDimensions, videoPositions, publishedIds });
   } catch (error) {
     console.error('Discover video media lookup failed:', error);
     return res.status(500).json({ error: 'Unable to load video media' });

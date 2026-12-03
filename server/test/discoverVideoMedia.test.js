@@ -22,7 +22,7 @@ test('the batch video lookup says which listings it covers, so a missing video i
         { id: plain, publication_state: 'published', availability_status: 'available', created_at: new Date().toISOString() },
         { id: draft, publication_state: 'draft', availability_status: 'draft', created_at: new Date().toISOString() },
       ]
-      : [{ id: 'video-1', property_id: published, sort_order: 0, width: 720, height: 1280 }];
+      : [{ id: 'video-1', property_id: published, sort_order: 2, width: 720, height: 1280 }];
     const query = {
       select() { return query; }, in() { return query; }, eq() { return query; }, is() { return query; }, order() { return query; },
       then(resolve) { return Promise.resolve({ data: rows, error: null }).then(resolve); },
@@ -38,6 +38,8 @@ test('the batch video lookup says which listings it covers, so a missing video i
     const body = await response.json();
     assert.equal(response.status, 200);
     assert.deepEqual(body.videoMedia, { [published]: 'video-1' });
+    // The place the host left the video in, so a card can show it among the photos.
+    assert.deepEqual(body.videoPositions, { [published]: 2 });
     assert.deepEqual(body.publishedIds.sort(), [published, plain].sort());
   } finally {
     await new Promise((resolve) => server.close(resolve));

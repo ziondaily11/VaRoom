@@ -39,7 +39,8 @@ test('switching listings resets carousel state without clearing successful photo
 });
 
 test('replacing or reordering media keeps each image status attached to its URL', () => {
-  assert.match(gallery, /<div className=\{styles\.slide\} key=\{photo\.url\}>/);
+  assert.match(gallery, /\{ key: photo\.url, photo, photoIndex: index \}/, "a photo slide's key is its URL");
+  assert.match(gallery, /<div className=\{styles\.slide\} key=\{slide\.key\}>/);
   assert.match(gallery, /loaded\[photo\.url\]/);
   assert.match(gallery, /failed\[photo\.url\]/);
   assert.match(gallery, /\}, \[listing\.id, media, video\]\);/);

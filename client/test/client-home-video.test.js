@@ -40,11 +40,12 @@ test('successful discovery maps each listing to its media id and dimensions; lis
     requestBatch: async () => response(200, {
       videoMedia: { a: 'media-a', b: null, c: '' },
       videoDimensions: { a: { width: 1080, height: 1920 } },
+      videoPositions: { a: 2 },
     }),
     loadCompatibility: async () => assert.fail('not needed'),
   });
   assert.deepEqual(metadata, {
-    a: { mediaId: 'media-a', width: 1080, height: 1920 },
+    a: { mediaId: 'media-a', width: 1080, height: 1920, position: 2 },
     b: { mediaId: null },
     c: { mediaId: null },
     d: { mediaId: null },
@@ -83,8 +84,8 @@ test('malformed discovery responses fail the batch instead of being read as "no 
 test('the compatibility route picks the listing video, reports none without one, and rejects malformed media', async () => {
   assert.deepEqual(video.parseCompatibilityMediaResponse({ media: [
     { id: 'photo-1', type: 'photo' },
-    { id: 'video-1', type: 'video', width: 640, height: 640 },
-  ] }), { mediaId: 'video-1', width: 640, height: 640 });
+    { id: 'video-1', type: 'video', sortOrder: 1, width: 640, height: 640 },
+  ] }), { mediaId: 'video-1', width: 640, height: 640, position: 1 });
   assert.deepEqual(video.parseCompatibilityMediaResponse({ media: [{ id: 'photo-1', type: 'photo' }, null] }), { mediaId: null });
   assert.throws(() => video.parseCompatibilityMediaResponse({ media: 'nope' }), /Video media response was invalid\./);
   assert.throws(() => video.parseCompatibilityMediaResponse(null), /Video media response was invalid\./);
@@ -95,7 +96,7 @@ test('the compatibility route picks the listing video, reports none without one,
     return response(200, { media: id === 'a' ? [{ id: 'va', type: 'video' }] : [] });
   });
   assert.deepEqual(requested, ['a', 'b']);
-  assert.deepEqual(metadata, { a: { mediaId: 'va', width: undefined, height: undefined }, b: { mediaId: null } });
+  assert.deepEqual(metadata, { a: { mediaId: 'va', width: undefined, height: undefined, position: undefined }, b: { mediaId: null } });
   await assert.rejects(video.loadCompatibilityVideoMetadata(['a', 'b'], async (id) => response(id === 'b' ? 500 : 200, { media: [] })), /returned 500/);
 });
 
@@ -151,10 +152,11 @@ test('card states change only for the listings named', () => {
 
 test('playback responses map to the card video and a response without a URL is a failure', () => {
   assert.deepEqual(
-    video.toListingVideo({ url: 'https://cdn/v.mp4', thumbnailUrl: 'https://cdn/t.jpg' }, { width: 720, height: 1280 }),
-    { url: 'https://cdn/v.mp4', thumbnailUrl: 'https://cdn/t.jpg', width: 720, height: 1280 },
+    video.toListingVideo({ url: 'https://cdn/v.mp4', thumbnailUrl: 'https://cdn/t.jpg' }, { width: 720, height: 1280, position: 2 }),
+    { url: 'https://cdn/v.mp4', thumbnailUrl: 'https://cdn/t.jpg', width: 720, height: 1280, position: 2 },
   );
-  assert.deepEqual(video.toListingVideo({ url: 'u' }, { width: null, height: 0 }), { url: 'u', thumbnailUrl: null, width: undefined, height: undefined });
+  // A video with no place of its own is the cover, which is where the wizard puts one.
+  assert.deepEqual(video.toListingVideo({ url: 'u' }, { width: null, height: 0 }), { url: 'u', thumbnailUrl: null, width: undefined, height: undefined, position: 0 });
   assert.throws(() => video.toListingVideo({ url: '' }, {}), /did not include a URL/);
   assert.throws(() => video.toListingVideo(null, {}), /did not include a URL/);
 });
@@ -209,12 +211,30 @@ test('videos that never become ready reach unavailable, and the timer is cleared
   assert.match(gallery, /if \(videoFailed\) return <div[^>]*>Video unavailable<\/div>/);
 });
 
+test('a video takes the slide the host left it in, and keeps the stage when it is the only media', () => {
+  // The wizard puts a video first, so position 0 is the cover; dragging a photo
+  // in front of it moves the video on, and a place past the photos puts it last.
+  assert.equal(video.videoSlide(0, 5), 0);
+  assert.equal(video.videoSlide(3, 5), 3);
+  assert.equal(video.videoSlide(9, 5), 5);
+  assert.equal(video.videoSlide(undefined, 5), 0);
+  assert.equal(video.videoSlide(-2, 5), 0);
+  assert.equal(video.videoSlide(2, 0), 0);
+  // One list of slides: the photos, with the video spliced in at its place.
+  assert.match(gallery, /const videoIndex = video && media\.length \? videoSlide\(video\.position, media\.length\) : -1;/);
+  assert.match(gallery, /if \(video && videoIndex >= 0\) slides\.splice\(videoIndex, 0,/);
+  assert.match(gallery, /\{activeIndex \+ 1\}\/\{slides\.length\}/, 'the counter and dots cover every slide');
+  // Its own slide is not cropped: it sits letterboxed on the black stage.
+  assert.match(styles, /\.videoSlide \{\s*background: #000;/);
+  assert.match(styles, /\.videoSlide \.video \{\s*height: 100%;/);
+});
+
 test('video sizing does not force a 4:3 stage or crop media', () => {
-  const videoBranch = gallery.slice(gallery.indexOf('if (video) {'), gallery.indexOf('if (media.length === 0)'));
+  const videoBranch = gallery.slice(gallery.indexOf('const videoElement ='), gallery.indexOf('  if (media.length === 0)'));
   const videoStyles = styles.slice(styles.indexOf('.videoStage {'), styles.indexOf('.actions {'));
   assert.match(videoBranch, /resolveVideoFrameSize\(video, videoNaturalSize\)/);
   assert.match(videoBranch, /height: hasVideoDimensions \? frame\.height : undefined/);
-  assert.match(videoBranch, /style=\{\{ maxHeight: maxVideoHeight \}\}/);
+  assert.match(videoBranch, /style=\{maxHeight \? \{ maxHeight \} : undefined\}/);
   assert.doesNotMatch(videoBranch, /4\s*\/\s*3|aspectRatio:\s*['"]4\s*\/\s*3/);
   assert.doesNotMatch(videoStyles, /aspect-ratio:\s*4\s*\/\s*3|object-fit:\s*cover/);
   assert.match(videoStyles, /height:\s*auto/);

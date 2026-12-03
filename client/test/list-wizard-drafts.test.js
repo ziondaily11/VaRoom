@@ -208,6 +208,20 @@ test('media choices follow the type, size, count, video and duplicate rules (WEB
   assert.equal(result.error, 'Silver and Gold listings use photos.');
 });
 
+test("a listing's video is its cover until the host drags a photo in front of it", () => {
+  const api = load('api.ts');
+  const file = (name, type) => ({ name, type, size: 10 });
+  const names = (result) => result.files.map((item) => item.name);
+  // A video added after the photos still goes to the front.
+  const photos = api.addMediaFiles([], [file('a.jpg', 'image/jpeg'), file('b.jpg', 'image/jpeg')]);
+  assert.deepEqual(names(api.addMediaFiles(photos.files, [file('tour.mp4', 'video/mp4')])), ['tour.mp4', 'a.jpg', 'b.jpg']);
+  // The second video does not take the cover from the first.
+  const withVideo = api.addMediaFiles(photos.files, [file('tour.mp4', 'video/mp4')]);
+  assert.deepEqual(names(api.addMediaFiles(withVideo.files, [file('more.mov', 'video/quicktime')])), ['tour.mp4', 'a.jpg', 'b.jpg', 'more.mov']);
+  // Photos added afterwards go behind it, so the video keeps the cover.
+  assert.deepEqual(names(api.addMediaFiles(withVideo.files, [file('c.jpg', 'image/jpeg')])), ['tour.mp4', 'a.jpg', 'b.jpg', 'c.jpg']);
+});
+
 // ---------- Publishing ----------
 
 const state = (overrides) => ({ category: 'airbnb', editMode: false, paymentVerified: false, hasActiveNichePlan: false, hasCurrentListingFee: false, hasListingCredit: false, listingIsPaused: false, listingNeedsPublication: false, ...overrides });
