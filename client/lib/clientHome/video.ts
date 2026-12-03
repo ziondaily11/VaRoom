@@ -14,10 +14,12 @@ export interface ListingVideo {
   thumbnailUrl?: string | null;
   width?: number;
   height?: number;
+  /** Its slide among the listing's photos; 0, the cover, unless the host moved it. */
+  position: number;
 }
 
 type ResponseLike = Pick<Response, 'ok' | 'status' | 'json'>;
-interface MediaItem { id?: string; type?: string; width?: number | null; height?: number | null }
+interface MediaItem { id?: string; type?: string; sortOrder?: number | null; width?: number | null; height?: number | null }
 
 export function chunkListingIds(ids: string[], size = VIDEO_DISCOVERY_BATCH_SIZE): string[][] {
   const batches: string[][] = [];
@@ -35,6 +37,7 @@ export function parseVideoDiscoveryResponse(payload: unknown, listingIds: string
   const body = payload as {
     videoMedia?: unknown;
     videoDimensions?: Record<string, { width?: number | null; height?: number | null } | undefined> | null;
+    videoPositions?: Record<string, number | undefined> | null;
   } | null | undefined;
   if (!body?.videoMedia || typeof body.videoMedia !== 'object' || Array.isArray(body.videoMedia)) {
     throw new Error('Video media response was invalid.');
@@ -45,7 +48,7 @@ export function parseVideoDiscoveryResponse(payload: unknown, listingIds: string
     const mediaId = videoMedia[id];
     const dimensions = body.videoDimensions?.[id] || {};
     discovered[id] = typeof mediaId === 'string' && mediaId
-      ? { mediaId, width: dimensions.width, height: dimensions.height }
+      ? { mediaId, width: dimensions.width, height: dimensions.height, position: body.videoPositions?.[id] }
       : { mediaId: null };
   });
   return discovered;
@@ -57,7 +60,7 @@ export function parseCompatibilityMediaResponse(result: unknown): VideoMetadataI
   if (!Array.isArray(media)) throw new Error('Video media response was invalid.');
   const videoMedia = (media as MediaItem[]).find((mediaItem) => mediaItem?.type === 'video' && typeof mediaItem.id === 'string');
   return videoMedia
-    ? { mediaId: videoMedia.id || null, width: videoMedia.width, height: videoMedia.height }
+    ? { mediaId: videoMedia.id || null, width: videoMedia.width, height: videoMedia.height, position: videoMedia.sortOrder }
     : { mediaId: null };
 }
 
@@ -150,10 +153,24 @@ export function markVideoStates(
 /** The card's video from a playback response; a response without a URL is a failure. */
 export function toListingVideo(
   playback: { url?: string | null; thumbnailUrl?: string | null } | null | undefined,
-  dimensions: { width?: number | null; height?: number | null },
+  dimensions: { width?: number | null; height?: number | null; position?: number | null },
 ): ListingVideo {
   if (!playback?.url) throw new Error('Video playback did not include a URL.');
-  return { url: playback.url, thumbnailUrl: playback.thumbnailUrl || null, width: dimensions.width || undefined, height: dimensions.height || undefined };
+  return {
+    url: playback.url, thumbnailUrl: playback.thumbnailUrl || null,
+    width: dimensions.width || undefined, height: dimensions.height || undefined,
+    position: videoSlide(dimensions.position, Number.MAX_SAFE_INTEGER),
+  };
+}
+
+/**
+ * The slide a video takes in a card: the place the host left it in, held
+ * inside the listing's media. A video with no place of its own is the cover,
+ * which is where the wizard puts one unless the host drags a photo in front.
+ */
+export function videoSlide(position: number | null | undefined, slides: number): number {
+  const wanted = Number.isInteger(position) && (position as number) >= 0 ? (position as number) : 0;
+  return Math.min(wanted, Math.max(0, slides));
 }
 
 /** Intrinsic size (once the element reports it for this URL) wins over supplied metadata. */

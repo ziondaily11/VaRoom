@@ -863,6 +863,17 @@
   background: #000;
 }
 
+/* A video alongside photos takes one slide of the cropped stage. It is never
+   cropped itself, so it sits letterboxed on black and keeps its whole frame,
+   whatever shape the host filmed in. */
+.videoSlide {
+  background: #000;
+}
+
+.videoSlide .video {
+  height: 100%;
+}
+
 /* Covers the video until it can play: white in light mode, black in dark mode (as on Host Home). */
 .videoLoadingOverlay {
   position: absolute;

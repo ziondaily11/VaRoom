@@ -721,6 +721,18 @@ export const HOST_HOME_STYLES = `
   .host-home-page #feed-list.discover-media-feed .media-slide-track{ height:100%; }
   .host-home-page #feed-list.discover-media-feed .media-slide{ height:100%; display:flex; align-items:center; justify-content:center; position:relative; background:transparent; }
   .host-home-page #feed-list.discover-media-feed .media-slide img{ width:100%; height:100%; object-fit:cover; }
+  /* A video alongside photos takes one slide of the cropped stage: the slide
+     gives it its box, it is never cropped, and it sits letterboxed on black. */
+  .host-home-page #feed-list.discover-media-feed .media-slide.is-video{ background:#000; }
+  .host-home-page #feed-list.discover-media-feed .media-slide .card-video{
+    width:100%; height:100%; max-width:none; margin:0; border-radius:0; background:#000;
+  }
+  .host-home-page #feed-list.discover-media-feed .media-slide .card-video::after{ display:none; }
+  .host-home-page #feed-list.discover-media-feed .media-slide .card-video video,
+  .host-home-page #feed-list.discover-media-feed .media-slide .card-video .varoom-video-player,
+  .host-home-page #feed-list.discover-media-feed .media-slide .card-video .varoom-video-player > video{
+    width:100%; height:100%; object-fit:contain; background:#000;
+  }
   .host-home-page .media-image-skeleton{ position:absolute; inset:0; z-index:2; display:flex; align-items:center; justify-content:center; background:var(--va-light); }
   .host-home-page .card-media-loading::before,
   .host-home-page .media-image-skeleton::after,

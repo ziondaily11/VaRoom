@@ -15,12 +15,15 @@ export interface VideoMetadata {
   mediaId: string | null;
   width: number | null;
   height: number | null;
+  /** Its place among the listing's photos; 0, the cover, unless the host moved it. */
+  position: number;
 }
 
 export interface VideoMetadataInput {
   mediaId: string | null;
   width?: number | null;
   height?: number | null;
+  position?: number | null;
 }
 
 export interface VideoPlayback {
@@ -51,12 +54,14 @@ function storageKey(accountId: string): string {
 }
 
 function normaliseMetadata(value: VideoMetadataInput | null | undefined): VideoMetadata | null {
-  if (value === null || value?.mediaId === null) return { mediaId: null, width: null, height: null };
+  if (value === null || value?.mediaId === null) return { mediaId: null, width: null, height: null, position: 0 };
   if (!value || typeof value.mediaId !== 'string' || value.mediaId.length === 0) return null;
   return {
     mediaId: value.mediaId,
     width: Number.isFinite(value.width) && (value.width as number) > 0 ? (value.width as number) : null,
     height: Number.isFinite(value.height) && (value.height as number) > 0 ? (value.height as number) : null,
+    // Entries cached before videos had a place read as the cover, which is where they were shown.
+    position: Number.isInteger(value.position) && (value.position as number) >= 0 ? (value.position as number) : 0,
   };
 }
 

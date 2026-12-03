@@ -24,12 +24,12 @@ function createStorage() {
 test('video metadata is reused only for the matching account and stores no playback URL', () => {
   const storage = createStorage();
   assert.equal(writeClientHomeVideoMetadata(storage, 'account-a', {
-    'listing-1': { mediaId: 'media-1', width: 1080, height: 1920 },
+    'listing-1': { mediaId: 'media-1', width: 1080, height: 1920, position: 3 },
     'listing-2': { mediaId: null },
   }), true);
   assert.deepEqual(readClientHomeVideoMetadata(storage, 'account-a', ['listing-1', 'listing-2']), {
-    'listing-1': { mediaId: 'media-1', width: 1080, height: 1920 },
-    'listing-2': { mediaId: null, width: null, height: null },
+    'listing-1': { mediaId: 'media-1', width: 1080, height: 1920, position: 3 },
+    'listing-2': { mediaId: null, width: null, height: null, position: 0 },
   });
   assert.deepEqual(readClientHomeVideoMetadata(storage, 'account-b', ['listing-1']), {});
   const stored = Array.from(storage.entries.values()).join('');
@@ -67,6 +67,8 @@ test('concurrent metadata discovery is deduplicated and failed discovery is not 
     mediaId: 'media-d',
     width: 1920,
     height: 1080,
+    // Entries written before videos had a place read as the cover, where they were shown.
+    position: 0,
   });
 
   await assert.rejects(fetchClientHomeVideoMetadata(storage, 'account-failure', ['listing-f'], async () => {

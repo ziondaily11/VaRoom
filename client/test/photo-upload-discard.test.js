@@ -99,7 +99,11 @@ test('publishing skips photos the listing already has, after a reload or a reope
     'a photo already in storage needs only its row, in the order the picker shows');
   // A video the server has already finished holds publishing up for nothing;
   // one still being finished is followed until a listing can go online with it.
-  assert.match(page, /const already = store && store\.uploadedVideo\(file\);\s*if \(already && already\.ready\) return;/);
+  assert.match(page, /const already = store && store\.uploadedVideo\(file\);\s*const mediaId = already \? already\.mediaId : await uploadListingVideo\(accessToken, file, listingId\);/);
+  assert.match(page, /if \(already && already\.ready\) return;/);
+  // The place the host left the video in is stored at publish, after any dragging.
+  assert.match(page, /await setVideoPosition\(accessToken, listingId, mediaId, index\);/);
+  assert.match(page, /if \(isVideoFile\(file\)\) return publishVideo\(file, index\);/);
   // And when the server could not finish it, the host is told that, rather
   // than publishing stopping at the listing's own check about processing.
   assert.match(page, /if \(!\(await waitForVideoReady\(token, listingId, mediaId\)\)\) \{\s*videoUnfinished\.current = true;/);

@@ -733,6 +733,7 @@ router.get('/properties/:propertyId/media', async (req, res) => {
       mimeType: m.mime_type,
       fileName: m.original_filename,
       durationSeconds: m.duration_seconds,
+      sortOrder: m.sort_order,
       width: m.width,
       height: m.height,
       createdAt: m.created_at,

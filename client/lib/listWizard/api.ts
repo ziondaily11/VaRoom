@@ -263,7 +263,10 @@ export function addMediaFiles(current: File[], incoming: File[], videoNote: stri
     if (isVideoFile(file) && files.filter(isVideoFile).length >= PHOTO_RULES.maxVideos) { error = `A listing can have up to ${PHOTO_RULES.maxVideos} videos.`; continue; }
     if (!isVideoFile(file) && file.size > MAX_IMAGE_BYTES) { error = `"${file.name}" is over 25MB.`; continue; }
     if (files.some((item) => item.name === file.name && item.size === file.size)) continue;
-    files.push(file);
+    // A listing's video is its cover unless the host drags a photo in front
+    // of it, so the first video added goes to the front; later ones append.
+    if (isVideoFile(file) && !files.some(isVideoFile)) files.unshift(file);
+    else files.push(file);
   }
   return { files, error };
 }
@@ -309,6 +312,27 @@ export async function uploadListingVideo(token: string, file: File, listingId: s
   const complete = await readJson(completeResponse);
   if (!completeResponse.ok) throw new Error(errorText(complete, 'Video upload could not be finalized.'));
   return mediaId;
+}
+
+/**
+ * Where the host put the video among the photos, kept as sort_order so the
+ * feeds show it in that place. Set at publish, because the host can drag the
+ * video after it has uploaded.
+ *
+ * Never fatal: the column defaults to 0, which is the cover, and that is where
+ * a video sits unless the host moved it. A finished upload is not worth losing
+ * over its position.
+ */
+export async function setVideoPosition(token: string, listingId: string, mediaId: string, index: number): Promise<void> {
+  try {
+    const response = await fetch(`/api/properties/${encodeURIComponent(listingId)}/media/order`, {
+      method: 'PATCH', headers: jsonHeaders(token),
+      body: JSON.stringify({ order: [{ mediaId, sortOrder: index }] }),
+    });
+    if (!response.ok) throw new Error(`Media order answered ${response.status}.`);
+  } catch (error) {
+    console.warn('This video keeps its default place in the listing:', error);
+  }
 }
 
 /**
