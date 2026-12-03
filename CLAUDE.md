@@ -571,8 +571,13 @@ Every task follows these seven steps, in this order. Do not skip a step.
 3. **Fix.** Implement the change described in the plan, within its scope.
 4. **Apply the lethal fix.** Make the fix final. Remove the root cause everywhere it appears: every call site, every related code path and every duplicate. No workaround, temporary patch, placeholder or "TODO" may remain. The problem must not be able to come back.
 5. **Test.** Run the tests, the TypeScript check and the build. Verify the behaviour itself (§11), not only that the code compiles. Fix any failure before moving on. Never claim that something works without verifying it.
-6. **Commit.** Commit the changes with a clear message that says what changed and why. Commit only the files of this task. Never commit secrets or unrelated work.
+6. **Commit.** Commit only the files of this task. Never commit secrets or unrelated work. The message is **at most three sentences** saying briefly what was done, and nothing else:
+   - No mention of Claude anywhere in it: no name, no `Co-Authored-By`, no "generated with", no tool or model name.
+   - No SQL migration, no test results, no file lists, no risks, no reasoning, no "why". Those belong in the PR description and the reply, not in the commit message.
+   - A subject line of a few words, then at most three short sentences. Nothing else.
 7. **Push the branch and open a PR.** Push the task's branch and open a pull request. The PR description lists what changed, why, how it was tested, and any remaining risks (see "After implementation" below). Never push directly to `main`, never force-push a shared branch, and never merge the PR without the user's approval. In the final reply, always share the SQL of any migration in the change (see item 12 of "After implementation").
+
+**Branch names never contain "claude".** Name the branch after the work (`marketplace-map-mode`, `host-calendar-notes`), never after the tool that did it. This applies to every branch and every worktree, whoever creates it.
 
 ### Before implementation
 
