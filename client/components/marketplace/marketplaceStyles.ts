@@ -129,22 +129,25 @@ export const MARKETPLACE_STYLES = `
   ${Array.from({ length: 12 }, (_, index) => `.marketplace-page .grid.is-revealing > .card:nth-child(${index + 1}){ animation-delay:${index * 30}ms; }`).join('\n  ')}
   @keyframes mkt-rise{ from{ opacity:0; transform:translateY(8px); } to{ opacity:1; transform:none; } }
 
-  /* ---------- The map, beside the results ---------- */
-  /* The key is offered from 1100px up, where a map and two columns of the
-     ordinary card both fit beside the shell's rail. Below that the list stands
-     exactly as it always has, and Near me keeps its own row there. */
+  /* ---------- The map ---------- */
+  /* Two layouts, one map. From 1100px it takes the room beside a rail of cards,
+     where a map and two columns of the ordinary card both fit beside the
+     shell's rail. Under that there is no such room, so the map takes the body
+     and the cards ride on it as a strip (the block at the end of this file).
+     The list itself is unchanged in both: it is what the breadcrumb goes back to. */
   .marketplace-page .mkt-spot{ display:flex; align-items:center; gap:10px; margin:0 0 .8rem; font-size:.85rem; font-weight:600; }
   .marketplace-page .mkt-map-col{ display:none; }
   /* The way out of the map, in place of the title. */
-  .marketplace-page .mkt-crumb{ display:flex; align-items:center; gap:8px; font-size:1.75rem; font-weight:700; letter-spacing:-.02em; }
-  .marketplace-page .mkt-crumb button{ border:0; background:none; padding:0; font:inherit; color:var(--muted); }
-  .marketplace-page .mkt-crumb span[aria-hidden]{ color:var(--muted); font-weight:400; }
-  @media (hover:hover){ .marketplace-page .mkt-crumb button:hover{ color:var(--ink); } }
-  .marketplace-page .mkt-crumb button:focus-visible{ outline:2px solid var(--red); outline-offset:3px; border-radius:4px; }
+  .marketplace-page .mkt-mapcrumb{ display:flex; align-items:center; gap:8px; font-size:1.75rem; font-weight:700; letter-spacing:-.02em; }
+  .marketplace-page .mkt-mapcrumb button{ border:0; background:none; padding:0; font:inherit; color:var(--muted); }
+  .marketplace-page .mkt-mapcrumb span[aria-hidden]{ color:var(--muted); font-weight:400; }
+  @media (hover:hover){ .marketplace-page .mkt-mapcrumb button:hover{ color:var(--ink); } }
+  .marketplace-page .mkt-mapcrumb button:focus-visible{ outline:2px solid var(--red); outline-offset:3px; border-radius:4px; }
   /* A chosen marker's place, picked out among the cards. An outline, because
      the global dark theme overrides a card's border and shadow with !important. */
   .marketplace-page .card.is-chosen{ outline:2px solid var(--red); outline-offset:2px; }
 
+  /* ---------- Laptops from 1100px: the map beside the results ---------- */
   @media (min-width:1100px){
     /* Near me is the map's own control at these widths, so its row goes. */
     .marketplace-page.can-map .mkt-near{ display:none; }
@@ -194,6 +197,11 @@ export const MARKETPLACE_STYLES = `
     background:var(--card); color:var(--ink); box-shadow:0 2px 10px rgba(26,18,16,.22);
     transition:transform var(--motion-press,120ms) var(--ease-out,ease);
   }
+  /* The drawing under the map keeps its zoom stack for the listing map, where
+     it stands for one place and can be looked around. Here it carries no
+     marker and no pins — the markers belong to the live map — so there is
+     nothing to zoom to, and the stack would only stand on Near me's corner. */
+  .marketplace-page .vr-loc-zoom{ display:none; }
   .marketplace-page .mkt-locate.is-on{ color:var(--red); }
   .marketplace-page .mkt-locate:disabled{ opacity:.6; cursor:progress; }
   .marketplace-page .mkt-locate:not(:disabled):active{ transform:scale(var(--press-scale,.97)); }
@@ -234,6 +242,51 @@ export const MARKETPLACE_STYLES = `
     .marketplace-page .results-col{ padding:14px 12px 24px; }
     /* A sticky header needs no clipping ancestor: the shell and page clip sideways without becoming scroll containers. */
     html:has(.marketplace-page), body:has(.marketplace-page), .host-app-layout:has(.marketplace-page), .client-app-layout:has(.marketplace-page){ overflow-x:clip; }
+  }
+
+  /* ---------- Phones and narrow laptops: the map IS the page ---------- */
+  /* There is no room beside the map for a rail of cards under 1100px, so the
+     map takes the whole body and the places ride on it: one strip of the same
+     card, swiped sideways. The breadcrumb above is still the way back to the
+     list, which is where the trail, the summary and the pager live. */
+  @media (max-width:1099px){
+    /* The width a card takes in the strip, and so how tall the strip is. */
+    .marketplace-page.map-open{ --mkt-strip:clamp(190px, 62vw, 260px); display:flex; flex-direction:column; height:100dvh; overflow:hidden; }
+    .marketplace-page.map-open .mkt-header{ flex:0 0 auto; position:static; }
+    .marketplace-page.map-open .mkt-body{ position:relative; display:block; flex:1 1 auto; min-height:0; padding:0; overflow:hidden; }
+    .marketplace-page.map-open .mkt-map-col{
+      display:block; position:absolute; inset:0; background:var(--soft);
+      border-radius:10px; overflow:hidden;
+    }
+    /* Near me is the map's own control here too, so its row goes. */
+    .marketplace-page.map-open .mkt-near{ display:none; }
+    /* What stands at the foot of the map clears the strip: the locate button,
+       and the note saying the live map is still coming, which is the only
+       explanation the viewer gets when it cannot load. */
+    .marketplace-page.map-open .mkt-map-near{ bottom:calc(var(--mkt-strip) * .95 + 22px); }
+    .marketplace-page.map-open .vr-loc-notice{ bottom:calc(var(--mkt-strip) * .95 + 22px); }
+
+    /* The places, over the map. Only the cards and the chosen marker's line
+       come with them: the rest of the column belongs to the list. */
+    .marketplace-page.map-open .results-col{
+      position:absolute; left:0; right:0; bottom:0; z-index:3;
+      padding:0 0 10px; background:none; border:0; overflow:visible;
+    }
+    .marketplace-page.map-open .results-col .mkt-crumbs,
+    .marketplace-page.map-open .results-col .mkt-summary,
+    .marketplace-page.map-open .results-col .pagination{ display:none; }
+    .marketplace-page.map-open .mkt-spot{
+      margin:0 12px 8px; width:fit-content; max-width:calc(100% - 24px); padding:6px 12px; border-radius:999px;
+      font-size:.75rem; background:color-mix(in srgb, var(--paper) 92%, transparent); box-shadow:0 1px 6px rgba(26,18,16,.16);
+    }
+    .marketplace-page.map-open .grid{
+      display:flex; gap:10px; padding:4px 12px; overflow-x:auto; overflow-y:hidden;
+      scroll-snap-type:x mandatory; overscroll-behavior-x:contain; scrollbar-width:none; -webkit-overflow-scrolling:touch;
+    }
+    .marketplace-page.map-open .grid::-webkit-scrollbar{ display:none; }
+    .marketplace-page.map-open .grid > .card{ flex:0 0 var(--mkt-strip); scroll-snap-align:center; }
+    /* Nothing found, or nothing loaded: one panel the width of a card. */
+    .marketplace-page.map-open .grid > .empty-state{ flex:0 0 calc(100% - 24px); padding:24px 20px; scroll-snap-align:center; }
   }
 
   ${pagerStyles('.marketplace-page')}

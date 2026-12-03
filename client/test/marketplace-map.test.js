@@ -205,9 +205,113 @@ test('Near me keeps every bit of what it does, in its new home', () => {
   const near = read('lib', 'marketplace', 'nearMe.ts');
   assert.match(near, /export const NEAR_RADIUS_KM = 50;/);
   assert.match(near, /window\.sessionStorage/);
-  // Below 1100px there is no map, so the old row stays and nothing is lost.
+  // The map's locate button stands in for the row wherever the map is open;
+  // off the map the row is untouched at every width, so nothing is lost.
   const styles = read('components', 'marketplace', 'marketplaceStyles.ts');
   assert.match(styles, /@media \(min-width:1100px\)\{/);
   assert.match(styles, /\.marketplace-page\.can-map \.mkt-near\{ display:none; \}/);
+  assert.match(styles, /\.marketplace-page\.map-open \.mkt-near\{ display:none; \}/, 'and on the phone map too');
   assert.match(page, /className=\{`mkt-near-btn\$\{near \? ' is-on' : ''\}`\}/, 'the row itself is still there');
+});
+
+test('under 1100px the map is the page, with the places as a strip of the same card', () => {
+  const styles = read('components', 'marketplace', 'marketplaceStyles.ts');
+  // The Map tile is offered at every width, so every width must have a map to
+  // open: under 1100px the column was display:none, which gave a phone a page
+  // with no map, no search and no categories at all.
+  const narrow = styles.split('@media (max-width:1099px){')[1];
+  assert.ok(narrow, 'a layout for the widths with no room for a rail');
+  assert.match(narrow, /\.marketplace-page\.map-open \.mkt-map-col\{\s*display:block; position:absolute; inset:0;/);
+  // The body has to have a height of its own, or an inset:0 map has none.
+  assert.match(narrow, /\.marketplace-page\.map-open\{[^}]*height:100dvh; overflow:hidden;/);
+  assert.match(narrow, /\.marketplace-page\.map-open \.mkt-body\{ position:relative; display:block; flex:1 1 auto; min-height:0;/);
+  // The cards ride on the map, swiped sideways, snapping one at a time.
+  assert.match(narrow, /\.marketplace-page\.map-open \.results-col\{\s*position:absolute; left:0; right:0; bottom:0;/);
+  assert.match(narrow, /\.marketplace-page\.map-open \.grid\{\s*display:flex;[^}]*overflow-x:auto;[^}]*scroll-snap-type:x mandatory;/);
+  assert.match(narrow, /\.marketplace-page\.map-open \.grid > \.card\{ flex:0 0 var\(--mkt-strip\); scroll-snap-align:center; \}/);
+  // It is the same card, at the same card's shape: no second card anywhere.
+  assert.ok(!/\.map-open \.grid > \.card\{[^}]*aspect-ratio/.test(narrow), 'the card keeps its own shape');
+  // The trail, the summary and the pager belong to the list, not to the strip.
+  for (const part of ['mkt-crumbs', 'mkt-summary', 'pagination']) {
+    assert.match(narrow, new RegExp(`\.results-col \.${part},?`), `${part} stays off the strip`);
+  }
+  // The locate button sits clear of the strip instead of under it.
+  assert.match(narrow, /\.mkt-map-near\{ bottom:calc\(var\(--mkt-strip\) \* \.95 \+ 22px\); \}/);
+  // An empty or failed search still reads: one panel the width of a card.
+  assert.match(narrow, /\.map-open \.grid > \.empty-state\{ flex:0 0 calc\(100% - 24px\)/);
+});
+
+test('the map breadcrumb is named apart from the trail it sits above', () => {
+  // TrailNav's own root is .mkt-crumbs: a breadcrumb called .mkt-crumb is one
+  // letter from it, and a rule meant for one silently matches neither.
+  const styles = read('components', 'marketplace', 'marketplaceStyles.ts');
+  const page = read('pages', 'marketplace.tsx');
+  assert.match(page, /<h1 className="mkt-mapcrumb">/);
+  assert.match(styles, /\.marketplace-page \.mkt-mapcrumb\{/);
+  assert.ok(!/mkt-crumb(?!s)/.test(styles.replace(/mkt-mapcrumb/g, '')), 'nothing is called .mkt-crumb any more');
+  assert.match(read('components', 'marketplace', 'TrailNav.tsx'), /className="mkt-crumbs"/, 'the trail keeps its name');
+});
+
+test('a marker shows its place even when that place is not on the page being shown', () => {
+  const page = read('pages', 'marketplace.tsx');
+  // The map draws every place in the search (up to the scan limit) while the
+  // cards are paged, so most markers stand for a place off the current page.
+  // Reading them only for markers holding two or more left those markers
+  // doing nothing at all when tapped.
+  const onPage = new Set(['a', 'b', 'c']);
+  // A marker holding one place the page already shows: nothing to read, it is
+  // picked out among the cards where it stands.
+  assert.equal(map.spotToRead({ key: 'k', ids: ['b'] }, onPage), '');
+  // The same marker when the viewer is on another page: read it, or tapping
+  // the marker does nothing whatsoever.
+  assert.equal(map.spotToRead({ key: 'k', ids: ['z'] }, onPage), 'z');
+  // A cell holding several is never a page, wherever those places sit.
+  assert.equal(map.spotToRead({ key: 'k', ids: ['a', 'b'] }, onPage), 'a,b');
+  assert.equal(map.spotToRead({ key: 'k', ids: ['a', 'z'] }, onPage), 'a,z');
+  assert.equal(map.spotToRead(null, onPage), '');
+  assert.equal(map.spotToRead({ key: 'k', ids: [] }, onPage), '', 'an empty marker reads nothing');
+  assert.match(page, /const pageIds = useMemo\(\(\) => new Set\(listings\.map\(\(listing\) => listing\.id\)\), \[listings\]\);/);
+  assert.match(page, /const spotRead = spotToRead\(spot, pageIds\);/);
+  assert.ok(!/spot\.ids\.length < 2/.test(page), 'no marker is left without its card');
+  // Keyed by exactly what it reads, so a new page does not re-read the same marker.
+  assert.match(page, /\}, \[spotRead\]\);/);
+  assert.match(page, /const spotTakesRail = Boolean\(spotRead\);/);
+  assert.match(page, /const railCards = spotTakesRail \? spotCards : ordered;/);
+  // A place already on the page is still picked out in place, not fetched again.
+  assert.match(page, /const chosenId = spot && !spotTakesRail \? spot\.ids\[0\] : null;/);
+  // Its line, and the pager standing aside, follow the same one rule.
+  assert.match(page, /\{spot && spotTakesRail && \(/);
+  assert.match(page, /'One place at this marker'/);
+  assert.match(page, /loadState === 'idle' && pageSize && !spotTakesRail &&/);
+});
+
+test('the drawing that stands in for a live map carries its own look here too', () => {
+  const component = read('components', 'marketplace', 'MarketplaceMap.tsx');
+  const styles = read('components', 'marketplace', 'marketplaceStyles.ts');
+  // MapIllustration's styles travel with the map card and the /map page, and
+  // neither of those is on the Marketplace: without them the fallback drew no
+  // colours, did not fill its box, and left its notice adrift down the page.
+  assert.match(component, /import \{ LOCATION_PANEL_STYLES \} from '\.\.\/maps\/locationStyles';/);
+  assert.match(component, /<div className="vr-loc">\s*<MapIllustration exact=\{false\} showMarker=\{false\} notice=\{notice\} \/>/);
+  // The wrapper stops at the drawing, so none of it reaches Google's own map DOM.
+  assert.ok(!/className="mkt-map vr-loc"|className="vr-loc mkt-map"/.test(component), 'the live map is not inside .vr-loc');
+  // Everything in those styles is scoped to .vr-loc, so the page is untouched.
+  const panel = read('components', 'maps', 'locationStyles.ts');
+  const body = panel
+    .slice(panel.indexOf('LOCATION_PANEL_STYLES'), panel.indexOf('LOCATION_CARD_STYLES'))
+    .replace(/\/\*[\s\S]*?\*\//g, '');
+  // Line by line: every rule in this file is written on one line, so the
+  // selector is whatever stands before its first brace.
+  const selectors = body.split(/\r?\n/)
+    .filter((line) => line.includes('{'))
+    .map((line) => line.slice(0, line.indexOf('{')).trim())
+    .filter((selector) => selector && !selector.startsWith('@') && !selector.includes('`'));
+  assert.ok(selectors.length > 20, `only ${selectors.length} selectors read: the check is not seeing the file`);
+  for (const selector of selectors) {
+    assert.ok(/\.vr-loc/.test(selector), `${selector} is not scoped to .vr-loc`);
+  }
+  // The drawing's zoom stack stood on Near me's corner, with nothing to zoom to.
+  assert.match(styles, /\.marketplace-page \.vr-loc-zoom\{ display:none; \}/);
+  // On the phone map its notice would otherwise sit behind the card strip.
+  assert.match(styles, /\.marketplace-page\.map-open \.vr-loc-notice\{ bottom:calc\(var\(--mkt-strip\) \* \.95 \+ 22px\); \}/);
 });

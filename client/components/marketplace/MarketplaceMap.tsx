@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { loadGoogleMaps, NAIROBI } from '../../lib/maps/maps';
 import MapIllustration from '../maps/MapIllustration';
+import { LOCATION_PANEL_STYLES } from '../maps/locationStyles';
 import { openingCenter, type MapPin } from '../../lib/marketplace/mapPins';
 import type { ViewerPoint } from '../../lib/marketplace/nearMe';
 
@@ -20,7 +21,9 @@ import type { ViewerPoint } from '../../lib/marketplace/nearMe';
 //
 // Without an API key, or if the SDK cannot load, the drawn map stays with
 // "Live map coming soon" — the same fallback as the listing map — and the
-// spaces beside it are unaffected.
+// spaces beside it are unaffected. The drawing carries its own styles here:
+// they come with the map card and the /map page, and neither is on this page,
+// so without them the fallback had no colours, no fill and a notice adrift.
 
 interface MapsListener { remove(): void }
 interface LatLngLike { lat: number; lng: number }
@@ -188,7 +191,12 @@ export default function MarketplaceMap({ pins, selectedKey, near, fitKey, onPick
 
   return (
     <div className="mkt-map">
-      <MapIllustration exact={false} showMarker={false} notice={notice} />
+      <style dangerouslySetInnerHTML={{ __html: LOCATION_PANEL_STYLES }} />
+      {/* .vr-loc holds the drawing's own colours and layout; it goes no wider
+          than the drawing, so Google's own map DOM is left alone. */}
+      <div className="vr-loc">
+        <MapIllustration exact={false} showMarker={false} notice={notice} />
+      </div>
       {live !== 'unavailable' && <div className={`mkt-map-live${live === 'live' ? ' is-live' : ''}`} ref={canvasRef} />}
       {layer && createPortal(
         <>

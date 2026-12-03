@@ -14,7 +14,7 @@ import {
   PHONE_QUERY, preferredCategories, searchFromQuery, CATEGORY_LABELS, searchPath, searchSummary, setCachedPage, setListScroll, type ListingPage, type MarketplaceListing,
   type MarketplaceSearch,
 } from '../lib/marketplace/marketplace';
-import { groupPins, type MapPin } from '../lib/marketplace/mapPins';
+import { groupPins, spotToRead, type MapPin } from '../lib/marketplace/mapPins';
 import { choose, crumbs, currentStep, encodeTrail, pathQuery } from '../lib/marketplace/drilldown';
 import { PICKER_TILES, selectedTile, stepImage } from '../lib/marketplace/categoryTiles';
 import TrailNav, { TRAIL_STYLES } from '../components/marketplace/TrailNav';
@@ -213,13 +213,17 @@ export default function MarketplacePage() {
     return () => { live = false; };
   }, [mapOpen, search, accountKnown, near]);
 
-  // A marker standing for several places: their cards, in place of the page's.
+  // A chosen marker's places, read when the page being shown has not got them
+  // (mapPins.spotToRead). Empty when the page already holds the lot, and that
+  // marker is picked out among the cards instead.
+  const pageIds = useMemo(() => new Set(listings.map((listing) => listing.id)), [listings]);
+  const spotRead = spotToRead(spot, pageIds);
   useEffect(() => {
-    if (!spot || spot.ids.length < 2) { setSpotCards([]); return undefined; }
+    if (!spotRead) { setSpotCards([]); return undefined; }
     const client = getSupabaseClient();
     if (!client) return undefined;
     let live = true;
-    fetchListingsByIds(client, spot.ids).then(
+    fetchListingsByIds(client, spotRead.split(',')).then(
       (rows) => { if (live) setSpotCards(rows); },
       (error) => {
         console.error('The places at this marker could not load:', error);
@@ -227,7 +231,7 @@ export default function MarketplacePage() {
       },
     );
     return () => { live = false; };
-  }, [spot]);
+  }, [spotRead]);
 
   // Closing the map, or searching for something else, lets the marker go.
   useEffect(() => { setSpot(null); }, [mapOpen, search]);
@@ -446,10 +450,12 @@ export default function MarketplacePage() {
   // The map's key appears only when there is something to draw. Until a host
   // pins a place the Marketplace has no map worth opening, so it offers none.
   const canMap = useMemo(() => ordered.some((listing) => listingPoint(listing) !== null), [ordered]);
+  /** A chosen marker's places take the cards over, when the page has not got them. */
+  const spotTakesRail = Boolean(spotRead);
   /** The cards the rail shows: a chosen marker's places, else this page's. */
-  const railCards = spot && spot.ids.length > 1 ? spotCards : ordered;
-  /** The one place picked out among the cards (a marker standing for one place). */
-  const chosenId = spot && spot.ids.length === 1 ? spot.ids[0] : null;
+  const railCards = spotTakesRail ? spotCards : ordered;
+  /** The one place picked out among the cards (a marker whose place is on this page). */
+  const chosenId = spot && !spotTakesRail ? spot.ids[0] : null;
   /** The map fits its view to the places when the search changes, not otherwise. */
   const fitKey = `${active.category}|${searchPath(active).join('.')}|${active.q}|${active.guests}|${near ? 'near' : ''}`;
   // The cards glide to their new places as the client picks.
@@ -540,7 +546,7 @@ export default function MarketplacePage() {
               <MenuButton />
               {/* On the map the title becomes the way back out of it. */}
               {mapOpen ? (
-                <h1 className="mkt-crumb">
+                <h1 className="mkt-mapcrumb">
                   <button type="button" onClick={closeMap}>Marketplace</button>
                   <span aria-hidden="true">›</span>
                   <span aria-current="page">Map</span>
@@ -639,9 +645,9 @@ export default function MarketplacePage() {
                 {nearProblem || (near ? 'Closest first, within 50 km. Places are shown to about a kilometre.' : '')}
               </span>
             </div>
-            {spot && spot.ids.length > 1 && (
+            {spot && spotTakesRail && (
               <div className="mkt-spot" aria-live="polite">
-                <span>{`${spot.ids.length} places at this marker`}</span>
+                <span>{spot.ids.length > 1 ? `${spot.ids.length} places at this marker` : 'One place at this marker'}</span>
                 <button type="button" className="mkt-summary-clear" onClick={() => setSpot(null)}>Show all</button>
               </div>
             )}
@@ -659,7 +665,7 @@ export default function MarketplacePage() {
             <div id="grid-view">
               <div className={`grid${revealing ? ' is-revealing' : ''}`} id="results-grid" ref={gridRef} aria-busy={loadState === 'loading'}>{grid}</div>
               {/* A chosen marker's places are not a page, so the pager steps aside. */}
-              {loadState === 'idle' && pageSize && !(spot && spot.ids.length > 1) && (
+              {loadState === 'idle' && pageSize && !spotTakesRail && (
                 <div className="pagination" id="pagination">
                   <Pager page={page} pages={pageCount(total, pageSize)} phone={Boolean(phone)} onPage={choosePage} />
                 </div>
