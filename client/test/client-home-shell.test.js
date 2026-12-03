@@ -97,6 +97,9 @@ test('native Client Home crops photos to one shape, and keeps the skeleton and f
   // One ratio for every card, set in one place, with the photo covering it.
   // 4:5, chosen from production photo shapes: they are portrait, averaging 0.63 (docs/discover/MEDIA_PLAN.md §4).
   assert.match(styles, /\.carousel \{[\s\S]*?--feed-media-ratio: 4 \/ 5;[\s\S]*?aspect-ratio: var\(--feed-media-ratio\)/);
+  // Desktop caps the stage against the viewport so a listing does not outgrow the screen;
+  // the photo narrows instead of being cropped harder, and phones keep the full column.
+  assert.match(styles, /@media \(min-width: 861px\) \{[\s\S]*?--feed-media-max-height: 62vh;[\s\S]*?width: min\(calc\(100% - 8px\), calc\(var\(--feed-media-max-height\) \* var\(--feed-media-ratio\)\)\)/);
   assert.match(styles, /\.listingImage \{[\s\S]*?object-fit: cover/);
   // The blurred backdrop filled the letterbox gaps a per-listing fit left behind; both are gone.
   assert.doesNotMatch(source, /mediaAmbient|calculateMediaFrames|safeCssUrl/);

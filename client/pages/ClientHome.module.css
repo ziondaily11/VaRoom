@@ -667,6 +667,19 @@
   aspect-ratio: var(--feed-media-ratio);
 }
 
+/* 4:5 across the full column is 706×882 on a wide screen — taller than a
+   laptop viewport, so one listing filled more than the screen. Cap the stage
+   against the viewport instead of cropping harder: the photo keeps all of its
+   4:5 detail and simply sits narrower, with the card's actions and the next
+   listing still in view. Phones are untouched — there the column is already
+   narrower than the cap, and a short phone viewport must not shrink it. */
+@media (min-width: 861px) {
+  .carousel {
+    --feed-media-max-height: 62vh;
+    width: min(calc(100% - 8px), calc(var(--feed-media-max-height) * var(--feed-media-ratio)));
+  }
+}
+
 .listingImage {
   position: relative;
   z-index: 1;

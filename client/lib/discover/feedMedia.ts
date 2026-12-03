@@ -13,8 +13,15 @@
 
 const VARIANT_WIDTHS = [480, 800, 1200] as const;
 
-/** Desktop feed media are at most ~620 px wide (460 px tall cap); phones use the screen width. */
-export const FEED_PHOTO_SIZES = '(max-width: 860px) 100vw, 620px';
+/**
+ * Desktop feed media are at most ~706 px wide — the 4:5 stage, capped against
+ * the viewport, so the real box is usually narrower. `sizes` cannot express a
+ * vh-dependent width, so it names the widest case: under-asking costs sharpness,
+ * while over-asking costs nothing here, because no stored photo exceeds 736 px
+ * and `withoutEnlargement` makes the 800 and 1200 copies the original anyway.
+ * Phones use the screen width.
+ */
+export const FEED_PHOTO_SIZES = '(max-width: 860px) 100vw, 720px';
 
 /** The URL without its ?w= copy, when it is an /api/photos URL (other hosts have no copies). */
 function photoBase(url: string | null | undefined): string | null {
