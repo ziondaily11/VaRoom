@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { ChevronDown, Mail, MessageCircle, MessagesSquare, Pencil } from 'lucide-react';
+import { CalendarDays, ChevronDown, Mail, MapPin, MessageCircle, MessagesSquare, Pencil, ShieldCheck, Star } from 'lucide-react';
 import { useAuth } from '../../lib/auth/AuthProvider';
 import { getSupabaseClient } from '../../lib/supabase/client';
 import { loginUrl } from '../../lib/safeRedirect';
@@ -16,17 +16,14 @@ import { useSavedListingIds } from '../../lib/bookmarks/useSavedListingIds';
 import { NO_CONTACT, profileMailtoHref, profileWhatsappHref, type ListingContact } from '../../lib/reachOut/reachOut';
 import { usePresence } from '../../lib/motion/usePresence';
 import { DURATION, exitMs } from '../../lib/motion/tokens';
-import { cardLocation, normalizeListingTitle, type MarketplaceListing } from '../../lib/marketplace/marketplace';
-import { orderedPhotos } from '../../lib/listings/photoOrder';
-import { resolveAvatarUrl, resolveStoredPhotoUrl, PHOTO_WIDTH } from '../resolveStoredPhotoUrl';
+import type { MarketplaceListing } from '../../lib/marketplace/marketplace';
+import { resolveAvatarUrl } from '../resolveStoredPhotoUrl';
 import MarketplaceCard from '../marketplace/MarketplaceCard';
 import { useCardGrid } from '../marketplace/useCardGrid';
 import { listingCardStyles } from '../listings/listingCardStyles';
 import PrivateProfileNotice from './PrivateProfileNotice';
-import ProfileHero from './ProfileHero';
-import ProfileFigures, { hostFigures } from './ProfileFigures';
-import Stars from './Stars';
-import { HOST_PROFILE_STYLES } from './hostProfileStyles';
+import ProfileBanner from './ProfileBanner';
+import { VerifiedBadge } from '../ui/VerifiedMarks';
 import ProfileCategoryNav, { type ProfileTab } from './ProfileCategoryNav';
 
 // A host's public profile: varoom.co.ke/<username> (or /host/<id> for a host
@@ -37,23 +34,16 @@ import ProfileCategoryNav, { type ProfileTab } from './ProfileCategoryNav';
 // - Signed out: no app sidebar; a sign-in rail (desktop) and a sign-in sheet
 //   (phones) bring the visitor back here once signed in.
 // - The host: an Edit profile link, the banner editor and the category manager.
-//
-// The page leads with the host's best photo (ProfileHero), then three figures,
-// the bio, the category tabs, the listing cards, one review and the contact
-// dock. Listings use the Marketplace card: about 280px wide on larger screens
-// (the first of three or more spans two columns), one full-width card per row
-// on phones (useCardGrid's one ResizeObserver). Profile, listings and reviews
-// are cached per viewer and reused when the visitor comes back; reviews update
-// live while the page is open.
+// Listings use the Marketplace card: about 280px wide on larger screens, one
+// full-width card per row on phones (useCardGrid's one ResizeObserver).
+// Profile, listings and reviews are cached per viewer and reused when the
+// visitor comes back; reviews update live while the page is open.
 
 /** Phones: one card per row and the compact header (same width as the header's own rules). */
 const MOBILE_QUERY = '(max-width: 760px)';
 
 /** The sign-in sheet opens in 250 ms and closes about 20% faster. */
 const SHEET_EXIT_MS = exitMs(DURATION.standard);
-
-/** A review worth quoting has something to say. */
-const QUOTABLE_LENGTH = 40;
 
 /**
  * The Marketplace card's styles for this page, with the page tokens they use.
@@ -64,18 +54,21 @@ const CARD_STYLES = `
   .host-profile-cards .card, .host-profile-cards .card *{ margin:0; padding:0; box-sizing:border-box; }
   .host-profile-cards .card button{ font-family:inherit; }
   ${listingCardStyles('.host-profile-cards')}
-  /* The host's first space leads the grid: two columns wide, in a wider crop.
-     Only with three columns or more, and only with enough cards to fill the
-     row, so no gap is left beside it. */
-  @media (min-width: 761px){
-    .host-profile-cards .grid.has-feature[data-cols="3"] > .card:first-child,
-    .host-profile-cards .grid.has-feature[data-cols="4"] > .card:first-child{ grid-column:span 2; aspect-ratio:16/10; }
-  }
   @media ${MOBILE_QUERY}{
     /* One full-width card per row (useCardGrid sets one column too). */
     .host-profile-cards .grid{ grid-template-columns:minmax(0,1fr); }
   }
 `;
+
+function Stars({ count, size = 14 }: { count: number; size?: number }) {
+  return (
+    <div style={{ display: 'flex', gap: 2 }}>
+      {Array.from({ length: 5 }).map((_, i) => (
+        <Star key={i} size={size} fill={i < count ? '#E5384F' : 'none'} color={i < count ? '#E5384F' : '#4A4A4A'} strokeWidth={1.5} />
+      ))}
+    </div>
+  );
+}
 
 function GoogleIcon({ size = 16 }: { size?: number }) {
   return (
@@ -92,19 +85,21 @@ function ProfileSkeleton() {
   return (
     <div className="host-profile-skeleton" role="status" aria-label="Loading host profile" aria-busy="true">
       <span className="host-profile-skeleton-sr">Loading host profile</span>
-      <div className="host-profile-skeleton-hero" aria-hidden="true">
+      <div className="host-profile-skeleton-banner" aria-hidden="true">
         <div className="host-profile-skeleton-identity">
           <div className="host-profile-skeleton-avatar" />
           <div className="host-profile-skeleton-details">
             <div className="host-profile-skeleton-line host-profile-skeleton-name" />
-            <div className="host-profile-skeleton-line host-profile-skeleton-handle" />
+            <div className="host-profile-skeleton-line host-profile-skeleton-username" />
+            <div className="host-profile-skeleton-meta">
+              <div className="host-profile-skeleton-line" />
+              <div className="host-profile-skeleton-line" />
+              <div className="host-profile-skeleton-line" />
+            </div>
+            <div className="host-profile-skeleton-line host-profile-skeleton-rating" />
           </div>
+          <div className="host-profile-skeleton-message" />
         </div>
-      </div>
-      <div className="host-profile-skeleton-figures" aria-hidden="true">
-        {[0, 1, 2].map((item) => (
-          <div className="host-profile-skeleton-figure-cell" key={item}><div className="host-profile-skeleton-figure" /></div>
-        ))}
       </div>
       <div className="host-profile-skeleton-body" aria-hidden="true">
         <div className="host-profile-skeleton-line host-profile-skeleton-bio" />
@@ -137,7 +132,7 @@ function ListingGrid({ listings, empty, saved, token, onOpen, onSave }: {
   const gridRef = useRef<HTMLDivElement>(null);
   useCardGrid(gridRef, { minColumns: 1, singleColumnQuery: MOBILE_QUERY });
   return (
-    <div className={`grid${listings.length >= 3 ? ' has-feature' : ''}`} ref={gridRef}>
+    <div className="grid" ref={gridRef}>
       {listings.map((listing) => (
         <MarketplaceCard key={listing.id} listing={listing} saved={saved.has(listing.id)} token={token} onOpen={onOpen} onSave={onSave} />
       ))}
@@ -151,8 +146,8 @@ function ListingGrid({ listings, empty, saved, token, onOpen, onSave }: {
  * the ways this visitor can reach the host: Message (not for other hosts, as
  * before) and the channels the host left on in Reach Out. A signed-out
  * visitor is asked to sign in (the channels are only read for signed-in
- * people). Nothing to offer: no button. A menu over the button in the dock on
- * wide screens, a sheet from the bottom on phones; Escape or a click outside closes it.
+ * people). Nothing to offer: no button. A menu under the button on wide
+ * screens, a sheet from the bottom on phones; Escape or a click outside closes it.
  */
 function GetInTouch({ canMessage, contact, signedOut, enquiry, onMessage, onSignIn, onOpenChange }: {
   canMessage: boolean;
@@ -364,6 +359,7 @@ export default function HostProfile({ hostKey }: {
   }));
   const client = getSupabaseClient();
   const avatarUrl = host && host.avatar_url ? resolveAvatarUrl(host.avatar_url, client) : null;
+  const memberSince = host && host.created_at ? `Member since ${new Date(host.created_at).getFullYear()}` : null;
   const specializations = host && Array.isArray(host.listing_categories)
     ? Array.from(new Set(host.listing_categories.map((category) => NICHE_LABELS[category] || category)))
     : [];
@@ -371,26 +367,9 @@ export default function HostProfile({ hostKey }: {
   // Hosts don't message other hosts from here (as before); signed-out visitors are asked to sign in.
   const viewerRole = viewerProfile?.role === 'host' ? 'host' : 'client';
   const canMessageHost = Boolean(host) && !isOwner && (signedOut || viewerRole !== 'host');
-  // What the dock would hold: with nothing to offer there is no dock, as there was no button.
-  const canReachHost = signedOut || canMessageHost || Boolean(contact.whatsapp) || Boolean(contact.email);
   const shownListings = (listings || []).filter((listing) => !selectedCategory || (categoryListings[selectedCategory] || []).includes(listing.id));
   const isLoading = !loadError && (!authReady || !profile || listings === null);
   const handle = byUsername || null;
-
-  // The hero photo when the host set no banner: their first listing's first
-  // photo, at the width a full-bleed hero shows.
-  const heroListing = (listings || []).find((listing) => orderedPhotos(listing.listing_photos).some((photo) => photo && photo.storage_path)) || null;
-  const heroPhoto = heroListing
-    ? resolveStoredPhotoUrl(orderedPhotos(heroListing.listing_photos).find((photo) => photo && photo.storage_path)?.storage_path, 'listing-photos', client, PHOTO_WIDTH.feed)
-    : null;
-  const heroCaption = heroListing
-    ? [normalizeListingTitle(heroListing.title), cardLocation(heroListing)].filter(Boolean).join(' · ')
-    : null;
-
-  // The review to quote: the warmest one with something to say.
-  const quote = useMemo(() => [...reviews]
-    .filter((review) => (review.comment || '').trim().length >= QUOTABLE_LENGTH)
-    .sort((a, b) => (Number(b.rating) || 0) - (Number(a.rating) || 0) || (b.comment || '').length - (a.comment || '').length)[0] || null, [reviews]);
 
   const here = () => (host ? hostProfilePath(host.id, host.username) : (router.asPath || '/'));
   const signIn = () => { void router.push(loginUrl(here())); };
@@ -413,18 +392,6 @@ export default function HostProfile({ hostKey }: {
     toggleBookmark(client, viewerId, listingId).catch((error) => console.error('Listing bookmark could not be updated:', error));
   };
 
-  const reachOut = host ? (
-    <GetInTouch
-      canMessage={canMessageHost}
-      contact={contact}
-      signedOut={signedOut}
-      enquiry={{ name: firstName, url: typeof window !== 'undefined' ? `${window.location.origin}${hostProfilePath(host.id, host.username)}` : '' }}
-      onMessage={() => { void startChat(); }}
-      onSignIn={askToSignIn}
-      onOpenChange={setTouchOpen}
-    />
-  ) : null;
-
   let content: React.ReactNode;
   if (isPrivate) {
     content = <PrivateProfileNotice handle={handle} signedIn={Boolean(viewerId)} />;
@@ -435,31 +402,63 @@ export default function HostProfile({ hostKey }: {
   } else {
     content = (
       <>
-        <ProfileHero
-          host={host}
-          avatarUrl={avatarUrl}
-          heroPhoto={heroPhoto}
-          heroCaption={heroCaption}
-          isOwner={isOwner}
-          token={token}
-          viewerId={viewerId}
-          rating={averageRating}
-          reviewCount={reviewCount}
-          actions={isOwner ? (
-            <Link href="/profile" className="host-profile-message" aria-label="Edit profile">
-              <Pencil size={15} aria-hidden="true" />
-              Edit profile
-            </Link>
-          ) : null}
-          onBannerChange={(banner_image_key) => setProfile((current) => (current ? { ...current, banner_image_key } : current))}
-        />
-        <ProfileFigures figures={hostFigures({ spaces: (listings || []).length, rating: averageRating, reviewCount, createdAt: host.created_at })} />
-        {(host.bio || specializations.length > 0) && (
-          <div className="host-profile-about">
-            {host.bio && <p className="host-profile-bio">{host.bio}</p>}
-            {specializations.length > 0 && <p className="host-profile-specialises">Specializes in {specializations.join(', ')}</p>}
-          </div>
-        )}
+        <div className={`host-profile-banner-wrap${touchOpen ? ' is-touch-open' : ''}`}>
+          <ProfileBanner
+            hostId={host.id}
+            imageKey={host.banner_image_key}
+            isOwner={isOwner}
+            token={token}
+            viewerId={viewerId}
+            onChange={(banner_image_key) => setProfile((current) => (current ? { ...current, banner_image_key } : current))}
+          />
+          <section className="host-profile-identity" aria-label={`${host.full_name || 'Host'} profile`}>
+            {avatarUrl ? (
+              <img className="host-profile-avatar" src={avatarUrl} alt={host.full_name || 'Host'} />
+            ) : (
+              <div className="host-profile-avatar host-profile-avatar-fallback" aria-label={`${host.full_name || 'Host'} profile photo unavailable`}>
+                {(host.full_name || 'H').charAt(0).toUpperCase()}
+              </div>
+            )}
+            <div style={{ minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 9, flexWrap: 'wrap' }}>
+                {host.full_name && <h1>{host.full_name}</h1>}
+                <VerifiedBadge verified={host.verified} size={20} />
+              </div>
+              {host.username && <p className="host-profile-username">@{host.username}</p>}
+              <div className="host-profile-meta">
+                {host.city && <span className="host-profile-meta-item"><MapPin size={14} aria-hidden="true" /> {host.city}</span>}
+                {host.created_at && <span className="host-profile-meta-item"><CalendarDays size={14} aria-hidden="true" /> {memberSince}</span>}
+                {specializations.map((specialization) => (
+                  <span className="host-profile-meta-item" key={specialization}><ShieldCheck size={14} aria-hidden="true" /> Specializes in {specialization}</span>
+                ))}
+              </div>
+              {host.bio && <p className="host-profile-bio">{host.bio}</p>}
+              <div className="host-profile-rating" aria-label={`${averageRating !== null ? averageRating.toFixed(1) : 'No ratings'}, ${reviewCount} reviews`}>
+                <Stars count={averageRating !== null ? Math.round(averageRating) : 0} size={13} />
+                <span style={{ fontWeight: 600 }}>{averageRating !== null ? averageRating.toFixed(1) : 'No ratings'}</span>
+                <span className="host-profile-rating-count">({reviewCount} reviews)</span>
+              </div>
+            </div>
+            {isOwner ? (
+              <Link href="/profile" className="host-profile-message" aria-label="Edit profile">
+                <Pencil size={15} aria-hidden="true" />
+                Edit profile
+              </Link>
+            ) : (
+              <div className="host-profile-actions" role="group" aria-label={`Contact ${host.full_name || 'host'}`}>
+                <GetInTouch
+                  canMessage={canMessageHost}
+                  contact={contact}
+                  signedOut={signedOut}
+                  enquiry={{ name: firstName, url: typeof window !== 'undefined' ? `${window.location.origin}${hostProfilePath(host.id, host.username)}` : '' }}
+                  onMessage={() => { void startChat(); }}
+                  onSignIn={askToSignIn}
+                  onOpenChange={setTouchOpen}
+                />
+              </div>
+            )}
+          </section>
+        </div>
         {isOwner && <p className="host-profile-owner-note">This is your public profile: how people see you when you share your profile link.</p>}
         <div className="host-profile-body">
           <ProfileCategoryNav
@@ -488,52 +487,27 @@ export default function HostProfile({ hostKey }: {
           </div>
         )}
 
-        {tab === 'listings' && quote && (
-          <section className="host-profile-quote" aria-label="What guests say">
-            <figure>
-              <blockquote>{(quote.comment || '').trim()}</blockquote>
-              <figcaption className="host-profile-quote-by">
-                <span className="host-profile-reviewer" aria-hidden="true">
-                  {(((quote.client && quote.client.full_name) || 'Guest').split(' ').map((part) => part.charAt(0)).join('').slice(0, 2) || 'G').toUpperCase()}
-                </span>
-                <span>
-                  {(quote.client && quote.client.full_name) || 'Guest'}
-                  {quote.created_at ? ` · ${new Date(quote.created_at).toLocaleDateString()}` : ''}
-                </span>
-              </figcaption>
-            </figure>
-            {reviewCount > 1 && (
-              <div className="host-profile-quote-more">
-                <button type="button" className="host-profile-more-reviews" onClick={() => setTab('reviews')}>
-                  All {reviewCount} reviews
-                  <ChevronDown size={14} aria-hidden="true" />
-                </button>
-              </div>
-            )}
-          </section>
-        )}
-
         {tab === 'reviews' && (
           <div id="host-profile-reviews" role="tabpanel" aria-label="Reviews" className="host-profile-listings-panel">
             <div className="host-profile-review-summary">
               <div className="host-profile-review-score">
-                <div className="host-profile-review-average">{averageRating ? averageRating.toFixed(1) : '—'}</div>
-                <Stars count={averageRating ? Math.round(averageRating) : 0} />
-                <div className="host-profile-load-muted host-profile-review-date host-profile-review-count">{reviewCount ? `${reviewCount} reviews` : 'No reviews yet'}</div>
+                <div style={{ fontSize: '2.125rem', fontWeight: 700 }}>{averageRating ? averageRating.toFixed(1) : '—'}</div>
+                <Stars count={averageRating ? Math.round(averageRating) : 0} size={13} />
+                <div className="host-profile-load-muted" style={{ fontSize: '0.75rem', marginTop: 6 }}>{reviewCount ? `${reviewCount} reviews` : 'No reviews yet'}</div>
               </div>
-              <div className="host-profile-review-rows">
+              <div style={{ flex: 1, minWidth: 180, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 6 }}>
                 {ratingBreakdown.map((row) => (
-                  <div className="host-profile-review-row" key={row.star}>
-                    <span className="host-profile-review-row-star">{row.star}</span>
-                    <div className="host-profile-review-row-track">
-                      <div className="host-profile-review-row-fill" style={{ width: `${row.pct}%` }} />
+                  <div key={row.star} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span className="host-profile-load-muted" style={{ fontSize: '0.75rem', width: 10 }}>{row.star}</span>
+                    <div style={{ flex: 1, height: 6, background: 'var(--host-profile-rating-track)', borderRadius: 4, overflow: 'hidden' }}>
+                      <div style={{ width: `${row.pct}%`, height: '100%', background: '#E5384F' }} />
                     </div>
-                    <span className="host-profile-review-row-pct">{row.pct}%</span>
+                    <span className="host-profile-load-muted" style={{ fontSize: '0.75rem', width: 30 }}>{row.pct}%</span>
                   </div>
                 ))}
               </div>
             </div>
-            <div className="host-profile-review-list">
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               {reviewsError && <p role="alert" className="host-profile-load-error">{reviewsError}</p>}
               {!reviewsError && reviews.length === 0 && <p className="host-profile-load-muted">No reviews yet.</p>}
               {reviews.slice(0, visibleReviews).map((review) => {
@@ -542,40 +516,28 @@ export default function HostProfile({ hostKey }: {
                 const reviewer = review.client && review.client.avatar_url ? resolveAvatarUrl(review.client.avatar_url, client) : null;
                 return (
                   <div key={review.id} className="host-profile-review">
-                    <div className="host-profile-review-head">
+                    <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
                       <div className="host-profile-reviewer">
-                        {reviewer ? <img src={reviewer} alt="" /> : initials}
+                        {reviewer ? <img src={reviewer} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : initials}
                       </div>
-                      <div className="host-profile-review-who">
-                        <div className="host-profile-review-name">{name}</div>
-                        <div className="host-profile-review-date">{review.created_at ? new Date(review.created_at).toLocaleDateString() : ''}</div>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontWeight: 600, fontSize: '0.875rem' }}>{name}</div>
+                        <div className="host-profile-load-muted" style={{ fontSize: '0.75rem' }}>{review.created_at ? new Date(review.created_at).toLocaleDateString() : ''}</div>
                       </div>
-                      <Stars count={Number(review.rating) || 0} />
+                      <Stars count={Number(review.rating) || 0} size={13} />
                     </div>
-                    <p className="host-profile-review-text">{review.comment || ''}</p>
+                    <p style={{ fontSize: '0.875rem', color: 'var(--host-profile-muted)', lineHeight: 1.6, margin: '12px 0 0' }}>{review.comment || ''}</p>
                   </div>
                 );
               })}
             </div>
             {visibleReviews < reviews.length && (
-              <button type="button" onClick={() => setVisibleReviews(reviews.length)} className="host-profile-more-reviews host-profile-more-reviews-center">
+              <button type="button" onClick={() => setVisibleReviews(reviews.length)} className="host-profile-more-reviews">
                 Show all {reviews.length} reviews
                 <ChevronDown size={14} />
               </button>
             )}
           </div>
-        )}
-
-        {/* The one action on the page, reachable through the whole scroll. */}
-        {!isOwner && canReachHost && (
-          <>
-            <div className="host-profile-dock-pad" aria-hidden="true" />
-            <div className={`host-profile-dock${touchOpen ? ' is-touch-open' : ''}`}>
-              <div className="host-profile-dock-bar host-profile-actions" role="group" aria-label={`Contact ${host.full_name || 'host'}`}>
-                {reachOut}
-              </div>
-            </div>
-          </>
         )}
       </>
     );
@@ -583,8 +545,177 @@ export default function HostProfile({ hostKey }: {
 
   return (
     <>
-      <style dangerouslySetInnerHTML={{ __html: HOST_PROFILE_STYLES }} />
       <style dangerouslySetInnerHTML={{ __html: CARD_STYLES }} />
+      <style jsx global>{`
+        /* Apple-style neutrals, matching client home and host home. */
+        :root {
+          --host-profile-page: var(--va-light);
+          --host-profile-surface: #f5f5f7;
+          --host-profile-surface-raised: #e8e8ed;
+          --host-profile-border: #d2d2d7;
+          --host-profile-text: #1d1d1f;
+          --host-profile-muted: #6e6e73;
+          --host-profile-subtle: #86868b;
+          --host-profile-avatar-fallback: #e8e8ed;
+          --host-profile-rating-track: #e8e8ed;
+          --host-profile-error: #a82038;
+          --host-profile-banner-ink: #1d1d1f;
+          --host-profile-banner-muted: rgba(29,29,31,.78);
+          --host-profile-fill: rgba(118,118,128,.12);
+          --host-profile-selected: var(--va-light);
+          --host-profile-shadow: 0 1px 2px rgba(0,0,0,.04), 0 8px 24px rgba(0,0,0,.06);
+        }
+        html[data-theme="dark"] {
+          --host-profile-page: #000;
+          --host-profile-surface: #1c1c1e;
+          --host-profile-surface-raised: #2c2c2e;
+          --host-profile-border: rgba(255,255,255,.12);
+          --host-profile-text: #f5f5f7;
+          --host-profile-muted: #a1a1a6;
+          --host-profile-subtle: #86868b;
+          --host-profile-avatar-fallback: #2c2c2e;
+          --host-profile-rating-track: #2c2c2e;
+          --host-profile-error: #f2a3ae;
+          --host-profile-banner-ink: #fff;
+          --host-profile-banner-muted: rgba(255,255,255,.82);
+          --host-profile-fill: rgba(118,118,128,.24);
+          --host-profile-selected: #2c2c2e;
+          --host-profile-shadow: none;
+        }
+        html, body, #__next { margin: 0; min-height: 100%; background: var(--host-profile-page); }
+        body { overflow-x: hidden; }
+        .host-profile-shell { min-height: 100vh; width: 100%; background: var(--host-profile-page); color: var(--host-profile-text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+        .host-profile-main { flex: 1; min-width: 0; }
+        .host-profile-content { width: 100%; margin: 0; padding-bottom: 64px; }
+
+        .host-profile-sign-in-option { display: flex; width: 100%; align-items: center; justify-content: center; gap: 10px; margin-top: 10px; padding: 11px 12px; border: 0; border-radius: 999px; background: var(--host-profile-fill); color: var(--host-profile-text); font: inherit; font-size: 0.875rem; font-weight: 500; cursor: pointer; transition: background-color var(--motion-micro) var(--ease-out), transform var(--motion-press) var(--ease-out); }
+        .host-profile-sign-in-option:active { transform: scale(var(--press-scale)); }
+        @media (hover: hover) { .host-profile-sign-in-option:hover { background: var(--host-profile-surface-raised); } }
+        /* Sign-in sheet (animation.md §8.3): the scrim fades; the panel grows from .95 on wide screens and rises from the bottom on phones; exits are shorter. */
+        .host-profile-sign-in-overlay { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0,0,0,.4); backdrop-filter: blur(12px) saturate(140%); -webkit-backdrop-filter: blur(12px) saturate(140%); animation: hp-scrim-in var(--motion-quick) var(--ease-out) both; }
+        .host-profile-sign-in-overlay.is-closing { animation: hp-scrim-out var(--motion-micro) var(--ease-in) both; pointer-events: none; }
+        .host-profile-sign-in-modal { position: relative; width: 100%; max-width: 420px; box-sizing: border-box; padding: 24px 20px 20px; border: 0; border-radius: 22px; background: var(--host-profile-page); color: var(--host-profile-text); box-shadow: 0 24px 60px rgba(0,0,0,.25); animation: hp-panel-in var(--motion-standard) var(--ease-out) both; }
+        .host-profile-sign-in-overlay.is-closing .host-profile-sign-in-modal { animation: hp-panel-out var(--motion-quick) var(--ease-in) both; }
+        @keyframes hp-scrim-in { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes hp-scrim-out { from { opacity: 1; } to { opacity: 0; } }
+        @keyframes hp-panel-in { from { opacity: 0; transform: scale(.95); } to { opacity: 1; transform: none; } }
+        @keyframes hp-panel-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(.95); } }
+        @keyframes hp-sheet-in { from { transform: translateY(100%); } to { transform: none; } }
+        @keyframes hp-sheet-out { from { transform: none; } to { transform: translateY(100%); } }
+        html[data-theme="dark"] .host-profile-sign-in-modal { background: var(--host-profile-surface); }
+        .host-profile-sign-in-modal h2 { margin: 0 28px 8px 0; font-size: 1.125rem; line-height: 1.3; }
+        .host-profile-sign-in-modal p { margin: 0 0 8px; color: var(--host-profile-subtle); font-size: 0.8125rem; line-height: 1.5; }
+        .host-profile-sign-in-close { position: absolute; top: 10px; right: 12px; width: 32px; height: 32px; border: 0; border-radius: 50%; background: transparent; color: var(--host-profile-text); font-size: 1.625rem; line-height: 1; cursor: pointer; }
+
+        .host-profile-skeleton-sr { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+        .host-profile-skeleton-banner { position:relative; height:350px; overflow:hidden; background:var(--host-profile-surface-raised); }
+        .host-profile-skeleton-identity { position:absolute; inset:auto 24px 24px; display:grid; grid-template-columns:88px minmax(0,1fr) 150px; align-items:center; gap:18px; }
+        .host-profile-skeleton-avatar, .host-profile-skeleton-line, .host-profile-skeleton-message, .host-profile-skeleton-card { background:linear-gradient(100deg,var(--host-profile-surface-raised) 20%,var(--host-profile-border) 38%,var(--host-profile-surface-raised) 58%); background-size:220% 100%; animation:host-profile-shimmer 1.4s ease-in-out infinite; }
+        .host-profile-skeleton-avatar { width:88px; height:88px; border-radius:50%; }
+        .host-profile-skeleton-details { display:grid; gap:10px; max-width:560px; }
+        .host-profile-skeleton-line { height:12px; border-radius:999px; }
+        .host-profile-skeleton-name { width:min(250px,65%); height:24px; }
+        .host-profile-skeleton-username { width:140px; }
+        .host-profile-skeleton-meta { display:flex; gap:10px; }
+        .host-profile-skeleton-meta .host-profile-skeleton-line { width:120px; }
+        .host-profile-skeleton-meta .host-profile-skeleton-line:last-child { width:160px; }
+        .host-profile-skeleton-rating { width:170px; margin-top:2px; }
+        .host-profile-skeleton-message { width:130px; height:40px; border-radius:999px; }
+        .host-profile-skeleton-body { padding:20px 24px 0; }
+        .host-profile-skeleton-bio { width:min(780px,90%); }
+        .host-profile-skeleton-bio-short { width:min(520px,62%); margin-top:8px; }
+        .host-profile-skeleton-tabs { display:flex; gap:18px; height:52px; align-items:center; border-bottom:1px solid var(--host-profile-border); margin-top:14px; }
+        .host-profile-skeleton-tabs .host-profile-skeleton-line { width:72px; height:14px; }
+        /* The same sizes as the cards: about 280px, one per row on phones. */
+        .host-profile-skeleton-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:16px; padding-top:20px; }
+        .host-profile-skeleton-card { aspect-ratio:1 / 0.95; border-radius:24px; }
+        @keyframes host-profile-shimmer { to { background-position-x:-220%; } }
+        @media(prefers-reduced-motion:reduce) { .host-profile-skeleton-avatar,.host-profile-skeleton-line,.host-profile-skeleton-message,.host-profile-skeleton-card { animation:none; } }
+        .host-profile-banner-wrap { position: relative; isolation: isolate; }
+        .host-profile-identity { position:absolute; z-index:2; left:24px; right:24px; bottom:24px; display:grid; grid-template-columns:88px minmax(0,1fr) auto; align-items:center; gap:18px; color:var(--host-profile-banner-ink); }
+        .host-profile-avatar { width:88px; height:88px; border:3px solid rgba(255,255,255,.9); border-radius:50%; object-fit:cover; }
+        .host-profile-avatar-fallback { display:grid; place-items:center; background:var(--host-profile-avatar-fallback); color:var(--host-profile-text); font-size:1.875rem; font-weight:700; }
+        .host-profile-identity h1 { font-size:clamp(21px,2.2vw,30px); font-weight:700; line-height:1.2; margin:0; color:inherit; }
+        .host-profile-username { margin:4px 0 0; color:var(--host-profile-banner-muted); font-size:0.875rem; }
+        .host-profile-meta { display:flex; gap:14px 18px; margin-top:10px; flex-wrap:wrap; font-size:0.8125rem; color:var(--host-profile-banner-muted); }
+        .host-profile-meta-item { display:flex; align-items:center; gap:6px; }
+        .host-profile-rating { display:flex; align-items:center; gap:7px; margin-top:9px; font-size:0.8125rem; color:var(--host-profile-banner-ink); }
+        .host-profile-rating-count { color:var(--host-profile-banner-muted); }
+        .host-profile-message { display:flex; align-items:center; justify-content:center; gap:8px; padding:10px 20px; border:0; border-radius:999px; background:#e5384f; color:#fff; font-size:0.875rem; font-weight:600; cursor:pointer; white-space:nowrap; text-decoration:none; transition:background-color var(--motion-micro) var(--ease-out), transform var(--motion-press) var(--ease-out); }
+        .host-profile-message:active { transform:scale(var(--press-scale)); }
+        @media (hover: hover) { .host-profile-message:hover { background:#c9233c; } }
+        .host-profile-actions { display:flex; align-items:center; gap:8px; }
+        .host-profile-message:focus-visible, .host-profile-touch-option:focus-visible { outline:2px solid #e5384f; outline-offset:2px; }
+        /* Get in touch: a menu under the button; on phones a sheet from the bottom (below). */
+        /* While Get in touch is open, the banner (and its menu or sheet) sits above the page. */
+        .host-profile-banner-wrap.is-touch-open { z-index:200; }
+        .host-profile-touch { position:relative; }
+        .host-profile-touch-scrim { display:none; }
+        .host-profile-touch-menu { position:absolute; z-index:30; top:calc(100% + 8px); right:0; min-width:220px; padding:6px; border-radius:16px; background:var(--host-profile-surface); color:var(--host-profile-text); box-shadow:0 12px 32px rgba(0,0,0,.18), 0 0 0 1px var(--host-profile-border); animation:hp-touch-in var(--motion-quick) var(--ease-out) both; }
+        .host-profile-touch-title { display:none; margin:4px 8px 8px; font-size:0.9375rem; font-weight:700; }
+        .host-profile-touch-option { display:flex; align-items:center; gap:12px; width:100%; padding:10px; border:0; border-radius:10px; background:transparent; color:inherit; font:inherit; font-size:0.875rem; font-weight:500; text-align:left; text-decoration:none; cursor:pointer; box-sizing:border-box; }
+        .host-profile-touch-icon { display:grid; place-items:center; width:32px; height:32px; flex:0 0 auto; border-radius:50%; background:var(--host-profile-fill); color:#e5384f; }
+        .host-profile-touch-icon img { width:18px; height:18px; display:block; }
+        @media (hover: hover) { .host-profile-touch-option:hover { background:var(--host-profile-fill); } }
+        @keyframes hp-touch-in { from { opacity:0; transform:translateY(-4px) scale(.98); } to { opacity:1; transform:none; } }
+        .host-profile-owner-note { margin:14px 24px 0; color:var(--host-profile-subtle); font-size:0.8125rem; }
+        .host-profile-body { padding:20px 24px 0; }
+        /* The host's bio: in the banner under the details, at most two lines (as on /profile). */
+        .host-profile-bio { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; max-width:560px; margin:8px 0 0; color:var(--host-profile-banner-ink); opacity:.86; font-size:0.8125rem; line-height:1.45; }
+        .host-profile-listings-panel { padding:20px 24px 0; }
+        .host-profile-load-error { color:var(--host-profile-error); }
+        .host-profile-load-muted { color:var(--host-profile-subtle); }
+        .host-profile-review-summary { display:flex; gap:28px; flex-wrap:wrap; background:var(--host-profile-surface); border:0; border-radius:20px; box-shadow:var(--host-profile-shadow); padding:20px; margin-bottom:20px; }
+        .host-profile-review-score { display:flex; flex-direction:column; align-items:center; justify-content:center; min-width:100px; border-right:1px solid var(--host-profile-border); padding-right:24px; }
+        .host-profile-review { background:var(--host-profile-surface); border:0; border-radius:20px; box-shadow:var(--host-profile-shadow); padding:18px; }
+        .host-profile-reviewer { width:38px; height:38px; border-radius:50%; background:var(--host-profile-avatar-fallback); display:flex; align-items:center; justify-content:center; font-size:0.8125rem; font-weight:600; color:var(--host-profile-text); flex-shrink:0; overflow:hidden; }
+        .host-profile-more-reviews { display:flex; align-items:center; gap:6px; margin:18px auto 0; background:var(--host-profile-fill); border:0; color:var(--host-profile-text); font-size:0.8125rem; font-weight:600; padding:10px 20px; border-radius:999px; cursor:pointer; transition:background-color var(--motion-micro) var(--ease-out), transform var(--motion-press) var(--ease-out); }
+        @media (hover: hover) { .host-profile-more-reviews:hover { background:var(--host-profile-surface-raised); } }
+        .host-profile-more-reviews:active { transform:scale(var(--press-scale)); }
+        @media (prefers-reduced-motion: reduce) {
+          .host-profile-message, .host-profile-more-reviews, .host-profile-sign-in-option { transition:none; }
+          .host-profile-touch-menu { animation:none; }
+          .host-profile-message:active, .host-profile-more-reviews:active, .host-profile-sign-in-option:active { transform:none; }
+          .host-profile-sign-in-overlay, .host-profile-sign-in-overlay.is-closing, .host-profile-sign-in-modal, .host-profile-sign-in-overlay.is-closing .host-profile-sign-in-modal { animation-duration:1ms; }
+        }
+
+
+        @media (max-width: 760px) {
+          .host-profile-sign-in-overlay { align-items:flex-end; padding:0; }
+          .host-profile-sign-in-modal { max-width:none; border-radius:22px 22px 0 0; padding-bottom:calc(20px + env(safe-area-inset-bottom)); animation-name:hp-sheet-in; }
+          .host-profile-sign-in-overlay.is-closing .host-profile-sign-in-modal { animation-name:hp-sheet-out; }
+          .host-profile-content { padding-bottom:24px; }
+          .host-profile-skeleton-identity { inset:auto 16px 18px; grid-template-columns:68px minmax(0,1fr); gap:12px; }
+          .host-profile-skeleton-avatar { width:68px; height:68px; }
+          .host-profile-skeleton-message { display:none; }
+          .host-profile-skeleton-meta { flex-wrap:wrap; }
+          .host-profile-skeleton-meta .host-profile-skeleton-line { width:92px; }
+          .host-profile-skeleton-meta .host-profile-skeleton-line:last-child { width:122px; }
+          .host-profile-skeleton-body { padding:16px 16px 0; }
+          .host-profile-skeleton-grid { grid-template-columns:minmax(0,1fr); }
+          .host-profile-identity { left:16px; right:16px; bottom:18px; grid-template-columns:68px minmax(0,1fr); gap:12px; }
+          .host-profile-avatar { width:68px; height:68px; }
+          .host-profile-actions { grid-column:2; justify-self:start; }
+          .host-profile-message { padding:8px 14px; }
+          .host-profile-touch-scrim { display:block; position:fixed; inset:0; z-index:29; background:rgba(0,0,0,.4); animation:hp-scrim-in var(--motion-quick) var(--ease-out) both; }
+          .host-profile-touch-menu { position:fixed; top:auto; left:0; right:0; bottom:0; min-width:0; padding:16px 12px calc(16px + env(safe-area-inset-bottom)); border-radius:22px 22px 0 0; box-shadow:0 -12px 40px rgba(0,0,0,.25); animation:hp-sheet-in var(--motion-standard) var(--ease-out) both; }
+          .host-profile-touch-title { display:block; }
+          .host-profile-touch-option { padding:12px 10px; font-size:0.9375rem; }
+          .host-profile-meta { gap:8px 12px; font-size:0.75rem; }
+          .host-profile-owner-note { margin:12px 16px 0; }
+          .host-profile-body { padding:16px 16px 0; }
+          .host-profile-listings-panel { padding:16px 16px 0; }
+        }
+        @media (max-width: 480px) {
+          .host-profile-skeleton-identity { inset:auto 12px 18px; grid-template-columns:56px minmax(0,1fr); gap:10px; }
+          .host-profile-skeleton-avatar { width:56px; height:56px; }
+          .host-profile-skeleton-meta .host-profile-skeleton-line:nth-child(3) { display:none; }
+          .host-profile-identity { grid-template-columns:56px minmax(0,1fr); left:12px; right:12px; gap:10px; }
+          .host-profile-avatar { width:56px; height:56px; }
+          .host-profile-identity h1 { font-size:1.25rem; }
+          .host-profile-meta { font-size:0.6875rem; gap:7px 10px; }
+        }
+      `}</style>
       <div className="host-profile-shell">
         <main className="host-profile-main">
           <div className="host-profile-content">{content}</div>
