@@ -107,7 +107,11 @@ The guess in the table above — "landscape dominant, rooms are shot wide" — i
 
 Worse, `sharp` uses `withoutEnlargement: true` ([`photoVariants.js:33`](../../server/lib/photoVariants.js)), and no photo exceeds 736px — so the `w=800` and `w=1200` variants are byte-identical to the original. The `srcset` offers nothing above 736.
 
-So the upload floor moved too, and **changed axis**: it was the longest side (1000), which a 722 × 1151 photo passes while still being too narrow for the stage. It is now the **shortest side, at 1080** — the side `cover` actually scales to, and the figure phones and Instagram produce. A 1600 × 900 photo now fails despite a long side of 1600, which is the point.
+So the upload floor **changed axis**: it was the longest side (1000), which a 722 × 1151 photo passes while still being too narrow for the stage. It is now the **shortest side** — the side `cover` actually scales to. A 1600 × 500 photo fails despite a long side of 1600, which is the point.
+
+**The figure is 600, not 1080.** 1080 shipped first and was wrong: it came from what a 2× screen *wants*, and was justified as "what phones and Instagram produce" — but 1080 is what Instagram **exports**, not what hosts **upload**. Measured against production, the short side runs 600 to 736 and averages 724, so a 1080 floor refused **0 of 29 photos as passing** — every photo on the platform, and every stock photo under 1080 on its short side. Both checks enforce it, so hosts could not publish at all.
+
+600 is set from the stage instead: the widest stage is ~706 CSS px, so 600 is at worst a 1.18× upscale — invisible in practice, while still turning away thumbnails, icons and small screenshots. It does not chase 2× sharpness, because no phone-forwarded photo will ever reach it and refusing them buys nothing. **Softness is the sharpness check's job** (`blurry: 30`), which is independent of size and already tuned.
 
 ## 5. Video is the exception
 
