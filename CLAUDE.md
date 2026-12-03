@@ -573,11 +573,13 @@ Every task follows these seven steps, in this order. Do not skip a step.
 5. **Test.** Run the tests, the TypeScript check and the build. Verify the behaviour itself (§11), not only that the code compiles. Fix any failure before moving on. Never claim that something works without verifying it.
 6. **Commit.** Commit only the files of this task. Never commit secrets or unrelated work. The message is **at most three sentences** saying briefly what was done, and nothing else:
    - No mention of Claude anywhere in it: no name, no `Co-Authored-By`, no "generated with", no tool or model name.
-   - No SQL migration, no test results, no file lists, no risks, no reasoning, no "why". Those belong in the PR description and the reply, not in the commit message.
+   - No SQL migration, no test results, no file lists, no risks, no reasoning, no "why". Those belong in the reply, not in the commit message.
    - A subject line of a few words, then at most three short sentences. Nothing else.
    - "No why" includes the clause inside a sentence. "The picker now filters the map in place" obeys the rule; "…because the address is rebuilt from the search" breaks it, in the same sentence. Say what the change does, never what was wrong or why it was wrong.
    - Read the finished message against these four points before committing. A message that fails one of them is rewritten, not committed and explained afterwards.
-7. **Push the branch and open a PR.** Push the task's branch and open a pull request. The PR description lists what changed, why, how it was tested, and any remaining risks (see "After implementation" below). Never push directly to `main`, never force-push a shared branch, and never merge the PR without the user's approval. In the final reply, always share the SQL of any migration in the change (see item 12 of "After implementation").
+7. **Push the branch and open a PR.** Push the task's branch and open a pull request. Never push directly to `main`, never force-push a shared branch, and never merge the PR without the user's approval. In the final reply, always share the SQL of any migration in the change (see item 12 of "After implementation").
+   - **The PR description is at most ten lines, and shorter wherever it can be.** What changed, and anything a reviewer cannot see from the diff. No mention of Claude or Claude Code anywhere in it, and no "generated with" line.
+   - It is not the report. The full report of "After implementation" goes in the reply, not the PR.
 
 **Branch names never contain "claude".** Name the branch after the work (`marketplace-map-mode`, `host-calendar-notes`), never after the tool that did it. This applies to every branch and every worktree, whoever creates it.
 
@@ -607,7 +609,7 @@ Every task follows these seven steps, in this order. Do not skip a step.
 
 ### After implementation
 
-Provide a report, in the reply and in the PR description, containing:
+Provide a report in the reply (not in the PR description, which stays within the ten lines of §12.1 step 7), containing:
 
 1. Files created.
 2. Files modified.
