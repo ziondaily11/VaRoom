@@ -103,13 +103,18 @@ test('native Client Home crops photos to one shape, and keeps the skeleton and f
   // screen. That cap leaves the column part-empty, so the gutter and the peek go
   // beside the photo rather than out of it: the slide keeps the cap exactly.
   assert.match(styles, /@media \(min-width: 861px\) \{[\s\S]*?--feed-media-max-height: 62vh;[\s\S]*?--feed-slide-width: min\(100%, calc\(var\(--feed-media-max-height\) \* var\(--feed-media-ratio\)\)\)/);
-  assert.match(styles, /width: min\(calc\(100% - 8px\), calc\(var\(--feed-media-max-height\) \* var\(--feed-media-ratio\) \+ var\(--feed-slide-gap\) \+ var\(--feed-slide-peek\)\)\)/);
+  // The stage takes the column's spare width, up to half a slide of peek.
+  assert.match(styles, /width: min\(calc\(100% - 8px\), calc\(var\(--feed-media-max-height\) \* var\(--feed-media-ratio\) \* \(1 \+ var\(--feed-slide-peek\)\) \+ var\(--feed-slide-gap\)\)\)/);
+  assert.match(styles, /@media \(min-width: 861px\) \{[\s\S]*?--feed-slide-peek: 0\.5;/);
+  // The counter and the dots sit on the photo, not the stage, which now runs past it.
+  assert.match(styles, /\.mediaIndex \{[\s\S]*?right: calc\(100% - var\(--feed-slide-width\) \+ 0\.7rem\)/);
+  assert.match(styles, /\.mediaDots \{[\s\S]*?left: calc\(var\(--feed-slide-width\) \/ 2\)/);
   // A window too tall for its width leaves no room to peek; the photo fills the stage rather than being clipped.
   assert.match(styles, /--feed-slide-width: min\(100%,/);
   // Phones have no spare column, so they keep flush full-width slides and no peek.
-  assert.match(styles, /\.carousel \{[\s\S]*?--feed-slide-gap: 0px;\s*--feed-slide-peek: 0px;\s*--feed-slide-width: 100%;/);
+  assert.match(styles, /\.carousel \{[\s\S]*?--feed-slide-gap: 0px;[\s\S]*?--feed-slide-peek: 0;\s*--feed-slide-width: 100%;/);
   // A lone photo has nothing to peek at, so no empty strip is left beside it.
-  assert.match(styles, /\.carousel\.singleMedia \{\s*--feed-slide-gap: 0px;\s*--feed-slide-peek: 0px;/);
+  assert.match(styles, /\.carousel\.singleMedia \{\s*--feed-slide-gap: 0px;\s*--feed-slide-peek: 0;/);
   // One step is a slide plus the gutter, which stops being the stage's width once it peeks.
   assert.match(styles, /translateX\(calc\(-1 \* var\(--active, 0\) \* \(var\(--feed-slide-width\) \+ var\(--feed-slide-gap\)\)\)\)/);
   assert.match(styles, /\.listingImage \{[\s\S]*?object-fit: cover/);

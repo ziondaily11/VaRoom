@@ -644,14 +644,17 @@ export const HOST_HOME_STYLES = `
   .host-home-page .media-slide{ flex:0 0 var(--feed-slide-width, 100%); width:var(--feed-slide-width, 100%); }
   .host-home-page .media-slide img{ display:block; width:100%; height:clamp(200px, 30vw, 360px); object-fit:cover; }
   .host-home-page .media-carousel.single-media .media-slide img{ height:clamp(240px, 36vw, 440px); }
+  /* Pinned inside the photo, not the stage: the stage runs on past the photo
+     to show the peek, and the counter belongs to the picture it counts. */
   .host-home-page .media-index-pill{
-    position:absolute; top:.7rem; right:.7rem; z-index:2;
+    position:absolute; top:.7rem; right:calc(100% - var(--feed-slide-width, 100%) + .7rem); z-index:2;
     border-radius:999px; padding:.28rem .6rem; background:rgba(26,18,16,.68);
     color:#fff; font-size:.72rem; font-weight:700; line-height:1;
     backdrop-filter:blur(6px);
   }
+  /* Centred on the photo rather than the stage, for the same reason. */
   .host-home-page .media-dots{
-    position:absolute; z-index:3; left:50%; bottom:.65rem; transform:translateX(-50%);
+    position:absolute; z-index:3; left:calc(var(--feed-slide-width, 100%) / 2); bottom:.65rem; transform:translateX(-50%);
     display:flex; justify-content:center; align-items:center; gap:.38rem;
     padding:.3rem .5rem; min-height:16px; border-radius:999px;
     background:rgba(26,18,16,.42); backdrop-filter:blur(5px);
@@ -674,7 +677,7 @@ export const HOST_HOME_STYLES = `
   /* Centred in the peek, so it points at the slide it brings in instead of
      sitting on the photo. Phones have no peek, so it stays inside the slide. */
   @media (min-width:861px){
-    .host-home-page #feed-list.discover-media-feed .media-carousel-arrow.next{ right:calc((var(--feed-slide-peek) - 34px) / 2); }
+    .host-home-page #feed-list.discover-media-feed .media-carousel-arrow.next{ right:calc((100% - var(--feed-slide-width) - var(--feed-slide-gap) - 34px) / 2); }
   }
   @media (hover:hover) and (pointer:fine){ .host-home-page .media-carousel:not(.single-media) .media-carousel-arrow{ display:grid; } }
   .host-home-page .card-video{ position:relative; border-radius:12px; border:1px solid var(--line); overflow:hidden; margin-bottom:.65rem; background:#000; }
@@ -712,7 +715,8 @@ export const HOST_HOME_STYLES = `
      --feed-slide-peek to change how much of the next slide shows. */
   .host-home-page #feed-list.discover-media-feed .media-carousel{
     --feed-media-ratio:4 / 5;
-    --feed-slide-gap:0px; --feed-slide-peek:0px; --feed-slide-width:100%;
+    /* --feed-slide-peek is how much of the next slide shows, as a share of one slide. */
+    --feed-slide-gap:0px; --feed-slide-peek:0; --feed-slide-width:100%;
     width:calc(100% - var(--discover-content-inset));
     border-radius:0; border:0;
   }
@@ -728,17 +732,17 @@ export const HOST_HOME_STYLES = `
   @media (min-width:861px){
     .host-home-page #feed-list.discover-media-feed .media-carousel{
       --feed-media-max-height:62vh;
-      --feed-slide-gap:4px; --feed-slide-peek:56px;
+      --feed-slide-gap:4px; --feed-slide-peek:0.5;
       /* Never wider than the stage that clips it: on a tall, narrow window the
          cap alone comes out larger than the column. There the photo simply fills
          the stage and nothing peeks, as it did before. */
       --feed-slide-width:min(100%, calc(var(--feed-media-max-height) * var(--feed-media-ratio)));
-      width:min(calc(100% - var(--discover-content-inset)), calc(var(--feed-media-max-height) * var(--feed-media-ratio) + var(--feed-slide-gap) + var(--feed-slide-peek)));
+      width:min(calc(100% - var(--discover-content-inset)), calc(var(--feed-media-max-height) * var(--feed-media-ratio) * (1 + var(--feed-slide-peek)) + var(--feed-slide-gap)));
     }
     /* A lone photo has nothing to peek at: the stage stops at the slide rather
        than leaving a strip of empty black beside it. */
     .host-home-page #feed-list.discover-media-feed .media-carousel.single-media{
-      --feed-slide-gap:0px; --feed-slide-peek:0px;
+      --feed-slide-gap:0px; --feed-slide-peek:0;
     }
   }
   .host-home-page #feed-list.discover-media-feed .card-video{
@@ -860,7 +864,7 @@ export const HOST_HOME_STYLES = `
     .host-home-page #feed-list.discover-media-feed .card-media-loading{ width:min(414px, calc(100% - 2 * var(--discover-content-inset))); max-width:calc(100% - 2 * var(--discover-content-inset)); }
     .host-home-page #feed-list.discover-media-feed .media-slide{ display:flex; align-items:center; }
     .host-home-page #feed-list.discover-media-feed .media-slide img{ margin:auto; }
-    .host-home-page .media-index-pill{ top:.55rem; right:.55rem; font-size:.66rem; }
+    .host-home-page .media-index-pill{ top:.55rem; right:calc(100% - var(--feed-slide-width, 100%) + .55rem); font-size:.66rem; }
     .host-home-page .media-dots{ bottom:.5rem; }
 
     .host-home-page .app-shell{ height:auto; overflow-y:visible; overflow-x:hidden; }
