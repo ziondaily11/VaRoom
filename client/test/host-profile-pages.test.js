@@ -35,7 +35,7 @@ test('one public profile page: viewer from AuthProvider, shared cached data, own
   assert.match(view, /loadHostCardListings\(client, viewerId, hostId, isOwner\)/);
   assert.match(view, /loadHostReviews\(viewerId, hostId, force\)/);
   assert.match(view, /return \(\) => \{ cancelled = true; void client\.removeChannel\(channel\); \};/, 'the realtime channel is always removed');
-  assert.doesNotMatch(view + read('components', 'hostProfile', 'ProfileBanner.tsx'), /coverHeader/, 'the owner sees the same banner and identity as visitors');
+  assert.doesNotMatch(view + read('components', 'hostProfile', 'ProfileHero.tsx'), /coverHeader/, 'the owner sees the same hero and identity as visitors');
   // The host: Edit profile, the banner editor and the category manager.
   assert.match(view, /<Link href="\/profile" className="host-profile-message" aria-label="Edit profile">/);
   assert.match(view, /This is your public profile/);
@@ -43,7 +43,9 @@ test('one public profile page: viewer from AuthProvider, shared cached data, own
   // A private profile replaces anything shown from the cache and gets its own screen.
   assert.match(view, /isPrivateProfileError\(error\)\) \{ setProfile\(null\); setLoadError\('This profile is private\.'\); setIsPrivate\(true\); return; \}/);
   assert.match(view, /<PrivateProfileNotice handle=\{handle\}/);
-  for (const text of ['Loading host profile', 'This host profile could not be found.', 'No ratings', 'No listings available.', 'No listings in this category yet.']) assert.ok(view.includes(text), text);
+  // Every state the visitor can land in says so, across the page's own files.
+  const page = view + read('components', 'hostProfile', 'ProfileHero.tsx') + read('components', 'hostProfile', 'ProfileFigures.tsx');
+  for (const text of ['Loading host profile', 'This host profile could not be found.', 'No ratings', 'No listings available.', 'No listings in this category yet.']) assert.ok(page.includes(text), text);
   // One address per host: an id address or another letter case becomes /<username>.
   assert.match(view, /const target = hostProfilePath\(profile\.id, profile\.username\);/);
   assert.match(view, /router\.replace\(target, undefined, \{ shallow: router\.pathname === '\/\[username\]', scroll: false \}\)/);
@@ -76,10 +78,10 @@ test('listings use the Marketplace card: about 280px wide, one full-width card p
   assert.match(view, /useCardGrid\(gridRef, \{ minColumns: 1, singleColumnQuery: MOBILE_QUERY \}\)/);
   assert.match(view, /const MOBILE_QUERY = '\(max-width: 760px\)';/);
   assert.match(view, /\$\{listingCardStyles\('\.host-profile-cards'\)\}/);
-  // A plain style element: styled-jsx drops interpolated CSS (and every rule after it).
+  // Plain style elements: styled-jsx drops interpolated CSS (and every rule after it).
   assert.match(view, /<style dangerouslySetInnerHTML=\{\{ __html: CARD_STYLES \}\} \/>/);
-  const jsx = view.slice(view.indexOf('<style jsx global>'));
-  assert.doesNotMatch(jsx.slice(0, jsx.indexOf('`}</style>')), /\$\{/, 'no interpolation inside styled-jsx');
+  assert.match(view, /<style dangerouslySetInnerHTML=\{\{ __html: HOST_PROFILE_STYLES \}\} \/>/);
+  assert.doesNotMatch(view, /<style jsx/, 'the page styles live in hostProfileStyles.ts');
   assert.match(view, /const saved = useSavedListingIds\(viewerId\);/, 'saved listings shared with Marketplace');
   assert.doesNotMatch(view, /addEventListener\('resize'/, 'no window resize listener: one ResizeObserver per grid');
 
@@ -169,6 +171,60 @@ test('one Get in touch button opens Message, WhatsApp and email (Reach Out), as 
   });
   assert.deepEqual(asked, ['/api/host-profiles/H1/contact', 'Bearer tok']);
   assert.deepEqual({ ...contact }, { whatsapp: '+254712345678', email: null, phone: null });
+});
+
+test('the editorial layout: the host\'s own photo leads, three real figures, one quoted review, contact in a dock', () => {
+  const view = read('components', 'hostProfile', 'HostProfile.tsx');
+  const hero = read('components', 'hostProfile', 'ProfileHero.tsx');
+  const styles = read('components', 'hostProfile', 'hostProfileStyles.ts');
+
+  // The hero photo: the host's banner, else their first listing's first photo, else the page's gradient.
+  assert.match(hero, /const banner = bannerUrl\(host\.banner_image_key\);/);
+  assert.match(hero, /const photo = banner \|\| heroPhoto;/, 'the banner wins; a listing photo stands in');
+  assert.match(view, /resolveStoredPhotoUrl\(orderedPhotos\(heroListing\.listing_photos\)\.find\(\(photo\) => photo && photo\.storage_path\)\?\.storage_path, 'listing-photos', client, PHOTO_WIDTH\.feed\)/, 'the hero asks for the width it shows');
+  assert.match(styles, /--host-profile-hero-fallback: linear-gradient/, 'no photo: a gradient, never an empty grey box');
+  // The banner editor and the phone menu came with it.
+  assert.match(hero, /uploadBanner\(token, file, host\.banner_image_key\)/);
+  assert.match(hero, /await removeBanner\(token\)/);
+  assert.match(hero, /<MenuButton \/>/, 'the phone hamburger stays in the corner');
+  // The identity reads in one line each, and the bio moved out of the photo.
+  assert.match(hero, /<h1>\{host\.full_name\}<\/h1>/);
+  assert.match(view, /<p className="host-profile-bio">\{host\.bio\}<\/p>/);
+  assert.match(view, /Specializes in \{specializations\.join\(', '\)\}/);
+
+  // Three figures, each from data the page already has; no join date, no third figure.
+  const figures = loadTs(path.join(root, 'components', 'hostProfile', 'ProfileFigures.tsx'));
+  assert.deepEqual(figures.hostFigures({ spaces: 6, rating: 4.9, reviewCount: 23, createdAt: '2024-03-01T00:00:00Z' }), [
+    { value: '6', label: 'Spaces listed' },
+    { value: '4.9', label: '23 reviews' },
+    { value: '2024', label: 'Host since' },
+  ]);
+  assert.deepEqual(figures.hostFigures({ spaces: 1, rating: null, reviewCount: 0, createdAt: null }), [
+    { value: '1', label: 'Space listed' },
+    { value: 'No ratings', label: 'Rating' },
+  ], 'nothing is invented for a new host');
+
+  // One review is quoted, the warmest with something to say; the rest stay on the Reviews tab.
+  assert.match(view, /\.filter\(\(review\) => \(review\.comment \|\| ''\)\.trim\(\)\.length >= QUOTABLE_LENGTH\)/);
+  assert.match(view, /onClick=\{\(\) => setTab\('reviews'\)\}/, 'All N reviews opens the tab, not a new request');
+
+  // The dock: only for a visitor, only with something to offer, and it holds the one button.
+  assert.match(view, /const canReachHost = signedOut \|\| canMessageHost \|\| Boolean\(contact\.whatsapp\) \|\| Boolean\(contact\.email\);/);
+  assert.match(view, /\{!isOwner && canReachHost && \(/);
+  assert.match(styles, /\.host-profile-dock \{ position: sticky;/);
+  assert.match(styles, /\.host-profile-dock \.host-profile-touch-menu \{ top: auto; bottom: calc\(100% \+ 10px\); \}/, 'in the dock the menu opens upward');
+  assert.doesNotMatch(view, /ContactButtons|host-profile-contact/, 'still one Get in touch, not three buttons');
+
+  // The red is one token now, not a colour repeated in every rule.
+  for (const file of ['components/hostProfile/HostProfile.tsx', 'components/hostProfile/ProfileHero.tsx', 'components/hostProfile/Stars.tsx']) {
+    assert.doesNotMatch(read(...file.split('/')), /#[eE]5384[fF]/, file);
+  }
+  assert.equal((styles.match(/#e5384f/g) || []).length, 1, 'the accent is defined once');
+
+  // Motion (animation.md): the photo settles once, and reduced motion turns it off.
+  assert.match(styles, /@keyframes host-profile-settle \{ from \{ transform: scale\(1\.04\); \}/);
+  assert.match(styles, /@media \(prefers-reduced-motion: reduce\) \{/);
+  assert.match(styles, /\.host-profile-hero-photo, \.host-profile-identity, \.host-profile-figures, \.host-profile-dock-bar, \.host-profile-touch-menu \{ animation: none; \}/);
 });
 
 test('one category manager for /profile and the public profile', () => {
