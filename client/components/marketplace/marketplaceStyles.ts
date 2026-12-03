@@ -67,10 +67,7 @@ export const MARKETPLACE_STYLES = `
     display:flex; align-items:center; justify-content:center; background:var(--soft); color:var(--muted);
     animation:mkt-fade var(--motion-micro,150ms) var(--ease-out,ease) both;
   }
-  .marketplace-page .category-strip{ display:flex; min-width:0; gap:8px; }
-  /* The last tile of the row, and the way into the map. It stays put while the
-     categories beside it scroll, so it is always within reach. */
-  .marketplace-page .mkt-cat-map{ flex:0 0 auto; align-self:stretch; }
+  .marketplace-page .category-strip{ display:flex; min-width:0; }
 
   /* ---------- Summary line ---------- */
   .marketplace-page .mkt-near{ display:flex; flex-wrap:wrap; align-items:center; gap:.5rem .75rem; margin:0 0 .9rem; }
@@ -133,29 +130,33 @@ export const MARKETPLACE_STYLES = `
   /* The key is offered from 1100px up, where a map and two columns of the
      ordinary card both fit beside the shell's rail. Below that the list stands
      exactly as it always has, and Near me keeps its own row there. */
+  .marketplace-page .mkt-view-key{ display:none; }
   .marketplace-page .mkt-spot{ display:flex; align-items:center; gap:10px; margin:0 0 .8rem; font-size:.85rem; font-weight:600; }
   .marketplace-page .mkt-map-col{ display:none; }
-  /* The way out of the map, in place of the title. */
-  .marketplace-page .mkt-crumb{ display:flex; align-items:center; gap:8px; font-size:1.75rem; font-weight:700; letter-spacing:-.02em; }
-  .marketplace-page .mkt-crumb button{ border:0; background:none; padding:0; font:inherit; color:var(--muted); }
-  .marketplace-page .mkt-crumb span[aria-hidden]{ color:var(--muted); font-weight:400; }
-  @media (hover:hover){ .marketplace-page .mkt-crumb button:hover{ color:var(--ink); } }
-  .marketplace-page .mkt-crumb button:focus-visible{ outline:2px solid var(--red); outline-offset:3px; border-radius:4px; }
   /* A chosen marker's place, picked out among the cards. An outline, because
      the global dark theme overrides a card's border and shadow with !important. */
   .marketplace-page .card.is-chosen{ outline:2px solid var(--red); outline-offset:2px; }
 
   @media (min-width:1100px){
+    .marketplace-page .mkt-view-key{ display:inline-flex; flex:none; gap:4px; padding:4px; border-radius:999px; background:var(--soft); }
+    .marketplace-page .mkt-view-key button{
+      display:inline-flex; align-items:center; gap:7px; height:34px; padding:0 16px; border:0; border-radius:999px;
+      background:none; color:var(--muted); font-size:.84rem; font-weight:600;
+      transition:background var(--motion-micro,150ms) var(--ease-out,ease), color var(--motion-micro,150ms) var(--ease-out,ease);
+    }
+    .marketplace-page .mkt-view-key button.is-on{ background:var(--red); color:#FFFFFF; }
+    .marketplace-page .mkt-view-key button:focus-visible{ outline:2px solid var(--red); outline-offset:2px; }
     /* Near me is the map's own control at these widths, so its row goes. */
     .marketplace-page.can-map .mkt-near{ display:none; }
 
-    /* The split. The map runs to the edges — it is the page here, not a panel
-       laid on one — and only the cards beside it keep their own scroll. */
-    .marketplace-page.map-open .mkt-body{ display:flex; gap:0; padding:0; overflow:hidden; }
-    .marketplace-page.map-open .mkt-map-col{ display:block; position:relative; flex:1 1 auto; min-width:0; background:var(--soft); }
+    /* The split: the map takes the room, the cards keep their own scroll. */
+    .marketplace-page.map-open .mkt-body{ display:flex; gap:16px; padding:16px clamp(16px, 2.5vw, 32px) 0; overflow:hidden; }
+    .marketplace-page.map-open .mkt-map-col{
+      display:block; position:relative; flex:1 1 auto; min-width:0; margin-bottom:16px;
+      border-radius:14px; overflow:hidden; border:1px solid var(--line); background:var(--soft);
+    }
     .marketplace-page.map-open .results-col{
-      flex:0 0 clamp(420px, 34vw, 560px); padding:14px clamp(12px, 1.4vw, 20px) 28px;
-      overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; border-left:1px solid var(--line);
+      flex:0 0 clamp(420px, 34vw, 560px); padding:0 0 32px; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain;
     }
     /* The same card, narrower, so the rail holds two of them. */
     .marketplace-page.map-open .grid{ --mkt-card-target:${MAP_CARD_TARGET}px; }
@@ -166,19 +167,11 @@ export const MARKETPLACE_STYLES = `
   .marketplace-page .mkt-map{ position:absolute; inset:0; }
   .marketplace-page .mkt-map-live{ position:absolute; inset:0; opacity:0; transition:opacity var(--motion-standard,250ms) var(--ease-out,ease); }
   .marketplace-page .mkt-map-live.is-live{ opacity:1; }
-  /* The tiles sit straight on the map: they carry their own photo and scrim,
-     so a panel behind them would only take light off the map. */
-  .marketplace-page .mkt-map-cats{ position:absolute; left:14px; right:14px; top:14px; z-index:2; display:flex; align-items:center; gap:8px; min-width:0; }
-  .marketplace-page .mkt-map-cats .mkt-cats{ padding:0; }
-  .marketplace-page .mkt-map-cats .mkt-cat{ box-shadow:0 2px 8px rgba(26,18,16,.28); }
-  /* The page's search, kept as an icon until it is asked for. */
-  .marketplace-page .mkt-map-find{
-    flex:none; width:40px; height:40px; display:grid; place-items:center; border:0; border-radius:50%;
-    background:var(--card); color:var(--ink); box-shadow:0 2px 8px rgba(26,18,16,.24);
-    transition:transform var(--motion-press,120ms) var(--ease-out,ease);
+  .marketplace-page .mkt-map-cats{
+    position:absolute; left:12px; right:12px; top:12px; z-index:2; padding:7px; border-radius:12px;
+    background:color-mix(in srgb, var(--paper) 88%, transparent); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);
+    box-shadow:0 2px 10px rgba(26,18,16,.14);
   }
-  .marketplace-page .mkt-map-find:active{ transform:scale(var(--press-scale,.97)); }
-  .marketplace-page .mkt-search.is-on-map{ flex:0 1 320px; min-width:0; height:40px; box-shadow:0 2px 8px rgba(26,18,16,.24); }
   .marketplace-page .mkt-map-near{ position:absolute; right:12px; bottom:12px; z-index:2; display:flex; align-items:center; gap:8px; }
   .marketplace-page .mkt-map-note{
     max-width:250px; padding:7px 12px; border-radius:999px; font-size:.72rem; font-weight:600; color:var(--ink);
