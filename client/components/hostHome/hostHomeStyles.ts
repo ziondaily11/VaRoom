@@ -703,6 +703,16 @@ export const HOST_HOME_STYLES = `
     --feed-media-ratio:4 / 5;
     width:calc(100% - var(--discover-content-inset)); aspect-ratio:var(--feed-media-ratio);
   }
+  /* 4:5 across the full column is taller than a laptop viewport, so one listing
+     filled more than the screen. Cap the stage against the viewport rather than
+     cropping harder: the photo keeps all of its 4:5 detail and sits narrower,
+     with the actions and the next listing still in view. Phones are untouched. */
+  @media (min-width:861px){
+    .host-home-page #feed-list.discover-media-feed .media-carousel{
+      --feed-media-max-height:62vh;
+      width:min(calc(100% - var(--discover-content-inset)), calc(var(--feed-media-max-height) * var(--feed-media-ratio)));
+    }
+  }
   .host-home-page #feed-list.discover-media-feed .card-video{
     width:var(--discover-media-width, calc(100% - var(--discover-content-inset))); height:var(--discover-media-height, auto);
   }
