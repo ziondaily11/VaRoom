@@ -157,9 +157,27 @@ test('the map runs to the edges, with nothing laid behind the tiles', () => {
   // No panel, blur or shadow behind the row: the tiles carry their own scrim.
   assert.match(styles, /\.marketplace-page \.mkt-map-cats\{ position:absolute; left:14px; right:14px; top:14px; z-index:2; display:flex;/);
   assert.ok(!/mkt-map-cats\{[^}]*backdrop-filter/.test(styles), 'no panel behind the tiles');
-  // The map is the page here, not a rounded panel on one.
+  // The map is the page here, not a panel laid on one: no padding around it.
   assert.match(styles, /\.marketplace-page\.map-open \.mkt-body\{ display:flex; gap:0; padding:0; overflow:hidden; \}/);
-  assert.ok(!/map-open \.mkt-map-col\{[^}]*border-radius/.test(styles), 'the map has no inset corners');
+  // Only its corners are taken off, 8-12px.
+  const radius = styles.match(/map-open \.mkt-map-col\{[\s\S]*?border-radius:(\d+)px/);
+  assert.ok(radius, 'the map has rounded corners');
+  assert.ok(Number(radius[1]) >= 8 && Number(radius[1]) <= 12, `the radius is 8-12px, not ${radius[1]}px`);
+  assert.match(styles, /map-open \.mkt-map-col\{[\s\S]*?overflow:hidden/, 'the corners clip the map inside them');
+});
+
+test('choosing a category on the map filters the map, it does not leave it', () => {
+  const page = read('pages', 'marketplace.tsx');
+  // runSearch rebuilds the address from the search alone, so the map has to be
+  // carried over. Every tile, step, trail crumb, search and clear goes through
+  // it, so without this each of them dropped back to the list.
+  const run = page.slice(page.indexOf('const runSearch'), page.indexOf('// Back and Forward'));
+  assert.match(run, /if \(router\.query\.map === '1'\) query\.map = '1';/);
+  // The picker on the map is the same one, so this is what keeps its steps there.
+  assert.match(page, /const chooseTile = \(value: string\) => \{/);
+  assert.match(page, /runSearch\(\{ \.\.\.active, category: tile\.category, path: \[\.\.\.tile\.path\] \}, \{ step: true \}\)/);
+  // The breadcrumb stays the one way out.
+  assert.match(page, /onClick=\{closeMap\}/);
 });
 
 test('the map element Google is handed stays a leaf', () => {

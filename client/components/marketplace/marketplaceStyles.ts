@@ -152,7 +152,11 @@ export const MARKETPLACE_STYLES = `
     /* The split. The map runs to the edges — it is the page here, not a panel
        laid on one — and only the cards beside it keep their own scroll. */
     .marketplace-page.map-open .mkt-body{ display:flex; gap:0; padding:0; overflow:hidden; }
-    .marketplace-page.map-open .mkt-map-col{ display:block; position:relative; flex:1 1 auto; min-width:0; background:var(--soft); }
+    .marketplace-page.map-open .mkt-map-col{
+      display:block; position:relative; flex:1 1 auto; min-width:0; background:var(--soft);
+      /* It still runs to the edges; the corners are only taken off it. */
+      border-radius:10px; overflow:hidden;
+    }
     .marketplace-page.map-open .results-col{
       flex:0 0 clamp(420px, 34vw, 560px); padding:14px clamp(12px, 1.4vw, 20px) 28px;
       overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; border-left:1px solid var(--line);
