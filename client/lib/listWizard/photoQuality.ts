@@ -152,14 +152,21 @@ export async function measurePhoto(file: File): Promise<PhotoMeasure> {
 }
 
 /**
- * The photo as uploaded: at most uploadSide long, as a JPEG (quality 0.85).
- * Phone photos (3-8 MB) upload faster and fit the server's limit; a photo
- * already small enough is uploaded as it is.
+ * The photo as uploaded: at most uploadSide long, as a JPEG (quality 0.85),
+ * with the size it ended up (the photo is decoded here, so nothing needs to
+ * decode it again to measure it). Phone photos (3-8 MB) upload faster and fit
+ * the server's limit; a photo already small enough is uploaded as it is.
  */
-export async function shrinkPhoto(file: File): Promise<File> {
+export async function shrinkPhotoSized(file: File): Promise<{ file: File; width: number; height: number }> {
   const { canvas, width, height } = await drawn(file, PHOTO_RULES.uploadSide);
-  if (Math.max(width, height) <= PHOTO_RULES.uploadSide && file.size <= 4 * 1024 * 1024) return file;
+  if (Math.max(width, height) <= PHOTO_RULES.uploadSide && file.size <= 4 * 1024 * 1024) return { file, width, height };
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
-  if (!blob) return file;
-  return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg', lastModified: file.lastModified });
+  if (!blob) return { file, width, height };
+  const shrunk = new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg', lastModified: file.lastModified });
+  return { file: shrunk, width: canvas.width, height: canvas.height };
+}
+
+/** The photo as uploaded, where its size is not needed (avatars, verification files). */
+export async function shrinkPhoto(file: File): Promise<File> {
+  return (await shrinkPhotoSized(file)).file;
 }

@@ -205,11 +205,15 @@ export class WizardSession {
 
   // ---------- Listing shell ----------
 
-  /** The listing this session owns, creating its payment-draft shell once. */
-  async ensureShell(token: string, payload: () => Record<string, unknown>): Promise<string> {
+  /**
+   * The listing this session owns, creating its shell once. `paymentDraft`
+   * leaves it waiting for payment (Property and Shops & Offices, which the
+   * server limits it to); the other niches get an ordinary private draft.
+   */
+  async ensureShell(token: string, payload: () => Record<string, unknown>, paymentDraft: boolean): Promise<string> {
     if (this.listingId) return this.listingId;
     if (!this.shellPromise) {
-      this.shellPromise = createListingShell(token, payload()).then((id) => { this.listingId = id; return id; });
+      this.shellPromise = createListingShell(token, payload(), paymentDraft).then((id) => { this.listingId = id; return id; });
     }
     try {
       return await this.shellPromise;

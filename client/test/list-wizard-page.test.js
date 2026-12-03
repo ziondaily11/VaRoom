@@ -275,8 +275,17 @@ test('paying for Silver / Gold happens in the VaRoom window over the wizard; the
   assert.doesNotMatch(tierPayment, /requestSubmit|saveListing\(|uploadListing/);
 });
 
-test('only Save as draft creates the listing shell', () => {
-  assert.equal((page.match(/\.ensureShell\(/g) || []).length, 1, 'Save as draft');
+test('the listing shell is created by Save as draft and by the first picked photo, and nowhere else', () => {
+  assert.equal((page.match(/\.ensureShell\(/g) || []).length, 2);
+  // Picked photos belong to a listing, so picking one creates this draft's
+  // shell: the same shell Save as draft and checkout use.
+  assert.match(page, /const listingId = await current\.ensureShell\(accessToken, \(\) => shellPayload\(state\.category, state\.form\), isPaidNiche\(state\.category\)\);\s*store\.start\(files, listingId\);/);
+  assert.match(page, /const listingId = await current\.ensureShell\(accessToken, \(\) => shellPayload\(latest\.current\.category, latest\.current\.form\), isPaidNiche\(latest\.current\.category\)\);\s*await persistSelectedDocuments\(listingId\);/);
+  // Only Property and Shops & Offices wait for payment; the server refuses a
+  // payment draft for the other niches.
+  const api = fs.readFileSync(path.join(root, 'lib', 'listWizard', 'api.ts'), 'utf8');
+  assert.match(api, /export async function createListingShell\(token: string, payload: Json, paymentDraft: boolean\)/);
+  assert.match(api, /payment_draft: paymentDraft/);
 });
 
 test('publishing reuses the listing a failed attempt made and stops before activation when media failed', () => {

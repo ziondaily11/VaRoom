@@ -35,7 +35,8 @@ test('the server and the browser use the same measure and limits', () => {
 
 test('the upload refuses a poor listing photo and removes it; listings need 5 photos (3 for a restaurant) on first publication', () => {
   const photoRoutes = fs.readFileSync(path.join(__dirname, '..', 'routes', 'photoRoutes.js'), 'utf8');
-  assert.match(photoRoutes, /if \(category === 'listing-photos'\) \{\s*const problem = await photoProblem\(await mediaStorageService\.downloadR2Object\(key\)\);/);
+  assert.match(photoRoutes, /const bytes = await mediaStorageService\.downloadR2Object\(key\);/, 'the photo is downloaded once for every check');
+  assert.match(photoRoutes, /if \(category === 'listing-photos'\) \{\s*const problem = await photoProblem\(bytes\);/);
   assert.match(photoRoutes, /await mediaStorageService\.deleteR2Object\(key\)[\s\S]{0,200}return res\.status\(422\)\.json\(\{ error: problem, code: 'PHOTO_QUALITY' \}\);/);
   const listingRoutes = fs.readFileSync(path.join(__dirname, '..', 'routes', 'listingRoutes.js'), 'utf8');
   assert.match(listingRoutes, /const MIN_PHOTOS = 5;\s*const MIN_PHOTOS_RESTAURANT = 3;/);
