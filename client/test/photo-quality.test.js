@@ -103,3 +103,34 @@ test('every plan card says how many listings can have video, matching the server
     assert.match(line, expected, card.id);
   }
 });
+
+test('one video length, held by the server: the wizard refuses and describes exactly what it accepts', () => {
+  // The server owns VIDEO_MAX_DURATION_SECONDS and sends it with the host's
+  // entitlements. Before that answer arrives the default matches it; nothing
+  // keeps a second copy of the number, so a refusal and a hint cannot disagree.
+  assert.equal(pq.VIDEO_RULES.maxSeconds, 90);
+  const limits = loadTs(path.join(root, 'lib', 'listWizard', 'photoQuality.ts'));
+  limits.applyServerVideoLimits({ maxSeconds: 120 });
+  assert.equal(limits.VIDEO_RULES.maxSeconds, 120, 'the server can change it');
+  assert.equal(limits.videoLengthWords(), '2 minutes');
+  for (const bad of [null, undefined, {}, { maxSeconds: 0 }, { maxSeconds: 'soon' }]) {
+    limits.applyServerVideoLimits(bad);
+    assert.equal(limits.VIDEO_RULES.maxSeconds, 120, 'an answer without a usable limit changes nothing');
+  }
+  assert.equal(pq.videoLengthWords(), '90 seconds');
+  assert.equal(pq.minutesAndSeconds(108.4), '1:48', 'a length is read back as a host reads it on a player');
+
+  // The refusal names the video's own length and the limit, not a fixed "60 seconds".
+  const api = read('lib', 'listWizard', 'api.ts');
+  assert.match(api, /if \(durationSeconds > VIDEO_RULES\.maxSeconds\)/);
+  assert.match(api, /This video is \$\{minutesAndSeconds\(durationSeconds\)\}\. Listings take videos up to \$\{videoLengthWords\(\)\}/);
+  assert.match(api, /applyServerVideoLimits\(entitlement\.videoLimits\);/, 'the server answer sets it');
+  // And the server sends it.
+  assert.match(read('..', 'server', 'routes', 'billingRoutes.js'),
+    /entitlements\.videoLimits = \{ maxSeconds: VIDEO_MAX_DURATION_SECONDS \};/);
+  // The media hints read it when the step is shown, so no file claims a length of its own.
+  assert.match(read('lib', 'listWizard', 'copy.ts'), /videos up to \$\{videoLengthWords\(\)\}/);
+  for (const file of ['copy.ts', 'api.ts', 'photoQuality.ts']) {
+    assert.doesNotMatch(read('lib', 'listWizard', file), /60 seconds/, file);
+  }
+});

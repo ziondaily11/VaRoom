@@ -1,5 +1,6 @@
 import type { Category, HotelMode, PropertyPurpose, SaleMode } from './formState';
 import { isOfficeShop, SHORT_STAY } from './formState';
+import { videoLengthWords } from './photoQuality';
 
 // The listing wizard's wording for each niche (migrated from
 // legacy-pages/list.html). list.html rewrote labels in sequence
@@ -51,7 +52,10 @@ const INTRO_PLACEHOLDERS: Record<'airbnb' | 'hotel' | 'venue' | 'commercial', { 
 const DEFAULT_ABOUT_SUB = 'Give it a clear title, then describe what makes it worth choosing.';
 const DEFAULT_LOCATION_SUB = 'Add the neighbourhood and city, then pin the property on the map.';
 // At least 5 photos (3 for a restaurant-only hotel), 8 photos and videos in all, videos with a plan that includes them (photoQuality.ts).
-const DEFAULT_PHOTO_HINT = 'At least 5 sharp photos, up to 8 photos and videos (2 video tours with a plan that includes video) · JPG, PNG or WEBP photos · MP4, MOV or WEBM videos up to 60 seconds.';
+// The video length comes from VIDEO_RULES, which the server sets, so the hint
+// is read when the step is shown rather than fixed when this module loads.
+const photoAndVideoHint = (photos: string) =>
+  `${photos}, up to 8 photos and videos (2 video tours with a plan that includes video) · JPG, PNG or WEBP photos · MP4, MOV or WEBM videos up to ${videoLengthWords()}.`;
 const PHOTOS_ONLY_HINT = 'At least 5 sharp photos, up to 8 · JPG, PNG or WEBP. Silver and Gold listings use photos only.';
 
 /** Every label, heading and placeholder the steps show. */
@@ -102,7 +106,7 @@ export function wizardCopy(category: Category, hotelMode: HotelMode | null, purp
     spaceSub: 'The details people compare before they choose.',
     mediaTitle: 'Showcase the property.',
     mediaSub: 'Choose a cover, add angles of the interior, exterior and compound, then drag to set the order.',
-    photoHint: DEFAULT_PHOTO_HINT,
+    photoHint: photoAndVideoHint('At least 5 sharp photos'),
     amenitiesLabel: 'Amenities',
     amenitiesHint: 'Select everything this space offers. Shown to guests on the booking page.',
     // Hotels only: Airbnbs and venues give numbers instead (bedrooms, beds; seated, standing).
@@ -133,7 +137,7 @@ export function wizardCopy(category: Category, hotelMode: HotelMode | null, purp
       descriptionPlaceholder: 'Describe the room, bed configuration, bathroom, breakfast, hotel facilities, and anything guests should know before check-in.',
       mediaTitle: 'Showcase the stay.',
       mediaSub: 'Lead with the guest room, then include the bathroom, lobby, dining, and standout hotel facilities.',
-      photoHint: 'At least 5 sharp room, hotel or facility photos, up to 8 photos and videos (2 video tours with a plan that includes video) · JPG, PNG or WEBP photos · MP4, MOV or WEBM videos up to 60 seconds.',
+      photoHint: photoAndVideoHint('At least 5 sharp room, hotel or facility photos'),
       amenitiesLabel: 'Room & hotel amenities',
       amenitiesHint: 'Choose the comforts and hotel facilities available to guests booking this room.',
       maxGuestsLabel: 'Guests per room',
