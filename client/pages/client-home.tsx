@@ -3,7 +3,7 @@ import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import Router, { useRouter } from 'next/router';
 import { hostProfilePath } from '../lib/profile/hostProfile';
-import type { ReactElement, PointerEvent as ReactPointerEvent } from 'react';
+import type { CSSProperties, ReactElement, PointerEvent as ReactPointerEvent } from 'react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { getSupabaseClient } from '../lib/supabase/client';
 import type { Session, User } from '@supabase/supabase-js';
@@ -370,7 +370,7 @@ function Gallery({
     >
       <div
         className={styles.slideTrack}
-        style={{ transform: `translateX(-${activeIndex * 100}%)` }}
+        style={{ '--active': activeIndex } as CSSProperties}
       >
         {slides.map((slide, index) => {
           const photo = slide.photo;

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
 import Link from 'next/link';
 import HostListingMenu from '../listings/HostListingMenu';
 import type { ListingPatch, ToastAction } from '../../lib/listings/hostListingActions';
@@ -100,7 +101,7 @@ function PhotoCarousel({ listing, photos, priority, videoAt }: {
   /** The video's slide and its place among the photos, when the listing has both. */
   videoAt: { node: React.ReactNode; at: number } | null;
 }) {
-  // The stage is only read for the drag maths; CSS gives it its shape.
+  // CSS gives the stage its shape and the track its step; the ref is only the drag's target.
   const stage = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
   const [loaded, setLoaded] = useState<ReadonlySet<number>>(new Set());
@@ -112,8 +113,13 @@ function PhotoCarousel({ listing, photos, priority, videoAt }: {
   const goTo = (index: number) => setActive(Math.max(0, Math.min(count - 1, index)));
   const markLoaded = (index: number) => setLoaded((set) => (set.has(index) ? set : new Set(set).add(index)));
   const single = count === 1;
-  const width = stage.current ? stage.current.clientWidth : 1;
-  const offset = -(active * 100) + (drag !== null && Math.abs(drag) > 6 ? (drag / width) * 100 : 0);
+  // The track steps by a slide plus the gutter (CSS holds both, since the peek
+  // makes them differ from the stage's width); the drag rides on top in pixels.
+  const trackStyle = {
+    '--active': active,
+    '--drag': `${drag !== null && Math.abs(drag) > 6 ? drag : 0}px`,
+    ...(drag !== null ? { transition: 'none' } : {}),
+  } as CSSProperties;
 
   // Every slide keeps its <img>, but only the shown photo and its neighbours
   // have a source; the rest load as the carousel moves towards them.
@@ -143,7 +149,7 @@ function PhotoCarousel({ listing, photos, priority, videoAt }: {
   if (single) {
     return (
       <div className="media-carousel single-media" data-listing-id={listing.id} data-photo-count="1" ref={stage}>
-        <div className="media-slide-track">{slides}</div>
+        <div className="media-slide-track" style={trackStyle}>{slides}</div>
       </div>
     );
   }
@@ -177,7 +183,7 @@ function PhotoCarousel({ listing, photos, priority, videoAt }: {
       <div className="media-index-pill">{active + 1}/{count}</div>
       <button type="button" className="media-carousel-arrow prev" data-carousel-prev="" aria-label="Previous photo" onClick={() => goTo(active - 1)}>‹</button>
       <button type="button" className="media-carousel-arrow next" data-carousel-next="" aria-label="Next photo" onClick={() => goTo(active + 1)}>›</button>
-      <div className="media-slide-track" style={{ transform: `translateX(${offset}%)`, ...(drag !== null ? { transition: 'none' } : {}) }}>{slides}</div>
+      <div className="media-slide-track" style={trackStyle}>{slides}</div>
       <div className="media-dots">
         {slides.map((_, index) => <span key={index} className={`media-dot ${index === active ? 'active' : ''}`} data-index={index} onClick={() => goTo(index)} />)}
       </div>
