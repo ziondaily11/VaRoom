@@ -638,45 +638,98 @@
   pointer-events: none;
 }
 
-.slideTrack {
-  display: flex;
-  width: 100%;
-  height: 100%;
-  transition: transform 0.28s ease;
-  will-change: transform;
+/* The carousel frames each slide instead: one box around the stage would
+   enclose the peek and the gutter along with the photo. */
+.carousel {
+  border-radius: 0;
 }
 
+.carousel::after {
+  display: none;
+}
+
+/* One step is a slide plus the gutter, not the whole stage: with the next
+   slide peeking, those are no longer the same distance. `--active` is the
+   shown index, set by the card. */
+.slideTrack {
+  display: flex;
+  gap: var(--feed-slide-gap);
+  width: 100%;
+  transition: transform 0.28s ease;
+  will-change: transform;
+  transform: translateX(calc(-1 * var(--active, 0) * (var(--feed-slide-width) + var(--feed-slide-gap))));
+}
+
+/* Each slide is its own rounded photo now, so the frame follows the picture
+   rather than boxing the stage and the peek together. */
 .slide {
   position: relative;
   display: flex;
-  flex: 0 0 100%;
+  flex: 0 0 var(--feed-slide-width);
   align-items: center;
   justify-content: center;
-  width: 100%;
-  height: 100%;
+  width: var(--feed-slide-width);
+  aspect-ratio: var(--feed-media-ratio);
+  overflow: hidden;
+  border-radius: 12px;
   background: transparent;
+}
+
+.slide::after {
+  position: absolute;
+  z-index: 4;
+  border: 1px solid #777;
+  border-radius: inherit;
+  content: "";
+  inset: 0;
+  pointer-events: none;
 }
 
 /* The Discover photo stage: one shape for every listing, so the feed keeps a
    steady rhythm and no photo needs a blurred backdrop to fill a gap. This is
    the only place the crop is set — change this value to change the feed.
-   Video is not cropped (.videoStage keeps its own frame). */
+   Video is not cropped (.videoStage keeps its own frame).
+
+   The stage is the window, the slide is the picture: the slide carries the
+   crop and the height cap, and the stage is wide enough to show it plus a
+   sliver of the next one. Change --feed-slide-peek to change how much. */
 .carousel {
   --feed-media-ratio: 4 / 5;
+  --feed-slide-gap: 0px;
+  --feed-slide-peek: 0px;
+  --feed-slide-width: 100%;
   width: calc(100% - 8px);
-  aspect-ratio: var(--feed-media-ratio);
 }
 
 /* 4:5 across the full column is 706×882 on a wide screen — taller than a
-   laptop viewport, so one listing filled more than the screen. Cap the stage
-   against the viewport instead of cropping harder: the photo keeps all of its
-   4:5 detail and simply sits narrower, with the card's actions and the next
-   listing still in view. Phones are untouched — there the column is already
-   narrower than the cap, and a short phone viewport must not shrink it. */
+   laptop viewport, so one listing filled more than the screen. Cap the photo
+   against the viewport instead of cropping harder: it keeps all of its 4:5
+   detail and simply sits narrower, with the card's actions and the next
+   listing still in view.
+
+   That cap leaves 200-400px of the column unused beside every photo, so the
+   peek costs the photo nothing: the slide stays exactly as wide as the stage
+   used to be, and the sliver fills space that was already empty.
+
+   Phones have no such slack (the cap does not apply, the column is already
+   full) so they keep flush full-width slides and no peek. */
 @media (min-width: 861px) {
   .carousel {
     --feed-media-max-height: 62vh;
-    width: min(calc(100% - 8px), calc(var(--feed-media-max-height) * var(--feed-media-ratio)));
+    --feed-slide-gap: 4px;
+    --feed-slide-peek: 56px;
+    /* Never wider than the stage that clips it: on a tall, narrow window the
+       cap alone comes out larger than the column. There the photo simply
+       fills the stage and nothing peeks, as it did before. */
+    --feed-slide-width: min(100%, calc(var(--feed-media-max-height) * var(--feed-media-ratio)));
+    width: min(calc(100% - 8px), calc(var(--feed-media-max-height) * var(--feed-media-ratio) + var(--feed-slide-gap) + var(--feed-slide-peek)));
+  }
+
+  /* A lone photo has nothing to peek at: the stage stops at the slide rather
+     than leaving a strip of empty black beside it. */
+  .carousel.singleMedia {
+    --feed-slide-gap: 0px;
+    --feed-slide-peek: 0px;
   }
 }
 
@@ -783,7 +836,7 @@
 
 .carouselArrow {
   position: absolute;
-  z-index: 3;
+  z-index: 5;
   top: 50%;
   display: none;
   width: 34px;
@@ -793,16 +846,17 @@
   transform: translateY(-50%);
   border: 0;
   border-radius: 50%;
-  background: rgba(26, 18, 16, 0.58);
-  color: #fff;
+  background: rgba(255, 255, 255, 0.94);
+  color: #0f1419;
   font-size: 1.7rem;
   line-height: 1;
   cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.26);
 }
 
 .carouselArrow:hover {
   transform: translateY(-50%) scale(1.06);
-  background: rgba(26, 18, 16, 0.78);
+  background: #fff;
 }
 
 .previous {
@@ -811,6 +865,14 @@
 
 .next {
   right: 0.65rem;
+}
+
+/* Centred in the peek, so it points at the slide it brings in instead of
+   sitting on the photo. Phones have no peek, so it stays inside the slide. */
+@media (min-width: 861px) {
+  .next {
+    right: calc((var(--feed-slide-peek) - 34px) / 2);
+  }
 }
 
 @media (hover: hover) and (pointer: fine) {

@@ -96,10 +96,22 @@ test('native Client Home crops photos to one shape, and keeps the skeleton and f
 
   // One ratio for every card, set in one place, with the photo covering it.
   // 4:5, chosen from production photo shapes: they are portrait, averaging 0.63 (docs/discover/MEDIA_PLAN.md §4).
-  assert.match(styles, /\.carousel \{[\s\S]*?--feed-media-ratio: 4 \/ 5;[\s\S]*?aspect-ratio: var\(--feed-media-ratio\)/);
-  // Desktop caps the stage against the viewport so a listing does not outgrow the screen;
-  // the photo narrows instead of being cropped harder, and phones keep the full column.
-  assert.match(styles, /@media \(min-width: 861px\) \{[\s\S]*?--feed-media-max-height: 62vh;[\s\S]*?width: min\(calc\(100% - 8px\), calc\(var\(--feed-media-max-height\) \* var\(--feed-media-ratio\)\)\)/);
+  // The crop sits on the slide, not the stage: the stage is wider than the photo so the next slide can peek.
+  assert.match(styles, /\.carousel \{[\s\S]*?--feed-media-ratio: 4 \/ 5;/);
+  assert.match(styles, /\.slide \{[\s\S]*?aspect-ratio: var\(--feed-media-ratio\)/);
+  // Desktop caps the photo against the viewport so a listing does not outgrow the
+  // screen. That cap leaves the column part-empty, so the gutter and the peek go
+  // beside the photo rather than out of it: the slide keeps the cap exactly.
+  assert.match(styles, /@media \(min-width: 861px\) \{[\s\S]*?--feed-media-max-height: 62vh;[\s\S]*?--feed-slide-width: min\(100%, calc\(var\(--feed-media-max-height\) \* var\(--feed-media-ratio\)\)\)/);
+  assert.match(styles, /width: min\(calc\(100% - 8px\), calc\(var\(--feed-media-max-height\) \* var\(--feed-media-ratio\) \+ var\(--feed-slide-gap\) \+ var\(--feed-slide-peek\)\)\)/);
+  // A window too tall for its width leaves no room to peek; the photo fills the stage rather than being clipped.
+  assert.match(styles, /--feed-slide-width: min\(100%,/);
+  // Phones have no spare column, so they keep flush full-width slides and no peek.
+  assert.match(styles, /\.carousel \{[\s\S]*?--feed-slide-gap: 0px;\s*--feed-slide-peek: 0px;\s*--feed-slide-width: 100%;/);
+  // A lone photo has nothing to peek at, so no empty strip is left beside it.
+  assert.match(styles, /\.carousel\.singleMedia \{\s*--feed-slide-gap: 0px;\s*--feed-slide-peek: 0px;/);
+  // One step is a slide plus the gutter, which stops being the stage's width once it peeks.
+  assert.match(styles, /translateX\(calc\(-1 \* var\(--active, 0\) \* \(var\(--feed-slide-width\) \+ var\(--feed-slide-gap\)\)\)\)/);
   assert.match(styles, /\.listingImage \{[\s\S]*?object-fit: cover/);
   // The blurred backdrop filled the letterbox gaps a per-listing fit left behind; both are gone.
   assert.doesNotMatch(source, /mediaAmbient|calculateMediaFrames|safeCssUrl/);

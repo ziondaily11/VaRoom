@@ -492,7 +492,7 @@ export const HOST_HOME_STYLES = `
   .host-home-page .skel-loc{ width:190px; height:9px; }
   .host-home-page .skel-line{ height:9px; margin-bottom:.4rem; }
   .host-home-page .skel-line.short{ width:55%; margin-bottom:.75rem; }
-  .host-home-page .skel-media{ width:auto; max-width:460px; height:auto; aspect-ratio:4 / 3; border-radius:16px; margin:0 0 .75rem 56px; }
+  .host-home-page .skel-media{ width:auto; max-width:460px; height:auto; aspect-ratio:4 / 3; border-radius:12px; margin:0 0 .75rem 56px; }
   .host-home-page .skel-line{ margin-left:56px; }
   .host-home-page .skel-actions{ display:flex; gap:.5rem; }
   .host-home-page .skel-pill{ width:58px; height:24px; border-radius:999px; }
@@ -623,21 +623,25 @@ export const HOST_HOME_STYLES = `
 
   .host-home-page .card-photos{
     display:grid; grid-template-columns:1fr 1fr; gap:.45rem;
-    border-radius:16px; border:1px solid var(--line); overflow:hidden; margin-bottom:.65rem;
+    border-radius:12px; border:1px solid var(--line); overflow:hidden; margin-bottom:.65rem;
   }
   .host-home-page .card-photos img{ width:100%; height:clamp(200px, 30vw, 360px); object-fit:cover; display:block; }
   .host-home-page .card-photos.single{ grid-template-columns:1fr; }
   .host-home-page .card-photos.single img{ height:clamp(240px, 36vw, 440px); }
   .host-home-page .media-carousel{
-    position:relative; overflow:hidden; border-radius:16px; border:1px solid var(--line); margin-bottom:.65rem; background:#000;
+    position:relative; overflow:hidden; border-radius:12px; border:1px solid var(--line); margin-bottom:.65rem; background:#000;
     touch-action:pan-y; user-select:none; -webkit-user-select:none;
   }
-  .host-home-page .media-carousel.single-media{ border-radius:16px; }
+  .host-home-page .media-carousel.single-media{ border-radius:12px; }
+  /* One step is a slide plus the gutter, not the whole stage: with the next
+     slide peeking those are no longer the same distance. --active is the shown
+     index and --drag the finger's offset, both set by the card. */
   .host-home-page .media-slide-track{
-    display:flex; width:100%; transition:transform .28s ease;
+    display:flex; gap:var(--feed-slide-gap, 0px); width:100%; transition:transform .28s ease;
     will-change:transform;
+    transform:translateX(calc(-1 * var(--active, 0) * (var(--feed-slide-width, 100%) + var(--feed-slide-gap, 0px)) + var(--drag, 0px)));
   }
-  .host-home-page .media-slide{ flex:0 0 100%; width:100%; }
+  .host-home-page .media-slide{ flex:0 0 var(--feed-slide-width, 100%); width:var(--feed-slide-width, 100%); }
   .host-home-page .media-slide img{ display:block; width:100%; height:clamp(200px, 30vw, 360px); object-fit:cover; }
   .host-home-page .media-carousel.single-media .media-slide img{ height:clamp(240px, 36vw, 440px); }
   .host-home-page .media-index-pill{
@@ -658,16 +662,22 @@ export const HOST_HOME_STYLES = `
   }
   .host-home-page .media-dot.active{ background:var(--red); transform:scale(1.2); }
   .host-home-page .media-carousel-arrow{
-    position:absolute; z-index:3; top:50%; transform:translateY(-50%);
+    position:absolute; z-index:5; top:50%; transform:translateY(-50%);
     width:34px; height:34px; display:none; place-items:center; border-radius:50%;
-    background:rgba(26,18,16,.58); color:#fff; font-size:1.7rem; line-height:1;
+    background:rgba(255,255,255,.94); color:#0f1419; font-size:1.7rem; line-height:1;
+    box-shadow:0 2px 8px rgba(0,0,0,.26);
     transition:background .18s ease, transform .18s ease;
   }
-  .host-home-page .media-carousel-arrow:hover{ background:rgba(26,18,16,.78); transform:translateY(-50%) scale(1.06); }
+  .host-home-page .media-carousel-arrow:hover{ background:#fff; transform:translateY(-50%) scale(1.06); }
   .host-home-page .media-carousel-arrow.prev{ left:.65rem; }
   .host-home-page .media-carousel-arrow.next{ right:.65rem; }
+  /* Centred in the peek, so it points at the slide it brings in instead of
+     sitting on the photo. Phones have no peek, so it stays inside the slide. */
+  @media (min-width:861px){
+    .host-home-page #feed-list.discover-media-feed .media-carousel-arrow.next{ right:calc((var(--feed-slide-peek) - 34px) / 2); }
+  }
   @media (hover:hover) and (pointer:fine){ .host-home-page .media-carousel:not(.single-media) .media-carousel-arrow{ display:grid; } }
-  .host-home-page .card-video{ position:relative; border-radius:16px; border:1px solid var(--line); overflow:hidden; margin-bottom:.65rem; background:#000; }
+  .host-home-page .card-video{ position:relative; border-radius:12px; border:1px solid var(--line); overflow:hidden; margin-bottom:.65rem; background:#000; }
   .host-home-page .card-video video{ display:block; width:100%; height:clamp(200px, 30vw, 360px); object-fit:cover; background:#000; }
   .host-home-page .card-video.single video{ height:clamp(240px, 36vw, 440px); }
   .host-home-page .host-video-upload{ margin:0 0 .75rem; }
@@ -676,11 +686,11 @@ export const HOST_HOME_STYLES = `
     background:#FBE4E7; color:var(--red-deep); font-size:.76rem; font-weight:700; cursor:pointer;
   }
   .host-home-page .host-video-upload input{ display:none; }
-  .host-home-page .photo-placeholder{ grid-column:1 / -1; height:clamp(200px, 30vw, 360px); border-radius:16px; background:linear-gradient(135deg, var(--red) 0%, var(--red-deep) 100%); display:flex; align-items:center; justify-content:center; color:rgba(255,255,255,.85); font-size:.85rem; font-weight:600; }
-  .host-home-page .card-media-empty{ grid-column:1 / -1; height:clamp(200px, 30vw, 360px); border-radius:16px; background:var(--line-soft); border:1px solid var(--line); }
+  .host-home-page .photo-placeholder{ grid-column:1 / -1; height:clamp(200px, 30vw, 360px); border-radius:12px; background:linear-gradient(135deg, var(--red) 0%, var(--red-deep) 100%); display:flex; align-items:center; justify-content:center; color:rgba(255,255,255,.85); font-size:.85rem; font-weight:600; }
+  .host-home-page .card-media-empty{ grid-column:1 / -1; height:clamp(200px, 30vw, 360px); border-radius:12px; background:var(--line-soft); border:1px solid var(--line); }
   .host-home-page .card-media-loading,
   .host-home-page .card-media-unavailable{
-    grid-column:1 / -1; height:clamp(200px, 30vw, 360px); border-radius:16px;
+    grid-column:1 / -1; height:clamp(200px, 30vw, 360px); border-radius:12px;
     background:var(--media-stage-fill); border:1px solid var(--line); color:var(--muted);
     display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.5rem;
     font-size:.82rem; font-weight:600;
@@ -696,36 +706,58 @@ export const HOST_HOME_STYLES = `
   .host-home-page #feed-list.discover-media-feed .media-carousel,
   .host-home-page #feed-list.discover-media-feed .card-video{
     max-width:calc(100% - var(--discover-content-inset)); margin-left:var(--discover-content-inset); margin-right:auto;
-    position:relative; overflow:hidden; border:0; border-radius:16px; background:#000;
+    position:relative; overflow:hidden; border:0; border-radius:12px; background:#000;
   }
-  /* Change this one value to change the Discover feed's crop. */
+  /* Change this one value to change the Discover feed's crop, and
+     --feed-slide-peek to change how much of the next slide shows. */
   .host-home-page #feed-list.discover-media-feed .media-carousel{
     --feed-media-ratio:4 / 5;
-    width:calc(100% - var(--discover-content-inset)); aspect-ratio:var(--feed-media-ratio);
+    --feed-slide-gap:0px; --feed-slide-peek:0px; --feed-slide-width:100%;
+    width:calc(100% - var(--discover-content-inset));
+    border-radius:0; border:0;
   }
   /* 4:5 across the full column is taller than a laptop viewport, so one listing
-     filled more than the screen. Cap the stage against the viewport rather than
-     cropping harder: the photo keeps all of its 4:5 detail and sits narrower,
-     with the actions and the next listing still in view. Phones are untouched. */
+     filled more than the screen. Cap the photo against the viewport rather than
+     cropping harder: it keeps all of its 4:5 detail and sits narrower, with the
+     actions and the next listing still in view.
+
+     That cap leaves 200-400px of the column unused beside every photo, so the
+     peek costs the photo nothing: the slide stays exactly as wide as the stage
+     used to be and the sliver fills space that was already empty. Phones have no
+     such slack (the cap does not apply there) so they keep flush slides. */
   @media (min-width:861px){
     .host-home-page #feed-list.discover-media-feed .media-carousel{
       --feed-media-max-height:62vh;
-      width:min(calc(100% - var(--discover-content-inset)), calc(var(--feed-media-max-height) * var(--feed-media-ratio)));
+      --feed-slide-gap:4px; --feed-slide-peek:56px;
+      /* Never wider than the stage that clips it: on a tall, narrow window the
+         cap alone comes out larger than the column. There the photo simply fills
+         the stage and nothing peeks, as it did before. */
+      --feed-slide-width:min(100%, calc(var(--feed-media-max-height) * var(--feed-media-ratio)));
+      width:min(calc(100% - var(--discover-content-inset)), calc(var(--feed-media-max-height) * var(--feed-media-ratio) + var(--feed-slide-gap) + var(--feed-slide-peek)));
+    }
+    /* A lone photo has nothing to peek at: the stage stops at the slide rather
+       than leaving a strip of empty black beside it. */
+    .host-home-page #feed-list.discover-media-feed .media-carousel.single-media{
+      --feed-slide-gap:0px; --feed-slide-peek:0px;
     }
   }
   .host-home-page #feed-list.discover-media-feed .card-video{
     width:var(--discover-media-width, calc(100% - var(--discover-content-inset))); height:var(--discover-media-height, auto);
   }
-  .host-home-page #feed-list.discover-media-feed .media-carousel::after,
   .host-home-page #feed-list.discover-media-feed .card-video::after{ content:''; position:absolute; inset:0; z-index:4; border:1px solid var(--line); border-radius:inherit; pointer-events:none; }
-  .host-home-page #feed-list.discover-media-feed .media-slide-track{ height:100%; }
-  .host-home-page #feed-list.discover-media-feed .media-slide{ height:100%; display:flex; align-items:center; justify-content:center; position:relative; background:transparent; }
+  /* One box around the stage would enclose the peek and the gutter with the
+     photo, so each slide carries its own frame. */
+  .host-home-page #feed-list.discover-media-feed .media-slide{
+    display:flex; align-items:center; justify-content:center; position:relative; background:transparent;
+    aspect-ratio:var(--feed-media-ratio); overflow:hidden; border-radius:12px;
+  }
+  .host-home-page #feed-list.discover-media-feed .media-slide::after{ content:''; position:absolute; inset:0; z-index:4; border:1px solid var(--line); border-radius:inherit; pointer-events:none; }
   .host-home-page #feed-list.discover-media-feed .media-slide img{ width:100%; height:100%; object-fit:cover; }
   /* A video alongside photos takes one slide of the cropped stage: the slide
      gives it its box, it is never cropped, and it sits letterboxed on black. */
   .host-home-page #feed-list.discover-media-feed .media-slide.is-video{ background:#000; }
   .host-home-page #feed-list.discover-media-feed .media-slide .card-video{
-    width:100%; height:100%; max-width:none; margin:0; border-radius:0; background:#000;
+    width:100%; height:100%; max-width:none; margin:0; border-radius:inherit; background:#000;
   }
   .host-home-page #feed-list.discover-media-feed .media-slide .card-video::after{ display:none; }
   .host-home-page #feed-list.discover-media-feed .media-slide .card-video video,
@@ -758,7 +790,7 @@ export const HOST_HOME_STYLES = `
   .host-home-page #feed-list.discover-media-feed .media-slide img{ position:relative; z-index:1; margin:0; }
   .host-home-page #feed-list.discover-media-feed .card-video > video{ position:relative; z-index:1; }
   .host-home-page #feed-list.discover-media-feed .card-media-empty{
-    height:auto; min-height:0; padding:1.4rem; border-radius:16px; background:transparent; border:1px solid var(--line);
+    height:auto; min-height:0; padding:1.4rem; border-radius:12px; background:transparent; border:1px solid var(--line);
   }
   .host-home-page #feed-list.discover-media-feed .card-media-loading{
     height:auto; aspect-ratio:4 / 3; min-height:0; padding:0; margin-left:var(--discover-content-inset); width:min(414px, calc(100% - var(--discover-content-inset))); max-width:calc(100% - var(--discover-content-inset));
