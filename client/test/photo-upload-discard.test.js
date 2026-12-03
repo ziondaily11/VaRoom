@@ -47,8 +47,8 @@ test('a photo that uploads, or is never reserved, is not discarded', async () =>
 test('an uploaded listing photo whose row cannot be saved is discarded', async () => {
   const { fetch, calls } = fakeFetch({});
   const api = loadTs(path.join(root, 'lib', 'listWizard', 'api.ts'), {
-    mocks: { './photoQuality': { PHOTO_RULES: { maxMedia: 8, maxVideos: 2 }, shrinkPhoto: async (file) => file } },
-    globals: { fetch, window: { createImageBitmap: async () => ({ width: 1200, height: 800, close() {} }) } },
+    mocks: { './photoQuality': { PHOTO_RULES: { maxMedia: 8, maxVideos: 2 }, shrinkPhotoSized: async (file) => ({ file, width: 1200, height: 800 }) } },
+    globals: { fetch },
   });
   const client = {
     ...session,
@@ -61,8 +61,8 @@ test('an uploaded listing photo whose row cannot be saved is discarded', async (
 
 function wizardApi(fetch) {
   return loadTs(path.join(root, 'lib', 'listWizard', 'api.ts'), {
-    mocks: { './photoQuality': { PHOTO_RULES: { maxMedia: 8, maxVideos: 2 }, shrinkPhoto: async (file) => ({ ...file, name: 'shrunk.jpg' }) } },
-    globals: { fetch, window: { createImageBitmap: async () => ({ width: 1200, height: 800, close() {} }) } },
+    mocks: { './photoQuality': { PHOTO_RULES: { maxMedia: 8, maxVideos: 2 }, shrinkPhotoSized: async (file) => ({ file: { ...file, name: 'shrunk.jpg' }, width: 1200, height: 800 }) } },
+    globals: { fetch },
   });
 }
 
@@ -91,5 +91,9 @@ test('publishing skips photos the listing already has, after a reload or a reope
   assert.deepEqual([...await api.listingPhotoFingerprints(rows({ data: [{ source_fingerprint: 'a|1|1' }, { source_fingerprint: null }], error: null }), 'listing-1')], ['a|1|1']);
   assert.equal((await api.listingPhotoFingerprints(rows({ data: null, error: { message: 'down' } }), 'listing-1')).size, 0, 'unreadable: upload, the database refuses a repeat');
   const page = require('node:fs').readFileSync(path.join(root, 'pages', 'list.tsx'), 'utf8');
-  assert.match(page, /const onListing = await listingPhotoFingerprints\(client, listingId\);\s*files\.forEach\(\(file\) => \{ if \(!isVideoFile\(file\) && onListing\.has\(photoFingerprint\(file\)\)\) uploadedMedia\.current\.add\(file\); \}\);\s*const \{ uploadedCount, failedCount \} = await uploadPendingMedia\(/);
+  assert.match(page, /const onListing = await listingPhotoFingerprints\(client, listingId\);\s*files\.forEach\(\(file\) => \{ if \(!isVideoFile\(file\) && onListing\.has\(photoFingerprint\(file\)\)\) uploadedMedia\.current\.add\(file\); \}\);/);
+  // And what went up while the host worked is known before the rest goes up.
+  assert.match(page, /if \(store\) await store\.settled\(\);\s*const \{ uploadedCount, failedCount \} = await uploadPendingMedia\(/);
+  assert.match(page, /const ready = store && store\.done\(file\);\s*return ready \? attachListingPhoto\(client, listingId, ready\) : uploadListingPhoto\(client, userId, file, listingId, index\);/,
+    'a photo already in storage needs only its row, in the order the picker shows');
 });

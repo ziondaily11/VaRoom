@@ -3,7 +3,7 @@ import type { DocumentRef, ListingDocument } from './policyDocuments';
 import type { DocumentRefs, MediaMetadata, RemoteDraft } from './drafts';
 import { listingDocumentMimeType } from './officeShop';
 import type { ListingTier } from '../billing/pricing';
-import { PHOTO_RULES, shrinkPhoto } from './photoQuality';
+import { PHOTO_RULES, shrinkPhotoSized } from './photoQuality';
 import { discardPhoto } from '../supabase/r2PhotoStorage';
 
 // The listing wizard's requests (unchanged from legacy-pages/list.html).
@@ -75,9 +75,14 @@ export async function deleteRemoteDraft(token: string, draftId: string): Promise
 
 // ---------- Listing shell, payment, entitlements ----------
 
-/** The payment-draft listing shell (POST /api/listings with payment_draft). */
-export async function createListingShell(token: string, payload: Json): Promise<string> {
-  const response = await fetch('/api/listings', { method: 'POST', headers: jsonHeaders(token), body: JSON.stringify({ ...payload, payment_draft: true }) });
+/**
+ * The listing shell this session's draft photos and documents belong to
+ * (POST /api/listings). `paymentDraft` leaves it waiting for payment, which
+ * the server allows for Property and Shops & Offices only; the other niches
+ * get an ordinary private draft.
+ */
+export async function createListingShell(token: string, payload: Json, paymentDraft: boolean): Promise<string> {
+  const response = await fetch('/api/listings', { method: 'POST', headers: jsonHeaders(token), body: JSON.stringify({ ...payload, payment_draft: paymentDraft }) });
   const result = await readJson(response);
   const listing = result.listing as { id?: string } | undefined;
   if (!response.ok || !listing || !listing.id) throw new Error(errorText(result, 'Unable to prepare your listing for checkout.'));
@@ -280,24 +285,6 @@ function videoDuration(file: File): Promise<number> {
   });
 }
 
-function imageDimensions(file: File): Promise<{ width: number | null; height: number | null }> {
-  return new Promise((resolve) => {
-    if (typeof window.createImageBitmap === 'function') {
-      window.createImageBitmap(file).then((bitmap) => {
-        const dimensions = { width: bitmap.width, height: bitmap.height };
-        bitmap.close();
-        resolve(dimensions);
-      }).catch(() => resolve({ width: null, height: null }));
-      return;
-    }
-    const url = URL.createObjectURL(file);
-    const image = new Image();
-    image.onload = () => { URL.revokeObjectURL(url); resolve({ width: image.naturalWidth || null, height: image.naturalHeight || null }); };
-    image.onerror = () => { URL.revokeObjectURL(url); resolve({ width: null, height: null }); };
-    image.src = url;
-  });
-}
-
 /** A listing video through R2 (60 s at most). */
 export async function uploadListingVideo(token: string, file: File, listingId: string): Promise<string> {
   const durationSeconds = await videoDuration(file);
@@ -332,24 +319,43 @@ export async function listingPhotoFingerprints(client: SupabaseClient, listingId
   return new Set(((data || []) as Array<{ source_fingerprint: string | null }>).map((row) => row.source_fingerprint).filter((value): value is string => Boolean(value)));
 }
 
-/** A listing photo: storage upload, then its listing_photos row (once per picked photo, at most 8 items: migration 088). */
-export async function uploadListingPhoto(client: SupabaseClient, hostId: string, picked: File, listingId: string, index: number): Promise<void> {
+/** A photo whose bytes are in R2, waiting for its row on the listing. */
+export interface UploadedPhoto { key: string; width: number; height: number; fingerprint: string }
+
+/**
+ * A listing photo's bytes in R2: the slow half, which the wizard starts as
+ * the host picks the photo (lib/listWizard/photoUploads.ts). Until it is
+ * attached it is only a draft upload, which the server removes on its own if
+ * the listing is never published.
+ */
+export async function putListingPhoto(client: SupabaseClient, hostId: string, picked: File, listingId: string, index: number): Promise<UploadedPhoto> {
   // At most 2560px, as a JPEG: phone photos upload faster and fit the server's limit.
-  const file = await shrinkPhoto(picked);
+  const { file, width, height } = await shrinkPhotoSized(picked);
   const path = `${hostId}/${listingId}/${Date.now()}_${index}_${sanitizeFilename(file.name)}`;
-  const dimensions = await imageDimensions(file);
   const { data, error } = await client.storage.from('listing-photos').upload(path, file, { upsert: false });
   if (error || !data) throw error || new Error('Photo upload failed');
-  const { error: rowError } = await client.from('listing_photos').insert({
-    listing_id: listingId, storage_path: data.path, width: dimensions.width, height: dimensions.height, source_fingerprint: photoFingerprint(picked),
+  return { key: data.path, width, height, fingerprint: photoFingerprint(picked) };
+}
+
+/**
+ * A photo's listing_photos row: the fast half, which publishing does in the
+ * order the picker shows (once per picked photo, at most 8 items: migration 088).
+ */
+export async function attachListingPhoto(client: SupabaseClient, listingId: string, uploaded: UploadedPhoto): Promise<void> {
+  const { error } = await client.from('listing_photos').insert({
+    listing_id: listingId, storage_path: uploaded.key, width: uploaded.width, height: uploaded.height, source_fingerprint: uploaded.fingerprint,
   });
-  if (rowError) {
-    // Not on the listing: removed, so it doesn't hold up publishing.
-    await discardPhoto(client, 'listing-photos', data.path);
-    // The listing already has this photo (an earlier attempt saved it): nothing more to do.
-    if (rowError.code === '23505') return;
-    throw rowError;
-  }
+  if (!error) return;
+  // Not on the listing: removed, so it doesn't hold up publishing.
+  await discardPhoto(client, 'listing-photos', uploaded.key);
+  // The listing already has this photo (an earlier attempt saved it): nothing more to do.
+  if (error.code === '23505') return;
+  throw error;
+}
+
+/** A listing photo, bytes and row, for a photo not uploaded while the host worked. */
+export async function uploadListingPhoto(client: SupabaseClient, hostId: string, picked: File, listingId: string, index: number): Promise<void> {
+  await attachListingPhoto(client, listingId, await putListingPhoto(client, hostId, picked, listingId, index));
 }
 
 // ---------- Publish ----------

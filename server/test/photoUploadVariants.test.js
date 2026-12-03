@@ -117,14 +117,12 @@ test('a completed public upload gets its copies in the background; the response 
   const saved = {
     getUser: supabaseAdmin.auth.getUser,
     from: supabaseAdmin.from,
-    verify: mediaStorageService.verifyR2ObjectExists,
     head: mediaStorageService.getR2ObjectMetadata,
     download: mediaStorageService.downloadR2Object,
     upload: mediaStorageService.uploadR2Object,
     optimize: mediaOptimizationService.optimizeStoredMediaObject,
   };
   supabaseAdmin.auth.getUser = async () => ({ data: { user: { id: userId } }, error: null });
-  mediaStorageService.verifyR2ObjectExists = async () => true;
   mediaStorageService.getR2ObjectMetadata = async (objectKey) => (objectKey === key
     ? { exists: true, contentType: 'image/jpeg', contentLength: 1000 }
     : storage.getR2ObjectMetadata(objectKey));
@@ -154,8 +152,73 @@ test('a completed public upload gets its copies in the background; the response 
     supabaseAdmin.auth.getUser = saved.getUser;
     supabaseAdmin.from = saved.from;
     Object.assign(mediaStorageService, {
-      verifyR2ObjectExists: saved.verify, getR2ObjectMetadata: saved.head, downloadR2Object: saved.download, uploadR2Object: saved.upload,
+      getR2ObjectMetadata: saved.head, downloadR2Object: saved.download, uploadR2Object: saved.upload,
     });
+    mediaOptimizationService.optimizeStoredMediaObject = saved.optimize;
+  }
+});
+
+test('the upload answers once the photo is usable: one HeadObject, and the re-encode is queued behind it', async () => {
+  variants.forgetKnownVariants();
+  const routes = fs.readFileSync(path.join(__dirname, '..', 'routes', 'photoRoutes.js'), 'utf8');
+  assert.doesNotMatch(routes, /verifyR2ObjectExists/, 'getR2ObjectMetadata already says whether it arrived');
+  assert.match(routes, /queuePhotoWork\(`The smaller copy of \$\{key\}`/, 'the re-encode is queued, not awaited');
+
+  const key = nextKey('avatars');
+  const storage = await fakeStorage();
+  const saved = {
+    getUser: supabaseAdmin.auth.getUser,
+    head: mediaStorageService.getR2ObjectMetadata,
+    download: mediaStorageService.downloadR2Object,
+    upload: mediaStorageService.uploadR2Object,
+    optimize: mediaOptimizationService.optimizeStoredMediaObject,
+  };
+  const heads = [];
+  let releaseOptimize = () => {};
+  let optimizeFinished = false;
+  const optimizeRan = new Promise((resolve) => { releaseOptimize = resolve; });
+  supabaseAdmin.auth.getUser = async () => ({ data: { user: { id: userId } }, error: null });
+  mediaStorageService.getR2ObjectMetadata = async (objectKey) => {
+    if (objectKey !== key) return storage.getR2ObjectMetadata(objectKey);
+    heads.push(objectKey);
+    return { exists: true, contentType: 'image/jpeg', contentLength: 1000 };
+  };
+  mediaStorageService.downloadR2Object = storage.downloadR2Object;
+  mediaStorageService.uploadR2Object = storage.uploadR2Object;
+  mediaOptimizationService.optimizeStoredMediaObject = async () => {
+    await optimizeRan;
+    optimizeFinished = true;
+    return { optimized: false };
+  };
+
+  delete require.cache[require.resolve('../routes/photoRoutes')];
+  const app = express();
+  app.use(express.json());
+  app.use(require('../routes/photoRoutes'));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
+  try {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/photos/upload-complete`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer token' },
+      body: JSON.stringify({ category: 'avatars', key }),
+    });
+    // The host has their answer while the re-encode is still to run.
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).key, key);
+    assert.deepEqual(heads, [key], 'R2 is asked about the object once');
+    assert.equal(storage.log.downloads, 0, 'an avatar needs no check that reads its bytes');
+    assert.equal(optimizeFinished, false, 'the answer did not wait for the re-encode');
+    releaseOptimize();
+    const deadline = Date.now() + 5000;
+    while (storage.log.uploads.length < 2 && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.deepEqual(storage.log.uploads.map((upload) => upload.key), [variants.variantKey(key, 192), variants.variantKey(key, 480)],
+      'and the copies are still made afterwards');
+  } finally {
+    releaseOptimize();
+    await new Promise((resolve) => server.close(resolve));
+    supabaseAdmin.auth.getUser = saved.getUser;
+    Object.assign(mediaStorageService, { getR2ObjectMetadata: saved.head, downloadR2Object: saved.download, uploadR2Object: saved.upload });
     mediaOptimizationService.optimizeStoredMediaObject = saved.optimize;
   }
 });

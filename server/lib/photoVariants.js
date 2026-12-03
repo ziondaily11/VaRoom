@@ -133,10 +133,27 @@ async function ensureVariants(storage, key, widths, resize = resizeToWebp, now =
 // Uploads and publications queue their copies here, one photo at a time, so
 // the request that saved the photo is not held up and resizing (CPU heavy)
 // never runs many at once. A photo already queued is not queued twice; when
-// the queue is full, the copies are made on first view instead.
+// the queue is full, the copies are made on first view instead. The upload's
+// own re-encode joins the same queue (queuePhotoWork), so all the heavy image
+// work on this instance stays one photo at a time.
 const QUEUE_LIMIT = 500;
 const queued = new Set();
 let queueTail = Promise.resolve();
+
+/**
+ * Queues other heavy work on a just-saved photo (its re-encode) behind the
+ * copies already queued, so a host's upload is never held up by it. Never
+ * throws: a failure leaves the photo as it was uploaded, which is usable.
+ * Resolves when the work is done (for tests and scripts).
+ */
+function queuePhotoWork(label, work) {
+  const run = queueTail.then(() => work()).catch((error) => {
+    console.warn(`${label} was skipped; the photo stays as it was uploaded:`, error && error.message ? error.message : error);
+    return null;
+  });
+  queueTail = run;
+  return run;
+}
 
 /**
  * Queues the copies of a just-saved public photo. Never throws; a failure is
@@ -190,6 +207,7 @@ module.exports = {
   ensureVariant,
   ensureVariants,
   scheduleVariants,
+  queuePhotoWork,
   uploadWidthsFor,
   UPLOAD_WIDTHS,
   forgetKnownVariants,

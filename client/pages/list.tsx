@@ -14,7 +14,7 @@ import type { DocumentRefs, WizardMedia } from '../lib/listWizard/drafts';
 import { captureSnapshot } from '../lib/listWizard/drafts';
 import {
   activateListing, addMediaFiles, deleteListingShell, deleteRemoteDraft, isVideoFile, latestRef, MAX_MEDIA, saveBookingDetails, saveDiningConfig, saveListing,
-  listingPhotoFingerprints, photoFingerprint, uploadListingDocument, uploadListingPhoto, uploadListingVideo,
+  attachListingPhoto, listingPhotoFingerprints, photoFingerprint, uploadListingDocument, uploadListingPhoto, uploadListingVideo,
 } from '../lib/listWizard/api';
 import {
   bookingDetailsFor, diningBody, effectivePriceUnit, isPaidNiche, isPlanNiche, listingPayload, mediaUploadBlocksPublish, needsListingPayment, officeShopDetailsFor,
@@ -27,6 +27,7 @@ import { listingDocumentMimeType, officeShopBusinessHoursError, officeShopCondit
 import { WizardSession, draftContinuationUrl } from '../lib/listWizard/wizardSession';
 import { INITIAL_FLAGS, hasListingCredit, startWizard } from '../lib/listWizard/startup';
 import { differenceHash, judgePhoto, measurePhoto, minPhotosFor } from '../lib/listWizard/photoQuality';
+import { createPhotoUploads, type PhotoUploads } from '../lib/listWizard/photoUploads';
 import {
   checkListingPayment, checkReturnedPayment, LISTING_TIER_CARDS, NICHE_PLAN_CARDS, startCheckout, startListingTierCheckout, upgradeCards,
   type ListingPayment, type ListingTier, type PaymentState, type PlanCard,
@@ -462,6 +463,36 @@ export default function ListPage() {
   // ---------- Media ----------
   // Each photo's hash, for spotting the same photo twice (restored photos are measured when next compared).
   const photoHashes = useRef(new WeakMap<File, string>());
+  // The picked photos' uploads, started as they are picked so that publishing
+  // has only their rows left to add (lib/listWizard/photoUploads.ts).
+  const photoUploads = useRef<{ hostId: string; store: PhotoUploads } | null>(null);
+  const uploadStore = (): PhotoUploads | null => {
+    if (!client || !userId) return null;
+    if (!photoUploads.current || photoUploads.current.hostId !== userId) {
+      photoUploads.current = { hostId: userId, store: createPhotoUploads(client, userId) };
+    }
+    return photoUploads.current.store;
+  };
+  /**
+   * Starts uploading photos the host has just picked. It needs the listing
+   * they belong to, so it creates this draft's shell the first time (the same
+   * shell checkout and "save as draft" use). Anything that fails here is
+   * uploaded at publish instead, so the host is never told about it.
+   */
+  const startPhotoUploads = async (files: File[]) => {
+    const store = uploadStore();
+    const current = sessionRef.current;
+    if (!store || !current || !files.length || editMode) return;
+    try {
+      const accessToken = await token();
+      if (!accessToken) return;
+      const state = latest.current;
+      const listingId = await current.ensureShell(accessToken, () => shellPayload(state.category, state.form), isPaidNiche(state.category));
+      store.start(files, listingId);
+    } catch (error) {
+      console.warn('These photos will be uploaded when the listing is published:', error);
+    }
+  };
   const hashOf = async (file: File) => {
     const known = photoHashes.current.get(file);
     if (known) return known;
@@ -501,11 +532,16 @@ export default function ListPage() {
     const message = [...refused, ...notes].join(' ');
     setPhotoError(message || null);
     // Photos added meanwhile stay; the limit still holds.
-    patchMedia({ mediaFiles: latest.current.media.mediaFiles.concat(accepted).slice(0, MAX_MEDIA) });
+    const kept = latest.current.media.mediaFiles.concat(accepted).slice(0, MAX_MEDIA);
+    patchMedia({ mediaFiles: kept });
     queueSave();
+    // Their bytes go up now, while the host carries on with the listing.
+    void startPhotoUploads(kept.filter((file) => accepted.includes(file) && !isVideoFile(file)));
   };
   const removeMedia = (index: number) => {
     const files = mediaFiles.slice();
+    // Its bytes do not stay in storage.
+    if (files[index]) uploadStore()?.drop(files[index]);
     files.splice(index, 1);
     setPhotoError(null);
     patchMedia({ mediaFiles: files });
@@ -622,7 +658,7 @@ export default function ListPage() {
       await current.settled();
       const accessToken = await token();
       if (!accessToken) throw new Error('Please sign in again before saving this draft.');
-      const listingId = await current.ensureShell(accessToken, () => shellPayload(latest.current.category, latest.current.form));
+      const listingId = await current.ensureShell(accessToken, () => shellPayload(latest.current.category, latest.current.form), isPaidNiche(latest.current.category));
       await persistSelectedDocuments(listingId);
       await current.save(listingId);
       if (current.remoteUnavailable || current.revisionConflict) throw new Error('Your draft could not be saved to My Profile. Please try again before leaving.');
@@ -765,8 +801,16 @@ export default function ListPage() {
       // Photos an earlier attempt already saved (before a reload or a reopened draft) aren't uploaded again.
       const onListing = await listingPhotoFingerprints(client, listingId);
       files.forEach((file) => { if (!isVideoFile(file) && onListing.has(photoFingerprint(file))) uploadedMedia.current.add(file); });
+      // Photos uploaded while the host worked need only their row, which also
+      // puts them in the order the picker shows; the rest upload here as before.
+      const store = uploadStore();
+      if (store) await store.settled();
       const { uploadedCount, failedCount } = await uploadPendingMedia(files, uploadedMedia.current,
-        (file, index) => (isVideoFile(file) ? uploadListingVideo(accessToken, file, listingId) : uploadListingPhoto(client, userId, file, listingId, index)),
+        (file, index) => {
+          if (isVideoFile(file)) return uploadListingVideo(accessToken, file, listingId);
+          const ready = store && store.done(file);
+          return ready ? attachListingPhoto(client, listingId, ready) : uploadListingPhoto(client, userId, file, listingId, index);
+        },
         (index, total) => setPublishLabel(`Uploading media ${index + 1} of ${total}...`));
       if (mediaUploadBlocksPublish(editMode, files.length, failedCount)) {
         showMessage('Media upload failed, so the listing was not published. Your private draft and uploaded media are preserved; select Publish Listing to retry the remaining files.', true);
@@ -784,6 +828,7 @@ export default function ListPage() {
         setFlags((previous) => ({ ...previous, listingIsPaused: false }));
       }
 
+      if (store) store.clear();
       if (current) { current.finished = true; current.cancelTimer(); await current.settled(); }
       if (!editMode && current && draftCache) {
         try {

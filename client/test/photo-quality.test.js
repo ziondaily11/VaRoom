@@ -74,10 +74,13 @@ test('the wizard: checks on picking, the minimum on the Photos step, videos only
   assert.match(page, /const needed = minPhotosFor\(cat === 'hotel' && state\.form\.hotelListingMode === 'table'\);/);
   assert.match(page, /`Add at least \$\{needed\} photos \(\$\{photos\} so far\)\. Videos don't count towards this\.`/);
   assert.match(page, /const videoNote = isPaidNiche\(category\) \? 'Silver and Gold listings use photos\./);
+  // Picked photos go up while the host carries on, so publishing has only their rows left.
+  assert.match(page, /void startPhotoUploads\(kept\.filter\(\(file\) => accepted\.includes\(file\) && !isVideoFile\(file\)\)\);/);
+  assert.match(page, /if \(files\[index\]\) uploadStore\(\)\?\.drop\(files\[index\]\);/, 'a photo taken out does not stay in storage');
   assert.match(page, /allowVideo=\{!videoNote\}/);
   const picker = read('components', 'listWizard', 'MediaPicker.tsx');
   assert.match(picker, /accept=\{allowVideo \? "image\/png,image\/jpeg,image\/webp,video\/mp4,video\/quicktime,video\/webm" : "image\/png,image\/jpeg,image\/webp"\}/);
-  assert.match(read('lib', 'listWizard', 'api.ts'), /const file = await shrinkPhoto\(picked\);/);
+  assert.match(read('lib', 'listWizard', 'api.ts'), /const \{ file, width, height \} = await shrinkPhotoSized\(picked\);/, 'shrunk once, and measured by the same decode');
   const copy = read('lib', 'listWizard', 'copy.ts');
   assert.doesNotMatch(copy, /Up to 6|5MB max/);
   assert.match(copy, /At least 3 sharp photos of the restaurant/);

@@ -10,7 +10,7 @@ const { rejectSuspendedActor } = require('../lib/accountAccess');
 const { decideListingMediaAccess, LISTING_HOST_STATE } = require('../lib/listingMediaAccess');
 const { photoProblem } = require('../lib/photoQuality');
 const {
-  parseVariantWidth, ensureVariant, scheduleVariants, STABLE_REDIRECT_MAX_AGE, CDN_REDIRECT_MAX_AGE, SERVER_REDIRECT_TTL_SECONDS,
+  parseVariantWidth, ensureVariant, scheduleVariants, queuePhotoWork, STABLE_REDIRECT_MAX_AGE, CDN_REDIRECT_MAX_AGE, SERVER_REDIRECT_TTL_SECONDS,
 } = require('../lib/photoVariants');
 const { createPhotoRedirectCache } = require('../lib/photoRedirectCache');
 
@@ -144,28 +144,43 @@ router.post('/photos/upload-complete', async (req, res) => {
       || !key.startsWith(ownerPrefix)) {
       return res.status(400).json({ error: 'Invalid photo key' });
     }
-    if (!(await mediaStorageService.verifyR2ObjectExists(key))) {
+    // One HeadObject for both answers: whether it arrived, and what it is.
+    const objectMetadata = await mediaStorageService.getR2ObjectMetadata(key);
+    if (!objectMetadata.exists) {
       return res.status(400).json({ error: 'Uploaded photo was not found in R2' });
     }
+    const contentType = String(objectMetadata.contentType || '').toLowerCase();
+    if (category === 'profile-banners'
+      && (!PHOTO_TYPES.has(contentType) || objectMetadata.contentLength < 1 || objectMetadata.contentLength > MAX_PHOTO_SIZE)) {
+      return res.status(400).json({ error: 'Banner must be a supported image under 15 MB' });
+    }
 
+    // What decides whether the photo can be used at all, and nothing else:
+    // the host waits for this. It downloads the photo once, for both checks.
     try {
-      const objectMetadata = await mediaStorageService.getR2ObjectMetadata(key);
-      if (category === 'profile-banners') {
-        const contentType = String(objectMetadata.contentType || '').toLowerCase();
-        if (!PHOTO_TYPES.has(contentType) || objectMetadata.contentLength < 1 || objectMetadata.contentLength > MAX_PHOTO_SIZE) {
-          return res.status(400).json({ error: 'Banner must be a supported image under 15 MB' });
-        }
+      if (category === 'profile-banners' || category === 'listing-photos') {
         const bytes = await mediaStorageService.downloadR2Object(key);
-        if (!hasImageSignature(bytes, contentType)) return res.status(400).json({ error: 'Banner file contents do not match its image type' });
-      }
-      // Listing photos: too small or too blurry is refused (the browser checks the same first).
-      if (category === 'listing-photos') {
-        const problem = await photoProblem(await mediaStorageService.downloadR2Object(key));
-        if (problem) {
-          await mediaStorageService.deleteR2Object(key).catch((error) => console.warn('Refused photo could not be removed:', error.message || error));
-          return res.status(422).json({ error: problem, code: 'PHOTO_QUALITY' });
+        if (category === 'profile-banners' && !hasImageSignature(bytes, contentType)) {
+          return res.status(400).json({ error: 'Banner file contents do not match its image type' });
+        }
+        // Listing photos: too small or too blurry is refused (the browser checks the same first).
+        if (category === 'listing-photos') {
+          const problem = await photoProblem(bytes);
+          if (problem) {
+            await mediaStorageService.deleteR2Object(key).catch((error) => console.warn('Refused photo could not be removed:', error.message || error));
+            return res.status(422).json({ error: problem, code: 'PHOTO_QUALITY' });
+          }
         }
       }
+    } catch (error) {
+      console.error('Photo check failed during upload completion:', error);
+      return res.status(500).json({ error: 'Uploaded photo could not be checked. Please try again.' });
+    }
+
+    // Making the photo smaller does not decide whether it can be used, so it
+    // is queued with the copies instead of held in front of the host. A
+    // failure leaves the photo as it was uploaded (lib/photoVariants.js).
+    queuePhotoWork(`The smaller copy of ${key}`, async () => {
       const optimization = await mediaOptimizationService.optimizeStoredMediaObject(
         key,
         objectMetadata.contentType || 'image/jpeg',
@@ -174,10 +189,8 @@ router.post('/photos/upload-complete', async (req, res) => {
       if (optimization.optimized && optimization.outputContentType && optimization.outputContentType !== objectMetadata.contentType) {
         console.info(`Optimized photo upload for ${key} from ${objectMetadata.contentType || 'unknown'} to ${optimization.outputContentType} (${optimization.bytesSaved} bytes saved)`);
       }
-    } catch (error) {
-      console.error('Photo optimization failed during upload completion:', error);
-      return res.status(500).json({ error: 'Uploaded photo could not be optimized. Please try again.' });
-    }
+      return optimization;
+    });
 
     // The sizes pages show, made in the background so the first viewers do not
     // wait for them. Draft photos are private and always served whole; they
