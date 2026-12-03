@@ -83,7 +83,7 @@ export const draftTitle = (title: string | null, category: string | null) => tit
 
 // ---------- Client bookings ----------
 
-export const BOOKING_COLUMNS = 'id,listing_id,total_price,start_date,end_date,guests,status,listing:listings(id,title,location_text,listing_photos(storage_path))';
+export const BOOKING_COLUMNS = 'id,listing_id,total_price,start_date,end_date,guests,status,listing:listings(id,title,location_text,listing_photos(storage_path,created_at))';
 
 export interface ProfileBooking {
   id: string;

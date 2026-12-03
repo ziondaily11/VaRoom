@@ -18,6 +18,7 @@ import { usePresence } from '../../lib/motion/usePresence';
 import { DURATION, exitMs } from '../../lib/motion/tokens';
 import { MapLink } from '../maps/LocationCard';
 import { MarkedText, VerifiedBadge, VerifiedListingMark } from '../ui/VerifiedMarks';
+import { coverPhoto } from '../../lib/listings/photoOrder';
 
 // A client's booking, whatever its status: a header that says where it stands
 // (approved, waiting for the host, declined, cancelled, expired, complete),
@@ -172,7 +173,7 @@ export default function BookingDetail({ booking, viewerName, reviewed, actions }
   const client = getSupabaseClient();
   const listing = booking.listing || {};
   const host = booking.host || {};
-  const photo = (listing.listing_photos || []).find((item) => item && item.storage_path);
+  const photo = coverPhoto(listing.listing_photos);
   const photoUrl = photo ? resolveStoredPhotoUrl(photo.storage_path, 'listing-photos', client, PHOTO_WIDTH.thumb) : null;
   const avatarUrl = resolveAvatarUrl(host.avatar_url, client);
   const title = listing.title || 'Listing';

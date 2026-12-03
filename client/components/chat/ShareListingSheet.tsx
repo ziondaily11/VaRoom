@@ -5,6 +5,7 @@ import type { ChatListingSummary } from '../../lib/chatCache';
 import { cachedImageUrl, listingVideo, type ChatApi, type ListingVideo } from '../../lib/chat/chatMedia';
 import { getSupabaseClient } from '../../lib/supabase/client';
 import { filterShareListings, hostListings, submitThenClose } from '../../lib/chat/sheets';
+import { coverPhoto } from '../../lib/listings/photoOrder';
 
 // Host "Share listings" dialog, centred over the conversation: the host's
 // listings as tiles (photo or video, title and location over it), picked
@@ -17,7 +18,7 @@ export function ListingTile({ listing, selected, api, onToggle }: {
   api: ChatApi;
   onToggle: () => void;
 }) {
-  const photo = listing.listing_photos && listing.listing_photos[0];
+  const photo = coverPhoto(listing.listing_photos);
   const client = getSupabaseClient();
   const fallbackUrl = photo && client ? client.storage.from('listing-photos').getPublicUrl(photo.storage_path).data.publicUrl : '';
   const [photoUrl, setPhotoUrl] = useState(fallbackUrl);

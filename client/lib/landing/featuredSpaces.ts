@@ -194,6 +194,7 @@ async function fetchNicheListings(client: SupabaseClient, niche: SpaceNiche, now
   const { data, error, count } = await client
     .from('listings')
     .select(SELECT, { count: 'exact' })
+    .order('created_at', { referencedTable: 'listing_photos' })
     .in('category', niche.categories)
     .eq('moderation_status', 'active')
     .eq('availability_status', 'available')

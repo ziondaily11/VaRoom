@@ -19,6 +19,7 @@ import { useClientBookings } from './useClientBookings';
 import { useBookingActions } from './useBookingActions';
 import { markOpenedFromList, usePhoneLayout } from './usePhoneLayout';
 import { VerifiedBadge, VerifiedListingMark } from '../ui/VerifiedMarks';
+import { coverPhoto } from '../../lib/listings/photoOrder';
 
 // The client's Bookings (migrated from legacy-pages/bookings.html): Upcoming
 // (approved stays still to come and requests awaiting approval), Past and
@@ -66,7 +67,7 @@ function BookingCard({ booking, tab, reviewed, now, onCancel, onReview, onMessag
   const client = getSupabaseClient();
   const listing = booking.listing || {};
   const host = booking.host || {};
-  const photo = (listing.listing_photos || [])[0];
+  const photo = coverPhoto(listing.listing_photos);
   const photoUrl = photo && photo.storage_path ? resolveStoredPhotoUrl(photo.storage_path, 'listing-photos', client, PHOTO_WIDTH.thumb) : null;
   const avatarUrl = resolveAvatarUrl(host.avatar_url, client);
   const canReview = tab === 'past' && endMoment(booking) < now;

@@ -312,7 +312,7 @@ async function loadEditListing(client: SupabaseClient, hostId: string, id: strin
   const [listingResult, detailsResult, photosResult] = await Promise.all([
     client.from('listings').select('*, listing_locations(latitude, longitude, place_id, formatted_address)').eq('id', id).eq('host_id', hostId).maybeSingle(),
     client.from('listing_booking_details').select('*').eq('listing_id', id).maybeSingle(),
-    client.from('listing_photos').select('storage_path').eq('listing_id', id),
+    client.from('listing_photos').select('storage_path').eq('listing_id', id).order('created_at'),
   ]);
   if (listingResult.error) throw listingResult.error;
   if (!listingResult.data) throw new Error('This listing could not be found or is not yours to edit.');

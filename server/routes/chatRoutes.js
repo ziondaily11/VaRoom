@@ -92,6 +92,7 @@ router.get('/chat/listings', async (req, res) => {
     const { data, error } = await supabaseAdmin
       .from('listings')
       .select('id,title,location_text,listing_photos(storage_path)')
+      .order('created_at', { referencedTable: 'listing_photos' })
       .eq('host_id', user.id)
       .order('created_at', { ascending: false });
     if (error) throw error;
@@ -343,6 +344,7 @@ router.get('/chat/conversations/:conversationId/messages', async (req, res) => {
       const listingResult = await supabaseAdmin
         .from('listings')
         .select(CHAT_LISTING_COLUMNS)
+        .order('created_at', { referencedTable: 'listing_photos' })
         .in('id', listingIds);
       if (listingResult.error) throw listingResult.error;
       listingsById = Object.fromEntries((listingResult.data || []).map((listing) => [listing.id, listing]));

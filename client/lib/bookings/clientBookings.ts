@@ -7,7 +7,7 @@ import { startListingChat } from '../chat/startChat';
 // from legacy-pages/bookings.html and booking-approved.html.
 
 export const CLIENT_BOOKINGS_SELECT = 'id,status,start_date,end_date,hours,start_time,end_time,lease_start_date,lease_months,guest_count,event_type,event_notes,total_price,price_unit,created_at,'
-  + 'listing:listings(id,title,location_text,rights_verified,listing_photos(storage_path)),'
+  + 'listing:listings(id,title,location_text,rights_verified,listing_photos(storage_path,created_at)),'
   + 'host:profiles!bookings_host_id_fkey(id,full_name,avatar_url,username,verified)';
 
 export const BOOKINGS_PAGE_SIZE = 8;

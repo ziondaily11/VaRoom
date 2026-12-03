@@ -5,6 +5,7 @@ import { bookingDates } from '../../lib/profile/profilePage';
 import { startsIn, type NextTripView } from '../../lib/clientHome/nextTrip';
 import { resolveStoredPhotoUrl, PHOTO_WIDTH, type PhotoWidth } from '../resolveStoredPhotoUrl';
 import styles from './NextTripCard.module.css';
+import { coverPhoto } from '../../lib/listings/photoOrder';
 
 // The body of Client Home's "Your next trip" rail card (the page draws the
 // card frame and heading, as for its other rail cards).
@@ -45,7 +46,7 @@ export default function NextTripCard({ view }: { view: NextTripView }) {
         <p className={styles.lead}>No trip booked yet. Pick up where you left off:</p>
         <div className={styles.savedGrid}>
           {view.listings.map((listing) => {
-            const path = (listing.listing_photos || []).map((item) => item.storage_path).find(Boolean) || null;
+            const path = coverPhoto(listing.listing_photos)?.storage_path || null;
             const image = photo(path, PHOTO_WIDTH.thumb);
             return (
               <Link key={listing.id} href={`/booking?listing=${encodeURIComponent(listing.id)}`} className={styles.savedTile}>

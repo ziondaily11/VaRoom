@@ -64,7 +64,7 @@ type PageResult = { data?: FeedListing[]; hasMore?: boolean; error?: Error };
 
 /** One page of the feed; a search (location or @username) returns one page only. */
 export function feedFetcher(client: SupabaseClient, userId: string, onlyMine: boolean, category: string, term: string) {
-  const listings = () => client.from('listings').select(FEED_SELECT);
+  const listings = () => client.from('listings').select(FEED_SELECT).order('created_at', { referencedTable: 'listing_photos' });
   // Discover: newest posted first (a listing back after being offline is new). The host's own: newest created.
   const order: FeedOrder = onlyMine ? 'created_at' : 'live_since';
   const newest = <Q extends { order: (column: string, options: { ascending: boolean; nullsFirst?: boolean }) => Q }>(query: Q) => query

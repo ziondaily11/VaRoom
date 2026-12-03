@@ -114,7 +114,7 @@ export const MESSAGES = {
 
 /** The listing with its host, photos and booking details; null when it doesn't exist. */
 export async function fetchBookingListing(client: SupabaseClient, listingId: string): Promise<BookingListing | null> {
-  const { data, error } = await client.from('listings').select(LISTING_SELECT).eq('id', listingId).maybeSingle();
+  const { data, error } = await client.from('listings').select(LISTING_SELECT).order('created_at', { referencedTable: 'listing_photos' }).eq('id', listingId).maybeSingle();
   if (error) throw new Error(error.message);
   return data ? withHost(data as unknown as BookingListing) : null;
 }

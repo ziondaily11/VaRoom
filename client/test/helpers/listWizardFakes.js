@@ -114,10 +114,11 @@ function fakeSupabase({ tables = {}, accessToken = 'token-1', userId = 'host-1' 
     storage: { from: () => ({ getPublicUrl: (file) => ({ data: { publicUrl: `https://cdn.test/${file}` } }) }) },
     from(table) {
       const query = {
-        table, columns: null, filters: [],
+        table, columns: null, filters: [], orders: [],
         select(columns) { query.columns = columns; return query; },
         eq(column, value) { query.filters.push([column, value]); return query; },
         in(column, value) { query.filters.push([column, value]); return query; },
+        order(column, options) { query.orders.push([column, options]); return query; },
         single: async () => answer(query),
         maybeSingle: async () => answer(query),
         then: (resolve, reject) => Promise.resolve(answer(query)).then(resolve, reject),

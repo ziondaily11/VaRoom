@@ -207,7 +207,10 @@ test('an ordinary page is untouched: no box, one request, the usual order', asyn
   await marketplace.fetchListingPage(client, search, 1, 12, new Date('2026-12-02T00:00:00Z'), []);
   assert.equal(client.queries.length, 1);
   assert.equal(client.queries[0].some(([name]) => name === 'gte' || name === 'lte'), false, 'no box when Near me is off');
-  const order = client.queries[0].filter(([name]) => name === 'order').map(([, column]) => column);
+  // The photo order is an embedded-resource order, not one of the page's row orders.
+  const order = client.queries[0]
+    .filter(([name, , options]) => name === 'order' && !(options && options.referencedTable))
+    .map(([, column]) => column);
   assert.deepEqual(order, ['tier_rank', 'live_since']);
 });
 

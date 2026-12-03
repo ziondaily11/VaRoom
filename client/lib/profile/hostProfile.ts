@@ -146,7 +146,7 @@ export async function fetchOwnProfile(client: SupabaseClient, userId: string): P
 /** The owner sees every listing; visitors only active, available ones. */
 /** A host's listings with what the listing card shows (owner: every listing; visitors: active and available). */
 export async function fetchHostCardListings(client: SupabaseClient, hostId: string, owner: boolean): Promise<MarketplaceListing[]> {
-  let query = client.from('listings').select(CARD_LISTING_COLUMNS).eq('host_id', hostId);
+  let query = client.from('listings').select(CARD_LISTING_COLUMNS).order('created_at', { referencedTable: 'listing_photos' }).eq('host_id', hostId);
   if (!owner) query = query.eq('moderation_status', 'active').eq('availability_status', 'available');
   const { data, error } = await query.order('created_at', { ascending: false }).limit(LISTING_LIMIT);
   if (error) throw new Error(error.message);
