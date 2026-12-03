@@ -152,16 +152,17 @@ router.post('/properties/:propertyId/videos/upload-init', async (req, res) => {
     }
 
     const propertyId = req.params.propertyId;
-    const { filename, mimeType, fileSize, durationSeconds } = req.body;
+    const { filename, mimeType, fileSize, durationSeconds, sourceFingerprint } = req.body;
 
     // Step 2: Validate input
     try {
-      assertAllowedKeys(req.body, ['filename', 'mimeType', 'fileSize', 'durationSeconds']);
+      assertAllowedKeys(req.body, ['filename', 'mimeType', 'fileSize', 'durationSeconds', 'sourceFingerprint']);
       uuid(propertyId, 'property id');
       text(filename, 'filename', { max: 255 });
       text(mimeType, 'mimeType', { max: 100 });
       number(fileSize, 'fileSize', { integer: true, min: 1 });
       if (durationSeconds !== undefined) number(durationSeconds, 'durationSeconds', { min: 0, max: videoEntitlement.VIDEO_MAX_DURATION_SECONDS });
+      if (sourceFingerprint !== undefined) text(sourceFingerprint, 'sourceFingerprint', { max: 300 });
     } catch (error) {
       if (error instanceof ValidationError) return res.status(400).json({ error: 'Invalid input' });
       throw error;
@@ -184,6 +185,59 @@ router.post('/properties/:propertyId/videos/upload-init', async (req, res) => {
     );
     if (!authorized) {
       return res.status(403).json({ error: ownershipError });
+    }
+
+    // Step 3b: one picked file is one video on this listing, for ever. A
+    // reload, a retry, a reopened draft or a second tab continues that upload
+    // instead of starting another one and taking another of the listing's two
+    // video places — which ended, on the third attempt, as "Property has
+    // reached maximum video limit" (docs/listing-media/PLAN.md, part A).
+    const fingerprint = typeof sourceFingerprint === 'string' ? sourceFingerprint.trim() : '';
+    if (fingerprint) {
+      const { data: known, error: knownError } = await supabaseAdmin.from('property_media')
+        .select('id,upload_id,status,storage_key,mime_type,processing_error_code')
+        .eq('property_id', propertyId).eq('host_id', user.id).eq('media_type', 'video')
+        .eq('source_fingerprint', fingerprint).is('deleted_at', null).maybeSingle();
+      if (knownError) {
+        console.error('Error looking up an earlier upload of this file:', knownError);
+        return res.status(500).json({ error: 'Unable to check this listing\'s videos' });
+      }
+      // Already in storage, and being finished or finished: nothing to send.
+      if (known && ['processing', 'ready'].includes(known.status)) {
+        return res.status(200).json({ success: true, reused: true, status: known.status, mediaId: known.id, uploadId: known.upload_id });
+      }
+      // Reserved but never finished: the same row and the same object key, with
+      // a signed URL that has not expired.
+      if (known && ['pending', 'uploading'].includes(known.status)) {
+        const uploadAuthorization = await mediaStorageService.generateR2UploadAuthorization(
+          known.storage_key, known.mime_type || mimeType, fileSize,
+        );
+        return res.status(200).json({
+          success: true, resumed: true, mediaId: known.id, uploadId: known.upload_id,
+          uploadAuthorization, expiresAt: uploadAuthorization.expiresAt,
+        });
+      }
+      if (known && known.status === 'failed') {
+        // It failed for a reason this file cannot get past: say so rather than
+        // taking the upload and ending the same way.
+        if (videoFinalization.PERMANENT_FAILURE_CODES.has(known.processing_error_code)) {
+          return res.status(422).json({
+            error: known.processing_error_code === 'too-long'
+              ? `This video is longer than ${videoEntitlement.VIDEO_MAX_DURATION_SECONDS} seconds. Trim it and upload it again.`
+              : 'This file could not be read as a video. A video recorded by a phone camera, as MP4 or MOV, works best.',
+            code: known.processing_error_code,
+          });
+        }
+        // Anything else is worth another go: the dead row stops holding its
+        // place among the listing's videos, and this file's name with it.
+        const { error: clearError } = await supabaseAdmin.from('property_media')
+          .update({ status: 'deleted', deleted_at: new Date().toISOString() })
+          .eq('id', known.id).eq('status', 'failed').is('deleted_at', null);
+        if (clearError) {
+          console.error('Error clearing a failed upload of this file:', clearError);
+          return res.status(500).json({ error: 'Unable to start this upload again' });
+        }
+      }
     }
 
     // Step 4: Check feature flags and entitlements
@@ -247,10 +301,31 @@ router.post('/properties/:propertyId/videos/upload-init', async (req, res) => {
         p_mime_type: mimeType,
         p_file_size_bytes: fileSize,
         p_max_count: videoEntitlement.VIDEO_MAX_COUNT_PER_PROPERTY,
+        // Which picked file this is, so a second upload of it is refused by the
+        // listing's unique index instead of becoming a second video.
+        p_source_fingerprint: fingerprint || null,
       }
     );
 
     if (insertError) {
+      // Two uploads of the same file at once: the listing's unique index let one
+      // through, and this is the other. It continues the one that won.
+      if (insertError.code === '23505' && fingerprint) {
+        const { data: won } = await supabaseAdmin.from('property_media')
+          .select('id,upload_id,status,storage_key,mime_type')
+          .eq('property_id', propertyId).eq('media_type', 'video')
+          .eq('source_fingerprint', fingerprint).is('deleted_at', null).maybeSingle();
+        if (won) {
+          const uploadAuthorization = ['pending', 'uploading'].includes(won.status)
+            ? await mediaStorageService.generateR2UploadAuthorization(won.storage_key, won.mime_type || mimeType, fileSize)
+            : null;
+          return res.status(200).json({
+            success: true, reused: !uploadAuthorization, resumed: Boolean(uploadAuthorization),
+            status: won.status, mediaId: won.id, uploadId: won.upload_id,
+            ...(uploadAuthorization ? { uploadAuthorization, expiresAt: uploadAuthorization.expiresAt } : {}),
+          });
+        }
+      }
       console.error('Error reserving video quota:', insertError);
       return res.status(500).json({ error: 'Failed to initialize upload' });
     }

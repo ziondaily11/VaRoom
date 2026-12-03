@@ -248,7 +248,14 @@ function pumpVideoQueue(options = {}) {
   return running;
 }
 
+/**
+ * Why a video failed for good: uploading the same file again would end the
+ * same way, so the host is told instead of being made to send it twice.
+ */
+const PERMANENT_FAILURE_CODES = new Set(['too-long', 'unreadable', 'no-duration']);
+
 module.exports = {
+  PERMANENT_FAILURE_CODES,
   finishVideo,
   drainVideoQueue,
   pumpVideoQueue,
