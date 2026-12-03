@@ -700,7 +700,7 @@ export const HOST_HOME_STYLES = `
   }
   /* Change this one value to change the Discover feed's crop. */
   .host-home-page #feed-list.discover-media-feed .media-carousel{
-    --feed-media-ratio:4 / 3;
+    --feed-media-ratio:4 / 5;
     width:calc(100% - var(--discover-content-inset)); aspect-ratio:var(--feed-media-ratio);
   }
   .host-home-page #feed-list.discover-media-feed .card-video{

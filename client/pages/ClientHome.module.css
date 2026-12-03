@@ -662,7 +662,7 @@
    the only place the crop is set — change this value to change the feed.
    Video is not cropped (.videoStage keeps its own frame). */
 .carousel {
-  --feed-media-ratio: 4 / 3;
+  --feed-media-ratio: 4 / 5;
   width: calc(100% - 8px);
   aspect-ratio: var(--feed-media-ratio);
 }

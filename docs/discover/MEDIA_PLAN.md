@@ -1,6 +1,6 @@
 # Discover feed media: keep the carousel, retire the ambient blur
 
-Status: **plan, not started.** One decision is open (§4).
+Status: **shipped** (PR #849). The open ratio decision in §4 is now **settled from production data: 4:5**, and the upload floor moved with it.
 
 ## 1. Why
 
@@ -84,7 +84,30 @@ How to read it:
 | A real portrait share (>25%) | **4:5** | Instagram's feed ratio. Much more phone screen per listing, but crops wide room shots hard. |
 | Genuinely mixed | **4:3** | The compromise, and already the fallback shape in `fallbackFrame`. |
 
-My recommendation before seeing the numbers: **4:3**. It is the shape the code already falls back to, it is kind to both orientations, and on a phone it still gives a listing most of the screen.
+My recommendation before seeing the numbers was 4:3. **The numbers said otherwise.**
+
+Measured in production on 2026-12-03, over the 34 photos that have dimensions:
+
+| | |
+|---|---|
+| portrait | **33** |
+| square-ish | 1 |
+| landscape | **0** |
+| average ratio | **0.63** (≈2:3) |
+| width: min / avg / max | 600 / 722 / **736** |
+| height: avg / max | 1151 / 1308 |
+
+The guess in the table above — "landscape dominant, rooms are shot wide" — is simply wrong for this app. Hosts shoot portrait on phones, and 722 × 1151 maxing at 736 × 1308 is the signature of WhatsApp-compressed images.
+
+**The ratio is 4:5.** It crops a 0.63 photo to 0.8, losing ~21% of its height instead of the ~53% that 4:3 was taking. 2:3 (0.667) would crop almost nothing, but makes a 620 × 930 card on desktop — more than a screen for one photo. 4:5 is the Instagram feed shape and the row this table already recommends for a real portrait share.
+
+### The crop also raised the resolution bar
+
+`object-fit: cover` scales the photo to the **stage width**, so the old letterbox (which drew a portrait photo at ~288px wide) and the crop (620px wide) are not asking for the same source. At 620 CSS px, a 2× screen wants ~1240px of width. **Zero of the 34 photos reach that**; 33 sit between 620 and 1240, one below 620.
+
+Worse, `sharp` uses `withoutEnlargement: true` ([`photoVariants.js:33`](../../server/lib/photoVariants.js)), and no photo exceeds 736px — so the `w=800` and `w=1200` variants are byte-identical to the original. The `srcset` offers nothing above 736.
+
+So the upload floor moved too, and **changed axis**: it was the longest side (1000), which a 722 × 1151 photo passes while still being too narrow for the stage. It is now the **shortest side, at 1080** — the side `cover` actually scales to, and the figure phones and Instagram produce. A 1600 × 900 photo now fails despite a long side of 1600, which is the point.
 
 ## 5. Video is the exception
 
