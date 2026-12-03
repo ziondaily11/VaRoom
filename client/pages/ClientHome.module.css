@@ -732,6 +732,28 @@
     --feed-slide-gap: 0px;
     --feed-slide-peek: 0;
   }
+
+  /* The last slide has nothing after it, so its peek would be an empty strip.
+     Park the photo against the stage's right edge instead and let the slide
+     before it peek on the left: {peek}{photo} rather than {photo}{empty}. The
+     shift is the stage's spare width, which is zero wherever nothing peeks. */
+  .carousel.atEnd .slideTrack {
+    transform: translateX(calc(-1 * var(--active, 0) * (var(--feed-slide-width) + var(--feed-slide-gap)) + 100% - var(--feed-slide-width)));
+  }
+
+  /* The photo's overlays move across with it, and the arrow that is left
+     centres in the peek, which is now on the other side. */
+  .carousel.atEnd .mediaIndex {
+    right: 0.7rem;
+  }
+
+  .carousel.atEnd .mediaDots {
+    left: calc(100% - var(--feed-slide-width) / 2);
+  }
+
+  .carousel.atEnd .previous {
+    left: max(0.65rem, calc((100% - var(--feed-slide-width) - var(--feed-slide-gap) - 34px) / 2));
+  }
 }
 
 .listingImage {
@@ -875,7 +897,7 @@
    sitting on the photo. Phones have no peek, so it stays inside the slide. */
 @media (min-width: 861px) {
   .next {
-    right: calc((100% - var(--feed-slide-width) - var(--feed-slide-gap) - 34px) / 2);
+    right: max(0.65rem, calc((100% - var(--feed-slide-width) - var(--feed-slide-gap) - 34px) / 2));
   }
 }
 
