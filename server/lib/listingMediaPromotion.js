@@ -3,6 +3,7 @@
 const supabaseDefault = require('./supabaseClient');
 const storageDefault = require('./mediaStorageService');
 const { scheduleVariants: scheduleVariantsDefault } = require('./photoVariants');
+const { IN_FLIGHT_VIDEO_STATUSES } = require('./videoEntitlement');
 
 // A photo upload goes straight from the browser to R2 right after upload-init.
 const ABANDONED_UPLOAD_MS = 2 * 60 * 1000;
@@ -47,7 +48,10 @@ async function promoteListingMedia(listingId, {
   if (mediaError) throw new Error(`Unable to load listing media: ${mediaError.message}`);
 
   for (const item of media || []) {
-    if (item.status !== 'ready') throw new Error('Listing media is not ready for publication');
+    // Still being finished: the listing cannot be published yet. Failed: nothing
+    // to promote, and the publish route has cleared it out of the way.
+    if (IN_FLIGHT_VIDEO_STATUSES.includes(item.status)) throw new Error('Listing media is not ready for publication');
+    if (item.status !== 'ready') continue;
     const changes = {};
     for (const field of ['storage_key', 'thumbnail_key']) {
       const sourceKey = item[field];

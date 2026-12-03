@@ -100,5 +100,8 @@ test('publishing skips photos the listing already has, after a reload or a reope
   // A video the server has already finished holds publishing up for nothing;
   // one still being finished is followed until a listing can go online with it.
   assert.match(page, /const already = store && store\.uploadedVideo\(file\);\s*if \(already && already\.ready\) return;/);
-  assert.match(page, /await waitForVideoReady\(token, listingId, mediaId\);/);
+  // And when the server could not finish it, the host is told that, rather
+  // than publishing stopping at the listing's own check about processing.
+  assert.match(page, /if \(!\(await waitForVideoReady\(token, listingId, mediaId\)\)\) \{\s*videoUnfinished\.current = true;/);
+  assert.match(page, /Your video could not be prepared, so the listing was not published\./);
 });

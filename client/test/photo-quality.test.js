@@ -72,7 +72,10 @@ test('the wizard: checks on picking, the minimum on the Photos step, videos only
   assert.match(page, /if \(verdict\.refused\) \{ refused\.push\(verdict\.refused\); continue; \}/);
   assert.match(page, /You can keep it or replace it\./);
   assert.match(page, /const needed = minPhotosFor\(cat === 'hotel' && state\.form\.hotelListingMode === 'table'\);/);
-  assert.match(page, /`Add at least \$\{needed\} photos \(\$\{photos\} so far\)\. Videos don't count towards this\.`/);
+  // A video shows the space on its own, so the photo minimum applies only
+  // without one; photos are welcome alongside it, up to the eight places.
+  assert.match(page, /const videos = state\.media\.mediaFiles\.filter\(isVideoFile\)\.length;/);
+  assert.match(page, /const missing = !editMode && photos < needed && !videos\s*\? `Add at least \$\{needed\} photos \(\$\{photos\} so far\), or one video\.`/);
   assert.match(page, /const videoNote = isPaidNiche\(category\) \? 'Silver and Gold listings use photos\./);
   // Picked photos go up while the host carries on, so publishing has only their rows left.
   assert.match(page, /void startMediaUploads\(kept\.filter\(\(file\) => accepted\.includes\(file\)\)\);/, 'videos go up early too');
