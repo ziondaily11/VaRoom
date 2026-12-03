@@ -50,7 +50,7 @@ export const listingCardStyles = (scope: string): string => `
   ${scope} .grid{
     --mkt-gap:16px;
     display:grid; gap:var(--mkt-gap); align-items:start;
-    grid-template-columns:repeat(auto-fill, minmax(min(280px, calc(50% - var(--mkt-gap) / 2)), 1fr));
+    grid-template-columns:repeat(auto-fill, minmax(min(var(--mkt-card-target, 280px), calc(50% - var(--mkt-gap) / 2)), 1fr));
   }
   ${scope} .grid[data-cols]{ grid-template-columns:repeat(var(--mkt-cols), minmax(0, 1fr)); }
   @media (max-width: 860px){

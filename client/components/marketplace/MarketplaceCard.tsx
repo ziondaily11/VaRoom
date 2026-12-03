@@ -65,6 +65,8 @@ interface Props {
   owner?: CardOwnerControls;
   /** How far it is from the viewer ("~5 km away"), when they have shared where they are. */
   distance?: string | null;
+  /** Picked out on the Marketplace map: this is the place whose marker was chosen. */
+  chosen?: boolean;
 }
 
 /** One photo slide, with its own loading and failure states. */
@@ -87,7 +89,7 @@ function CardPhoto({ url, alt, fallback, eager }: { url: string; alt: string; fa
   );
 }
 
-export default function MarketplaceCard({ listing, saved, token, onOpen, onSave, owner, distance = null }: Props) {
+export default function MarketplaceCard({ listing, saved, token, onOpen, onSave, owner, distance = null, chosen = false }: Props) {
   const mediaRef = useRef<HTMLDivElement>(null);
   const slidesRef = useRef<HTMLDivElement>(null);
   const [slide, setSlide] = useState(0);
@@ -172,7 +174,7 @@ export default function MarketplaceCard({ listing, saved, token, onOpen, onSave,
 
   return (
     <div
-      className={owner ? 'card has-owner' : 'card'}
+      className={`card${owner ? ' has-owner' : ''}${chosen ? ' is-chosen' : ''}`}
       data-listing-id={listing.id}
       tabIndex={0}
       role="link"

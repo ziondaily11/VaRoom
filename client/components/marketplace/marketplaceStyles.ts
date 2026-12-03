@@ -16,6 +16,7 @@
 
 import { listingCardStyles } from '../listings/listingCardStyles';
 import { pagerStyles } from '../ui/Pager';
+import { MAP_CARD_TARGET } from './useCardGrid';
 import { buildStateStyles } from '../BuildState';
 
 export const MARKETPLACE_STYLES = `
@@ -124,6 +125,81 @@ export const MARKETPLACE_STYLES = `
   .marketplace-page .grid.is-revealing > .card{ animation:mkt-rise var(--motion-standard,250ms) var(--ease-out,ease) both; }
   ${Array.from({ length: 12 }, (_, index) => `.marketplace-page .grid.is-revealing > .card:nth-child(${index + 1}){ animation-delay:${index * 30}ms; }`).join('\n  ')}
   @keyframes mkt-rise{ from{ opacity:0; transform:translateY(8px); } to{ opacity:1; transform:none; } }
+
+  /* ---------- The map, beside the results ---------- */
+  /* The key is offered from 1100px up, where a map and two columns of the
+     ordinary card both fit beside the shell's rail. Below that the list stands
+     exactly as it always has, and Near me keeps its own row there. */
+  .marketplace-page .mkt-view-key{ display:none; }
+  .marketplace-page .mkt-spot{ display:flex; align-items:center; gap:10px; margin:0 0 .8rem; font-size:.85rem; font-weight:600; }
+  .marketplace-page .mkt-map-col{ display:none; }
+  /* A chosen marker's place, picked out among the cards. An outline, because
+     the global dark theme overrides a card's border and shadow with !important. */
+  .marketplace-page .card.is-chosen{ outline:2px solid var(--red); outline-offset:2px; }
+
+  @media (min-width:1100px){
+    .marketplace-page .mkt-view-key{ display:inline-flex; flex:none; gap:4px; padding:4px; border-radius:999px; background:var(--soft); }
+    .marketplace-page .mkt-view-key button{
+      display:inline-flex; align-items:center; gap:7px; height:34px; padding:0 16px; border:0; border-radius:999px;
+      background:none; color:var(--muted); font-size:.84rem; font-weight:600;
+      transition:background var(--motion-micro,150ms) var(--ease-out,ease), color var(--motion-micro,150ms) var(--ease-out,ease);
+    }
+    .marketplace-page .mkt-view-key button.is-on{ background:var(--red); color:#FFFFFF; }
+    .marketplace-page .mkt-view-key button:focus-visible{ outline:2px solid var(--red); outline-offset:2px; }
+    /* Near me is the map's own control at these widths, so its row goes. */
+    .marketplace-page.can-map .mkt-near{ display:none; }
+
+    /* The split: the map takes the room, the cards keep their own scroll. */
+    .marketplace-page.map-open .mkt-body{ display:flex; gap:16px; padding:16px clamp(16px, 2.5vw, 32px) 0; overflow:hidden; }
+    .marketplace-page.map-open .mkt-map-col{
+      display:block; position:relative; flex:1 1 auto; min-width:0; margin-bottom:16px;
+      border-radius:14px; overflow:hidden; border:1px solid var(--line); background:var(--soft);
+    }
+    .marketplace-page.map-open .results-col{
+      flex:0 0 clamp(420px, 34vw, 560px); padding:0 0 32px; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain;
+    }
+    /* The same card, narrower, so the rail holds two of them. */
+    .marketplace-page.map-open .grid{ --mkt-card-target:${MAP_CARD_TARGET}px; }
+  }
+
+  /* The map and its furniture. The element Google is given is always a leaf;
+     everything here is a sibling of it. */
+  .marketplace-page .mkt-map{ position:absolute; inset:0; }
+  .marketplace-page .mkt-map-live{ position:absolute; inset:0; opacity:0; transition:opacity var(--motion-standard,250ms) var(--ease-out,ease); }
+  .marketplace-page .mkt-map-live.is-live{ opacity:1; }
+  .marketplace-page .mkt-map-cats{
+    position:absolute; left:12px; right:12px; top:12px; z-index:2; padding:7px; border-radius:12px;
+    background:color-mix(in srgb, var(--paper) 88%, transparent); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);
+    box-shadow:0 2px 10px rgba(26,18,16,.14);
+  }
+  .marketplace-page .mkt-map-near{ position:absolute; right:12px; bottom:12px; z-index:2; display:flex; align-items:center; gap:8px; }
+  .marketplace-page .mkt-map-note{
+    max-width:250px; padding:7px 12px; border-radius:999px; font-size:.72rem; font-weight:600; color:var(--ink);
+    background:color-mix(in srgb, var(--paper) 90%, transparent); box-shadow:0 1px 6px rgba(26,18,16,.14);
+  }
+  .marketplace-page .mkt-map-note:empty{ display:none; }
+  .marketplace-page .mkt-locate{
+    width:46px; height:46px; display:grid; place-items:center; border:0; border-radius:50%;
+    background:var(--card); color:var(--ink); box-shadow:0 2px 10px rgba(26,18,16,.22);
+    transition:transform var(--motion-press,120ms) var(--ease-out,ease);
+  }
+  .marketplace-page .mkt-locate.is-on{ color:var(--red); }
+  .marketplace-page .mkt-locate:disabled{ opacity:.6; cursor:progress; }
+  .marketplace-page .mkt-locate:not(:disabled):active{ transform:scale(var(--press-scale,.97)); }
+
+  /* The markers. Google moves the pane they sit in; each one's place inside it
+     is written straight onto the node, so panning costs no React render. */
+  .marketplace-page .mkt-pin{
+    position:absolute; top:0; left:0; height:30px; padding:0 12px; border-radius:999px; white-space:nowrap;
+    border:1.5px solid var(--line-strong); background:var(--card); color:var(--ink); font-size:.78rem; font-weight:700;
+    box-shadow:0 2px 8px rgba(26,18,16,.22);
+  }
+  .marketplace-page .mkt-pin.is-many{ background:var(--ink); border-color:var(--ink); color:var(--paper); }
+  .marketplace-page .mkt-pin.is-on{ background:var(--red); border-color:var(--red); color:#FFFFFF; }
+  .marketplace-page .mkt-pin:focus-visible{ outline:2px solid var(--red); outline-offset:2px; }
+  /* The viewer's own position: a dot, never a marker. */
+  .marketplace-page .mkt-map-you{ position:absolute; top:0; left:0; width:54px; height:54px; border-radius:50%; background:rgba(42,112,196,.16); display:grid; place-items:center; pointer-events:none; }
+  .marketplace-page .mkt-map-you span{ width:16px; height:16px; border-radius:50%; background:#2A70C4; border:2.5px solid #FFFFFF; box-shadow:0 1px 4px rgba(0,0,0,.3); }
 
   /* ---------- Laptops: the header stays, the listings scroll ---------- */
   @media (min-width:861px){
