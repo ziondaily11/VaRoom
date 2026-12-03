@@ -34,6 +34,9 @@ async function withServer(options, run) {
   let savedDuration = null;
   let finalizations = 0;
   let finalizationFilters = null;
+  const reservations = [];
+  const fingerprintLookups = [];
+  const clearedRows = [];
   let storedBytes = null;
   let finalization = Promise.resolve();
   const mediaRecord = {
@@ -63,6 +66,7 @@ async function withServer(options, run) {
       return { data: [{ ...mediaRecord, status: 'processing' }], error: null };
     }
     assert.equal(name, 'reserve_property_video_upload');
+    reservations.push(params);
     if (reservedCount >= params.p_max_count) return { data: [{ reserved: false, current_count: reservedCount }], error: null };
     reservedCount += 1;
     expectedMediaId = params.p_media_id;
@@ -119,6 +123,8 @@ async function withServer(options, run) {
       update(values) {
         this.mode = 'update';
         this.updateValues = values;
+        // An upload cleared out of the way so the same file can be sent again.
+        if (values && values.status === 'deleted') clearedRows.push(values);
         return this;
       },
       single() {
@@ -136,6 +142,16 @@ async function withServer(options, run) {
         });
       },
       maybeSingle() {
+        // "Has this listing already got this picked file?" (upload-init).
+        if (this.filters.source_fingerprint) {
+          fingerprintLookups.push(this.filters.source_fingerprint);
+          return Promise.resolve({
+            data: options.earlierUpload
+              ? { ...mediaRecord, status: 'pending', ...options.earlierUpload }
+              : null,
+            error: null,
+          });
+        }
         const currentRecord = { ...mediaRecord, status: recordStatus };
         // A plain read (the route that says how far an upload has got).
         if (this.mode === 'media') {
@@ -245,6 +261,9 @@ async function withServer(options, run) {
       get finalizations() { return finalizations; },
       get finalizationFilters() { return finalizationFilters; },
       get storedBytes() { return storedBytes; },
+      reservations,
+      fingerprintLookups,
+      clearedRows,
       /** The background work the request handed off, once it is done. */
       settled: () => finalization,
     });
@@ -487,4 +506,94 @@ test('video deletion cannot remove an upload while finalization is processing', 
     await state.settled();
     assert.equal(state.recordStatus, 'ready');
   });
+});
+
+// ---------- One picked file is one video on the listing ----------
+
+const FINGERPRINT = 'clip.mp4|100|1764700000000';
+const identifiedBody = (extra = {}) => ({ ...initBody(30), sourceFingerprint: FINGERPRINT, ...extra });
+
+test('a video already being finished, or finished, is not uploaded again', async () => {
+  for (const status of ['processing', 'ready']) {
+    await withServer({ earlierUpload: { status } }, async ({ send, reservations, fingerprintLookups }) => {
+      const answer = await send(`/properties/${propertyId}/videos/upload-init`, identifiedBody());
+      assert.equal(answer.status, 200, status);
+      assert.equal(answer.body.reused, true);
+      assert.equal(answer.body.status, status);
+      assert.equal(answer.body.mediaId, mediaId, 'the video the listing already has');
+      assert.equal(answer.body.uploadAuthorization, undefined, 'nothing to send');
+      assert.deepEqual(fingerprintLookups, [FINGERPRINT]);
+      assert.equal(reservations.length, 0, 'it takes no further video place');
+    });
+  }
+});
+
+test('an upload that never finished is continued: the same video, a signed URL that has not expired', async () => {
+  await withServer({ earlierUpload: { status: 'pending' } }, async ({ send, reservations }) => {
+    const answer = await send(`/properties/${propertyId}/videos/upload-init`, identifiedBody());
+    assert.equal(answer.status, 200);
+    assert.equal(answer.body.resumed, true);
+    assert.equal(answer.body.mediaId, mediaId);
+    assert.equal(answer.body.uploadId, uploadId, 'completion still matches the row');
+    assert.ok(answer.body.uploadAuthorization.uploadUrl);
+    assert.equal(reservations.length, 0);
+  });
+});
+
+test('a video that failed for a reason this file cannot get past is refused, not uploaded again', async () => {
+  await withServer({ earlierUpload: { status: 'failed', processing_error_code: 'too-long' } },
+    async ({ send, reservations, clearedRows }) => {
+      const answer = await send(`/properties/${propertyId}/videos/upload-init`, identifiedBody());
+      assert.equal(answer.status, 422);
+      assert.equal(answer.body.code, 'too-long');
+      assert.match(answer.body.error, /longer than 90 seconds/);
+      assert.equal(reservations.length, 0);
+      assert.equal(clearedRows.length, 0, 'the record stays, so the reason survives');
+    });
+  await withServer({ earlierUpload: { status: 'failed', processing_error_code: 'unreadable' } }, async ({ send }) => {
+    const answer = await send(`/properties/${propertyId}/videos/upload-init`, identifiedBody());
+    assert.equal(answer.status, 422);
+    assert.match(answer.body.error, /could not be read as a video/);
+  });
+});
+
+test('a video that failed for a reason worth another go is cleared, and the file goes up again', async () => {
+  for (const code of ['storage', 'transcode', 'database', 'abandoned', null]) {
+    await withServer({ earlierUpload: { status: 'failed', processing_error_code: code } },
+      async ({ send, reservations, clearedRows }) => {
+        const answer = await send(`/properties/${propertyId}/videos/upload-init`, identifiedBody());
+        assert.equal(answer.status, 200, String(code));
+        assert.ok(answer.body.uploadAuthorization.uploadUrl, 'a new upload');
+        assert.equal(clearedRows.length, 1, 'the dead row stops holding its place');
+        assert.equal(reservations.length, 1);
+      });
+  }
+});
+
+test('the reservation is told which picked file it is, and an upload without one still works', async () => {
+  await withServer({}, async ({ send, reservations }) => {
+    assert.equal((await send(`/properties/${propertyId}/videos/upload-init`, identifiedBody())).status, 200);
+    assert.equal(reservations[0].p_source_fingerprint, FINGERPRINT);
+  });
+  // An older browser, or any caller that does not send one: nothing is looked up.
+  await withServer({}, async ({ send, reservations, fingerprintLookups }) => {
+    assert.equal((await send(`/properties/${propertyId}/videos/upload-init`, initBody(30))).status, 200);
+    assert.deepEqual(fingerprintLookups, []);
+    assert.equal(reservations[0].p_source_fingerprint, null);
+  });
+});
+
+test('the listing, not the browser, decides a video is already there', () => {
+  const read = (...parts) => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', ...parts), 'utf8');
+  // The index that makes it true however many tabs, retries or reloads there are.
+  const migration = read('migrations', '20261203_000113_durable_listing_media.sql');
+  assert.match(migration, /create unique index if not exists property_media_listing_fingerprint_key/);
+  // Reserved with the row, so two uploads of one file cannot both get a place.
+  const reservation = read('migrations', '20261203_000114_video_upload_records_its_file.sql');
+  assert.match(reservation, /nullif\(p_source_fingerprint, ''\)/);
+  assert.match(reservation, /drop function if exists public\.reserve_property_video_upload\(uuid, uuid, uuid, text, text, text, text, text, bigint, integer\);/,
+    'only one reservation function is left');
+  // And the browser sends what it picked.
+  assert.match(read('..', 'client', 'lib', 'listWizard', 'api.ts'), /sourceFingerprint: fileFingerprint\(file\),/);
+  assert.match(read('..', 'client', 'lib', 'listWizard', 'api.ts'), /if \(init\.reused\) return mediaId;/);
 });

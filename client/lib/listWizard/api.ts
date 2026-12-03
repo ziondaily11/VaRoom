@@ -301,11 +301,20 @@ export async function uploadListingVideo(token: string, file: File, listingId: s
   const base = `/api/properties/${encodeURIComponent(listingId)}/videos`;
   const initResponse = await fetch(`${base}/upload-init`, {
     method: 'POST', headers: jsonHeaders(token),
-    body: JSON.stringify({ filename: file.name, mimeType: file.type, fileSize: file.size, durationSeconds }),
+    // Which file this is: the listing keeps one video per picked file, so a
+    // reload, a retry or a reopened draft continues this upload rather than
+    // sending the same video again as a second one.
+    body: JSON.stringify({
+      filename: file.name, mimeType: file.type, fileSize: file.size, durationSeconds,
+      sourceFingerprint: fileFingerprint(file),
+    }),
   });
   const init = await readJson(initResponse);
   if (!initResponse.ok) throw new Error(errorText(init, 'Video upload could not start.'));
   const mediaId = String(init.mediaId || '');
+  // The listing already has these bytes, and the server is finishing them or
+  // has finished them: there is nothing to send or to finalize.
+  if (init.reused) return mediaId;
   const authorization = (init.uploadAuthorization || {}) as { uploadUrl?: string; contentType?: string };
   if (!authorization.uploadUrl) throw new Error('Video upload did not return a signed storage URL.');
   const uploadResponse = await fetch(authorization.uploadUrl, { method: 'PUT', headers: { 'Content-Type': authorization.contentType || file.type }, body: file });
@@ -390,7 +399,8 @@ export async function deleteListingVideo(token: string, listingId: string, media
 }
 
 /** The picked photo as saved on listing_photos.source_fingerprint: the same after a reload or a reopened draft. */
-export const photoFingerprint = (file: File) => `${file.name}|${file.size}|${file.lastModified}`;
+/** Which file the host picked, as the listing records it for a photo and a video alike. */
+export const fileFingerprint = (file: File) => `${file.name}|${file.size}|${file.lastModified}`;
 
 /** The photos the listing already has, so a retry skips them (none if unreadable: the database still refuses a repeat). */
 export async function listingPhotoFingerprints(client: SupabaseClient, listingId: string): Promise<Set<string>> {
@@ -414,7 +424,7 @@ export async function putListingPhoto(client: SupabaseClient, hostId: string, pi
   const path = `${hostId}/${listingId}/${Date.now()}_${index}_${sanitizeFilename(file.name)}`;
   const { data, error } = await client.storage.from('listing-photos').upload(path, file, { upsert: false });
   if (error || !data) throw error || new Error('Photo upload failed');
-  return { key: data.path, width, height, fingerprint: photoFingerprint(picked) };
+  return { key: data.path, width, height, fingerprint: fileFingerprint(picked) };
 }
 
 /**

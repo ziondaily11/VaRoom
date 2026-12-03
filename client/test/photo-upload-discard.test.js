@@ -70,7 +70,7 @@ test('each photo row carries the picked file, so the same photo is saved once pe
   const { fetch, calls } = fakeFetch({});
   const api = wizardApi(fetch);
   const picked = { name: 'room.jpg', type: 'image/jpeg', size: 100, lastModified: 7 };
-  assert.equal(api.photoFingerprint(picked), 'room.jpg|100|7', 'the picked file, not the shrunk copy');
+  assert.equal(api.fileFingerprint(picked), 'room.jpg|100|7', 'the picked file, not the shrunk copy');
   const inserted = [];
   const client = (rowError) => ({
     ...session,
@@ -91,7 +91,7 @@ test('publishing skips photos the listing already has, after a reload or a reope
   assert.deepEqual([...await api.listingPhotoFingerprints(rows({ data: [{ source_fingerprint: 'a|1|1' }, { source_fingerprint: null }], error: null }), 'listing-1')], ['a|1|1']);
   assert.equal((await api.listingPhotoFingerprints(rows({ data: null, error: { message: 'down' } }), 'listing-1')).size, 0, 'unreadable: upload, the database refuses a repeat');
   const page = require('node:fs').readFileSync(path.join(root, 'pages', 'list.tsx'), 'utf8');
-  assert.match(page, /const onListing = await listingPhotoFingerprints\(client, listingId\);\s*files\.forEach\(\(file\) => \{ if \(!isVideoFile\(file\) && onListing\.has\(photoFingerprint\(file\)\)\) uploadedMedia\.current\.add\(file\); \}\);/);
+  assert.match(page, /const onListing = await listingPhotoFingerprints\(client, listingId\);\s*files\.forEach\(\(file\) => \{ if \(!isVideoFile\(file\) && onListing\.has\(fileFingerprint\(file\)\)\) uploadedMedia\.current\.add\(file\); \}\);/);
   // And what went up while the host worked is known before the rest goes up.
   assert.match(page, /if \(store\) await store\.settled\(\);/, 'what went up early is known before the rest goes up');
   assert.match(page, /const \{ uploadedCount, failedCount \} = await uploadPendingMedia\(files, uploadedMedia\.current,/);
