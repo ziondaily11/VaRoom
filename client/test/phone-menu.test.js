@@ -83,7 +83,7 @@ test('every page gets the hamburger; detail screens keep only their back arrow',
   const placed = {
     'pages/marketplace.tsx': /<div className="mkt-heading">\s*<MenuButton \/>/,
     'components/profile/ProfileTopbar.tsx': /<MenuButton \/>\s*<div className="topbar-spacer" \/>/,
-    'components/hostProfile/ProfileHero.tsx': /<div className="host-profile-hero-top">\s*<MenuButton \/>/,
+    'components/hostProfile/ProfileBanner.tsx': /<div className="profile-banner-menu"><MenuButton \/><\/div>/,
     'components/calendar/CalendarHeader.tsx': /<div className="vc-head-date">\s*<MenuButton \/>/,
     'components/analytics/Analytics.tsx': /<div className="va-hello-row">\s*<MenuButton \/>/,
     'components/listWizard/StepFrame.tsx': /<div className="wz-progress-title"><MenuButton \/>/,
