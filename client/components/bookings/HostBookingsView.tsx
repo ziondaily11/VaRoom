@@ -23,6 +23,7 @@ import { startBookingChat } from '../../lib/chat/startChat';
 import { useWorkspace } from '../../lib/team/team';
 import { MessageIcon } from './BookingIcons';
 import { eventLabel } from '../../lib/booking/eventTypes';
+import { orderedPhotos } from '../../lib/listings/photoOrder';
 
 // The host's Bookings (migrated from legacy-pages/bookings.html): requests by
 // status for a month, approve / decline, the request detail in the right rail
@@ -108,7 +109,7 @@ function ListingVideoElement({ video, className }: { video: ListingVideo; classN
 }
 
 function photoOf(booking: HostBooking): string | null {
-  const photos = (booking.listing && booking.listing.listing_photos) || [];
+  const photos = orderedPhotos(booking.listing && booking.listing.listing_photos);
   return photos.length && photos[0].storage_path ? resolveStoredPhotoUrl(photos[0].storage_path, 'listing-photos', getSupabaseClient(), PHOTO_WIDTH.thumb) : null;
 }
 

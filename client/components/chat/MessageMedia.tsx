@@ -5,6 +5,7 @@ import type { ChatListingSummary } from '../../lib/chatCache';
 import { attachmentUrl, cachedImageUrl, listingVideo, type ChatApi, type ListingVideo } from '../../lib/chat/chatMedia';
 import { listingPriceText, listingSubtitle } from '../../lib/chat/listingEnquiry';
 import { photoMaxWidth, swipeStep, viewerKeyStep } from '../../lib/chat/photoAlbums';
+import { coverPhoto } from '../../lib/listings/photoOrder';
 
 // Media message parts, ported from public/js/chat-data.js messageRow: same
 // classes as legacy so chats.css styles them unchanged.
@@ -227,7 +228,7 @@ function listingPhotoUrl(storagePath: string): string {
 // Elie's search results use it too; `verified` marks a GPS-verified listing.
 export function ListingEnquiryCard({ listing, compact = false, verified = false }: { listing: ChatListingSummary; compact?: boolean; verified?: boolean }) {
   const router = useRouter();
-  const photo = listing.listing_photos && listing.listing_photos[0];
+  const photo = coverPhoto(listing.listing_photos);
   const fallbackUrl = photo ? listingPhotoUrl(photo.storage_path) : '';
   const [photoUrl, setPhotoUrl] = useState(fallbackUrl);
   useEffect(() => {
@@ -272,7 +273,7 @@ export function ListingEnquiryCard({ listing, compact = false, verified = false 
 /** A shared listing: photo (or its video), title, "location · category"; opens the booking page. */
 export function ListingCard({ listing, api, meta }: { listing: ChatListingSummary; api: ChatApi; meta: React.ReactNode }) {
   const router = useRouter();
-  const photo = listing.listing_photos && listing.listing_photos[0];
+  const photo = coverPhoto(listing.listing_photos);
   const fallbackUrl = photo ? listingPhotoUrl(photo.storage_path) : '';
   const [photoUrl, setPhotoUrl] = useState(fallbackUrl);
   const [video, setVideo] = useState<ListingVideo | null>(null);

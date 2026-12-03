@@ -26,7 +26,7 @@ export function listingSubtitle(listing: ChatListingSummary): string {
 /** The listing to ask about, from the Marketplace's public listing data (null when unavailable). */
 export async function loadEnquiryListing(client: SupabaseClient | null, listingId: string): Promise<ChatListingSummary | null> {
   if (!client) return null;
-  const { data, error } = await client.from('listings').select(ENQUIRY_LISTING_SELECT).eq('id', listingId).maybeSingle();
+  const { data, error } = await client.from('listings').select(ENQUIRY_LISTING_SELECT).order('created_at', { referencedTable: 'listing_photos' }).eq('id', listingId).maybeSingle();
   if (error || !data) return null;
   return data as unknown as ChatListingSummary;
 }

@@ -132,7 +132,8 @@ test('approving a rental on a live listing offers to mark one unit; never for st
   assert.equal(hb.markAfterApproval(lease({ category: 'property', listing_purpose: 'sale' })), null);
   assert.equal(hb.markAfterApproval(lease({ category: 'property', availability_status: 'rented' })), null);
   assert.equal(hb.markAfterApproval(lease({ category: 'property', availability_status: 'paused' })), null);
-  assert.match(hb.HOST_BOOKINGS_SELECT, /listing:listings\(id,title,location_text,category,listing_purpose,availability_status,listing_photos\(storage_path\),listing_booking_details\(units_available,listing_purpose\)\)/);
+  // listing_photos carries created_at so the cover is the host's first picked photo (lib/listings/photoOrder.ts).
+  assert.match(hb.HOST_BOOKINGS_SELECT, /listing:listings\(id,title,location_text,category,listing_purpose,availability_status,listing_photos\(storage_path,created_at\),listing_booking_details\(units_available,listing_purpose\)\)/);
   const view = read('components', 'bookings', 'HostBookingsView.tsx');
   assert.match(view, /const offer = decision === 'approve' \? markAfterApproval\(booking\) : null;/);
   assert.match(view, /cancelLabel="Not now"/);

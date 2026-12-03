@@ -10,6 +10,7 @@ import {
 } from './marketplaceIcons';
 import { isMarkedStatus, statusLabel } from '../../lib/listings/listingAction';
 import { MarkedText, VerifiedListingMark } from '../ui/VerifiedMarks';
+import { orderedPhotos } from '../../lib/listings/photoOrder';
 
 // One Marketplace listing card: a full-bleed photo (or the listing's muted
 // looping video once the card is near the viewport), a category tag, and a
@@ -119,7 +120,7 @@ export default function MarketplaceCard({ listing, saved, token, onOpen, onSave,
   const label = categoryLabel(listing.category);
   const href = (owner && owner.href) || `/booking?listing=${listing.id}`;
   const client = getSupabaseClient();
-  const photoUrls = (listing.listing_photos || [])
+  const photoUrls = orderedPhotos(listing.listing_photos)
     .filter((item) => item && item.storage_path)
     .map((item) => resolveStoredPhotoUrl(item.storage_path, 'listing-photos', client, PHOTO_WIDTH.card))
     .filter((url): url is string => Boolean(url));

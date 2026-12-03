@@ -173,6 +173,7 @@ async function persistReply(conversation, { reply, alternativeListingIds }, corr
     const { data: listings, error } = await supabaseAdmin
       .from('listings')
       .select(LISTING_COLUMNS)
+      .order('created_at', { referencedTable: 'listing_photos' })
       .eq('host_id', conversation.host_id)
       .in('id', alternativeListingIds);
     if (error) {

@@ -316,7 +316,7 @@ async function groupedPage(offset: number, size: number, groups: { match: string
 async function pageRows(client: SupabaseClient, ids: string[], filtersDetails: boolean): Promise<MarketplaceListing[]> {
   if (!ids.length) return [];
   const columns = filtersDetails ? withInner(MARKETPLACE_SELECT) : MARKETPLACE_SELECT;
-  const { data, error } = await client.from('listings').select(columns).in('id', ids);
+  const { data, error } = await client.from('listings').select(columns).order('created_at', { referencedTable: 'listing_photos' }).in('id', ids);
   if (error) throw error;
   const rows = (data || []) as unknown as MarketplaceListing[];
   const order = new Map(ids.map((id, index) => [id, index]));
@@ -378,6 +378,7 @@ function listingRowsFrom(client: SupabaseClient, search: MarketplaceSearch, size
       .from('listings')
       // A filter on the details row (a drill-down step, or guests) must narrow the listings themselves, so it joins them (!inner).
       .select(filtersDetails ? withInner(columns) : columns, head ? { count: 'exact', head } : { count: 'exact' })
+      .order('created_at', { referencedTable: 'listing_photos' })
       .range(start, start + rows - 1)
       .eq('moderation_status', 'active')
       .eq('availability_status', 'available')

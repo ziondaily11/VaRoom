@@ -849,6 +849,7 @@ export default function ClientHome() {
     if (!client) throw new Error('Supabase is unavailable.');
     const listingQuery = () => {
       let query = client.from('listings').select(select)
+        .order('created_at', { referencedTable: 'listing_photos' })
         .eq('moderation_status', 'active').eq('availability_status', 'available')
         // Online only (a host would otherwise see their own offline listings here).
         .gt('live_until', new Date().toISOString());
