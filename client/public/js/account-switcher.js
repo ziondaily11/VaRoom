@@ -12,6 +12,7 @@
   var STORAGE_KEY = 'varoom_linked_accounts';
   var MEMBERSHIP_SYNC_KEY = 'varoom_linked_accounts_membership_updated';
   var MAX_LINKED_ACCOUNTS = 3;
+  var ACCOUNT_LIMIT_MESSAGE = 'Account limit reached (3/3), counting linked accounts not signed in on this browser. Remove one where it’s signed in, then try again.';
   var sessionWriteVersions = Object.create(null);
   var linkedAccounts = [];
   var membershipUserId = null;
@@ -20,8 +21,17 @@
   var membershipInFlight = null;
   var membershipRequestVersion = 0;
 
+  // The menus list the active account and the linked accounts signed in on
+  // this browser only: a link made on another device stays private here until
+  // that account signs in here too. linkedAccounts keeps every member, for
+  // removal, the account limit and saving sign-ins.
+  function hasSavedSignIn(account) {
+    return Boolean(account && account.access_token && account.refresh_token);
+  }
+
   function getLinkedAccounts() {
-    return membershipLoaded ? linkedAccounts.slice() : [];
+    if (!membershipLoaded) return [];
+    return linkedAccounts.filter(function (member) { return member.id === membershipUserId || hasSavedSignIn(member); });
   }
 
   // What this browser keeps for each linked account: only what switching
@@ -47,7 +57,6 @@
   function upsertAccount(account) {
     if (!account || !account.id) return false;
     if (!membershipLoaded || !linkedAccounts.some(function (member) { return member.id === account.id; })) return false;
-    var list = getLinkedAccounts();
     var cachedList = readCachedAccounts();
     var idx = -1;
     for (var i = 0; i < cachedList.length; i++) { if (cachedList[i].id === account.id) { idx = i; break; } }
@@ -224,32 +233,34 @@
     }
 
     await loadLinkedAccounts(client, currentSession, { force: true });
-    if (linkedAccounts.some(function (member) { return member.id === additionalSession.user.id; })) {
+    var member = linkedAccounts.find(function (item) { return item.id === additionalSession.user.id; });
+    if (hasSavedSignIn(member)) {
       throw new Error('This account is already linked. You can switch to it from the account menu.');
     }
-    if (linkedAccounts.length >= MAX_LINKED_ACCOUNTS) {
-      throw new Error('Account limit reached (3/3). This group cannot include another account.');
-    }
+    // Linked on another device but not signed in here: only its sign-in is saved.
+    if (!member) {
+      if (linkedAccounts.length >= MAX_LINKED_ACCOUNTS) throw new Error(ACCOUNT_LIMIT_MESSAGE);
 
-    var fetcher = window.fetch || fetch;
-    var response = await fetcher('/api/account-groups/link', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: 'Bearer ' + currentSession.access_token
-      },
-      body: JSON.stringify({ additional_access_token: additionalSession.access_token })
-    });
-    var snapshot = await response.json().catch(function () { return {}; });
-    if (!response.ok) throw new Error(snapshot.error || 'Unable to link this account.');
+      var fetcher = window.fetch || fetch;
+      var response = await fetcher('/api/account-groups/link', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer ' + currentSession.access_token
+        },
+        body: JSON.stringify({ additional_access_token: additionalSession.access_token })
+      });
+      var snapshot = await response.json().catch(function () { return {}; });
+      if (!response.ok) throw new Error(snapshot.error || 'Unable to link this account.');
 
-    var activeResultAfterLink = await client.auth.getSession();
-    var activeSessionAfterLink = activeResultAfterLink && activeResultAfterLink.data && activeResultAfterLink.data.session;
-    if (!activeSessionAfterLink || !activeSessionAfterLink.user
-      || activeSessionAfterLink.user.id !== currentSession.user.id) {
-      throw new Error('The active account changed while linking. Please retry.');
+      var activeResultAfterLink = await client.auth.getSession();
+      var activeSessionAfterLink = activeResultAfterLink && activeResultAfterLink.data && activeResultAfterLink.data.session;
+      if (!activeSessionAfterLink || !activeSessionAfterLink.user
+        || activeSessionAfterLink.user.id !== currentSession.user.id) {
+        throw new Error('The active account changed while linking. Please retry.');
+      }
+      installMembership(snapshot, currentSession.user.id, activeSessionAfterLink);
     }
-    installMembership(snapshot, currentSession.user.id, activeSessionAfterLink);
     var linkedMember = linkedAccounts.find(function (member) { return member.id === additionalSession.user.id; });
     if (!linkedMember) throw new Error('The account group was updated but the new member was not returned.');
     var savedSession = upsertAccount(Object.assign({}, linkedMember, {
@@ -417,8 +428,8 @@
     // relationship that was removed.
     // A failed lookup throws and blocks the switch; it never falls back to the
     // browser's stored group.
-    var confirmedMembers = await loadLinkedAccounts(client, previousSession, { force: true });
-    if (!confirmedMembers.some(function (member) { return member.id === account.id; })) {
+    await loadLinkedAccounts(client, previousSession, { force: true });
+    if (!linkedAccounts.some(function (member) { return member.id === account.id; })) {
       throw new Error('This account is no longer linked to this group.');
     }
 

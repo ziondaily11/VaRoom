@@ -98,23 +98,35 @@ function createClient(session) {
   };
 }
 
-test('X, Y, and Z resolve the same authorized group regardless of which member signs in', async () => {
+test('X, Y, and Z resolve the same group; each browser lists only the members signed in on it', async () => {
   const groupByUser = { x: ['x', 'y', 'z'], y: ['x', 'y', 'z'], z: ['x', 'y', 'z'] };
-  const resolved = [];
+  const fresh = [];
+  const signedIn = [];
   for (const id of ['x', 'y', 'z']) {
-    const context = createContext({ groupByUser });
-    await context.api.loadLinkedAccounts(createClient(createSession(id)), createSession(id));
-    resolved.push(context.api.getLinkedAccounts().map((member) => member.id).sort().join(','));
+    const alone = createContext({ groupByUser });
+    await alone.api.loadLinkedAccounts(createClient(createSession(id)), createSession(id));
+    fresh.push(alone.api.getLinkedAccounts().map((member) => member.id).join(','));
+    const storage = new Map([['varoom_linked_accounts', JSON.stringify(['x', 'y', 'z'].map(createAccount))]]);
+    const all = createContext({ groupByUser, storage });
+    await all.api.loadLinkedAccounts(createClient(createSession(id)), createSession(id));
+    signedIn.push(all.api.getLinkedAccounts().map((member) => member.id).join(','));
   }
-  assert.deepEqual(resolved, ['x,y,z', 'x,y,z', 'x,y,z']);
+  assert.deepEqual(fresh, ['x', 'y', 'z'], 'a link made elsewhere is not shown here');
+  assert.deepEqual(signedIn, ['x,y,z', 'x,y,z', 'x,y,z']);
 });
 
-test('the authenticated current account counts toward the three-member limit', async () => {
+test('members not signed in here still count toward the limit; signing one in here saves only its sign-in', async () => {
   const context = createContext({ groupByUser: { x: ['x', 'y', 'z'] } });
-  await context.api.loadLinkedAccounts(createClient(createSession('x')), createSession('x'));
-  assert.equal(context.api.getLinkedAccounts().length, 3);
-  assert.equal(context.api.getLinkedAccounts().some((member) => member.id === 'x'), true);
-  assert.equal(context.api.canAddAccount(), false);
+  const client = createClient(createSession('x'));
+  await context.api.loadLinkedAccounts(client, createSession('x'));
+  assert.deepEqual(context.api.getLinkedAccounts().map((member) => member.id), ['x']);
+  assert.equal(context.api.canAddAccount(), true);
+  await assert.rejects(context.api.linkAdditionalSession(client, createSession('k')), /limit reached \(3\/3\), counting linked accounts not signed in on this browser/i);
+  const result = await context.api.linkAdditionalSession(client, createSession('y'));
+  assert.equal(result.session_cached, true);
+  assert.deepEqual(context.api.getLinkedAccounts().map((member) => member.id), ['x', 'y']);
+  assert.equal(context.requests.some((request) => request.url === '/api/account-groups/link'), false, 'already linked: no new link');
+  await assert.rejects(context.api.linkAdditionalSession(client, createSession('y')), /already linked/i);
 });
 
 test('unrelated account F sees only F and old browser-only account tokens are not imported', async () => {
@@ -227,11 +239,9 @@ test('the current account cannot be removed through the saved-account operation'
   await assert.rejects(context.api.removeLinkedAccount(client, 'x'), /switch accounts/i);
 });
 
-test('a second browser receives group profiles but not another member refresh tokens', async () => {
+test('a second browser lists neither the other members nor their sign-ins', async () => {
   const context = createContext({ groupByUser: { x: ['x', 'y', 'z'] } });
   await context.api.loadLinkedAccounts(createClient(createSession('x')), createSession('x'));
-  const members = context.api.getLinkedAccounts();
-  assert.deepEqual(members.map((member) => member.id), ['x', 'y', 'z']);
-  assert.equal(members.find((member) => member.id === 'y').refresh_token, undefined);
-  assert.equal(members.find((member) => member.id === 'y').email, '');
+  assert.deepEqual(context.api.getLinkedAccounts().map((member) => member.id), ['x']);
+  assert.deepEqual(JSON.parse(context.storage.get('varoom_linked_accounts')), []);
 });
