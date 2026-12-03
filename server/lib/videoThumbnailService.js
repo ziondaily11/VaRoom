@@ -12,14 +12,19 @@ function thumbnailKeyFor(videoKey) {
   return videoKey.replace(/\/original\.[^/.]+$/i, '/thumbnail.jpg');
 }
 
-async function generateVideoThumbnail(videoKey) {
+/**
+ * The video's picture, from `bytes` when the caller already has the file (the
+ * upload's own finalization does), otherwise downloaded. Saved beside the
+ * video and returned as its key.
+ */
+async function generateVideoThumbnail(videoKey, bytes = null) {
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'varoom-video-'));
   const inputPath = path.join(tempDir, 'input');
   const outputPath = path.join(tempDir, 'thumbnail.jpg');
   const thumbnailKey = thumbnailKeyFor(videoKey);
 
   try {
-    const video = await mediaStorageService.downloadR2Object(videoKey);
+    const video = bytes || await mediaStorageService.downloadR2Object(videoKey);
     await fs.writeFile(inputPath, video);
     await execFileAsync(ffmpegPath, [
       '-hide_banner', '-loglevel', 'error', '-y',

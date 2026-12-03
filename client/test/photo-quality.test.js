@@ -75,7 +75,7 @@ test('the wizard: checks on picking, the minimum on the Photos step, videos only
   assert.match(page, /`Add at least \$\{needed\} photos \(\$\{photos\} so far\)\. Videos don't count towards this\.`/);
   assert.match(page, /const videoNote = isPaidNiche\(category\) \? 'Silver and Gold listings use photos\./);
   // Picked photos go up while the host carries on, so publishing has only their rows left.
-  assert.match(page, /void startPhotoUploads\(kept\.filter\(\(file\) => accepted\.includes\(file\) && !isVideoFile\(file\)\)\);/);
+  assert.match(page, /void startMediaUploads\(kept\.filter\(\(file\) => accepted\.includes\(file\)\)\);/, 'videos go up early too');
   assert.match(page, /if \(files\[index\]\) uploadStore\(\)\?\.drop\(files\[index\]\);/, 'a photo taken out does not stay in storage');
   assert.match(page, /allowVideo=\{!videoNote\}/);
   const picker = read('components', 'listWizard', 'MediaPicker.tsx');
