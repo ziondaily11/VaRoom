@@ -575,9 +575,13 @@ Every task follows these seven steps, in this order. Do not skip a step.
    - No mention of Claude anywhere in it: no name, no `Co-Authored-By`, no "generated with", no tool or model name.
    - No SQL migration, no test results, no file lists, no risks, no reasoning, no "why". Those belong in the PR description and the reply, not in the commit message.
    - A subject line of a few words, then at most three short sentences. Nothing else.
+   - "No why" includes the clause inside a sentence. "The picker now filters the map in place" obeys the rule; "…because the address is rebuilt from the search" breaks it, in the same sentence. Say what the change does, never what was wrong or why it was wrong.
+   - Read the finished message against these four points before committing. A message that fails one of them is rewritten, not committed and explained afterwards.
 7. **Push the branch and open a PR.** Push the task's branch and open a pull request. The PR description lists what changed, why, how it was tested, and any remaining risks (see "After implementation" below). Never push directly to `main`, never force-push a shared branch, and never merge the PR without the user's approval. In the final reply, always share the SQL of any migration in the change (see item 12 of "After implementation").
 
 **Branch names never contain "claude".** Name the branch after the work (`marketplace-map-mode`, `host-calendar-notes`), never after the tool that did it. This applies to every branch and every worktree, whoever creates it.
+
+**Never push to a branch whose PR has already merged.** Before pushing any follow-up commit, check whether the branch's PR is still open (`gh pr view <branch>`). Once it has merged, a commit pushed to that branch belongs to no open PR: it has to be noticed, re-opened as a second PR and merged again, and the two merges are easy to mistake for one. Start a new branch off `main` instead. This has cost the project three times (PRs #825, #831 and #852).
 
 ### Before implementation
 
