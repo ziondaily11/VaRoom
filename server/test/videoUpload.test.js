@@ -12,7 +12,7 @@ const express = require('express');
 const supabaseAdmin = require('../lib/supabaseClient');
 require('./helpers/fakeClaims').followGetUser(supabaseAdmin.auth);
 const mediaStorageService = require('../lib/mediaStorageService');
-const videoFinalization = require('../lib/videoFinalization');
+const mediaOptimizationService = require('../lib/mediaOptimizationService');
 const thumbnailService = require('../lib/videoThumbnailService');
 const videoEntitlement = require('../lib/videoEntitlement');
 
@@ -32,10 +32,8 @@ async function withServer(options, run) {
   let expectedMediaId = mediaId;
   let expectedUploadId = options.recordUploadId || uploadId;
   let savedDuration = null;
-  let finalizations = 0;
+  let optimizationCalls = 0;
   let finalizationFilters = null;
-  let storedBytes = null;
-  let finalization = Promise.resolve();
   const mediaRecord = {
     id: expectedMediaId,
     property_id: propertyId,
@@ -137,11 +135,6 @@ async function withServer(options, run) {
       },
       maybeSingle() {
         const currentRecord = { ...mediaRecord, status: recordStatus };
-        // A plain read (the route that says how far an upload has got).
-        if (this.mode === 'media') {
-          const read = { ...currentRecord, duration_seconds: savedDuration };
-          return Promise.resolve(recordExists ? { data: read, error: null } : { data: null, error: null });
-        }
         const matches = Object.entries(this.filters).every(([column, value]) => {
           if (column.startsWith('not:')) return recordStatus !== value;
           if (column.startsWith('lte:')) return true;
@@ -192,27 +185,11 @@ async function withServer(options, run) {
     contentLength: 100,
     contentType: 'video/mp4',
   });
-  videoFinalization.queueVideoFinalization = (claimed) => {
-    finalizations++;
-    finalization = (async () => {
-      if (options.optimizationDelay) await new Promise((resolve) => setTimeout(resolve, options.optimizationDelay));
-      if (options.changeStateBeforeReady) recordStatus = options.changeStateBeforeReady;
-      return videoFinalization.finishVideo(claimed, {
-        supabaseAdmin,
-        mediaStorageService: {
-          downloadR2Object: async () => Buffer.alloc(100),
-          uploadR2Object: async (key, buffer, type) => { storedBytes = { key, size: buffer.length, type }; },
-        },
-        mediaOptimizationService: {
-          optimizeVideoBuffer: async () => ({
-            optimized: true, mimeType: 'video/mp4', buffer: Buffer.alloc(80),
-            durationSeconds: options.actualDuration, width: 1280, height: 720,
-          }),
-        },
-        thumbnailService: { generateVideoThumbnail: async () => 'videos/test/thumbnail.jpg' },
-      });
-    })();
-    return finalization;
+  mediaOptimizationService.optimizeStoredMediaObject = async () => {
+    optimizationCalls++;
+    if (options.optimizationDelay) await new Promise((resolve) => setTimeout(resolve, options.optimizationDelay));
+    if (options.changeStateBeforeReady) recordStatus = options.changeStateBeforeReady;
+    return { optimized: false, durationSeconds: options.actualDuration };
   };
 
   const app = express();
@@ -239,11 +216,8 @@ async function withServer(options, run) {
       get insertedRecord() { return insertedRecord; },
       get recordStatus() { return recordStatus; },
       get savedDuration() { return savedDuration; },
-      get finalizations() { return finalizations; },
+      get optimizationCalls() { return optimizationCalls; },
       get finalizationFilters() { return finalizationFilters; },
-      get storedBytes() { return storedBytes; },
-      /** The background work the request handed off, once it is done. */
-      settled: () => finalization,
     });
   } finally {
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
@@ -325,8 +299,8 @@ test('allows initialization below the video-count limit', async () => {
           const initialized = await initializeUpload(state.send);
           assert.equal(initialized.status, 200);
           const completed = await completeUpload(state.send, undefined, initialized.body.uploadId, initialized.body.mediaId);
-          assert.equal(completed.status, 202);
-          assert.deepEqual(await state.settled(), { status: 'ready' });
+          assert.equal(completed.status, 200);
+          assert.equal(completed.body.status, 'ready');
         });
       });
     }
@@ -363,37 +337,36 @@ for (const options of [{ countError: true }, { countThrows: true }]) {
   });
 }
 
-test('a video longer than the limit is refused, whatever duration the client reported', async () => {
-  for (const reported of [10, undefined]) {
-    await withServer({ count: 0, actualDuration: videoEntitlement.VIDEO_MAX_DURATION_SECONDS + 1 }, async (state) => {
-      const initialized = await initializeUpload(state.send, reported);
-      assert.equal(initialized.status, 200);
-      // The upload is accepted: how long the video really is takes a probe,
-      // which happens after the answer.
-      const response = await completeUpload(state.send, reported, initialized.body.uploadId, initialized.body.mediaId);
-      assert.equal(response.status, 202);
-      assert.deepEqual(await state.settled(), { status: 'failed', reason: 'too-long' });
-      assert.equal(state.recordStatus, 'failed');
-      assert.equal(state.storedBytes, null, 'nothing a listing could show was stored');
-    });
-  }
+test('rejects an over-limit probed duration when the client reports a short duration', async () => {
+  await withServer({ count: 0, actualDuration: videoEntitlement.VIDEO_MAX_DURATION_SECONDS + 1 }, async (state) => {
+    const initialized = await initializeUpload(state.send, 10);
+    assert.equal(initialized.status, 200);
+    const response = await completeUpload(state.send, 10, initialized.body.uploadId, initialized.body.mediaId);
+    assert.equal(response.status, 400);
+    assert.equal(state.recordStatus, 'failed');
+    assert.notEqual(state.recordStatus, 'ready');
+  });
 });
 
-test('the upload answers as soon as the file is there, and the video is finished after it', async () => {
+test('rejects an over-limit probed duration when client duration is omitted', async () => {
+  await withServer({ count: 0, actualDuration: videoEntitlement.VIDEO_MAX_DURATION_SECONDS + 1 }, async (state) => {
+    const initialized = await initializeUpload(state.send);
+    assert.equal(initialized.status, 200);
+    const response = await completeUpload(state.send, undefined, initialized.body.uploadId, initialized.body.mediaId);
+    assert.equal(response.status, 400);
+    assert.equal(state.recordStatus, 'failed');
+  });
+});
+
+test('successful completion records the probed duration', async () => {
   await withServer({ count: 0, actualDuration: 3 }, async (state) => {
     const initialized = await initializeUpload(state.send);
     assert.equal(initialized.status, 200);
     const response = await completeUpload(state.send, 2, initialized.body.uploadId, initialized.body.mediaId);
-    // Accepted, not finished: a transcode takes longer than a request may be held open.
-    assert.equal(response.status, 202);
-    assert.equal(response.body.status, 'processing');
-    assert.equal(state.finalizations, 1);
-
-    assert.deepEqual(await state.settled(), { status: 'ready' });
+    assert.equal(response.status, 200);
+    assert.equal(response.body.status, 'ready');
     assert.equal(state.recordStatus, 'ready');
-    assert.equal(state.savedDuration, 3, 'the duration the probe found, not the one the browser reported');
-    assert.deepEqual(state.storedBytes, { key: 'videos/test/original.mp4', size: 80, type: 'video/mp4' },
-      'the transcoded video is what a guest plays');
+    assert.equal(state.savedDuration, 3);
     assert.deepEqual(state.finalizationFilters, {
       id: initialized.body.mediaId,
       property_id: propertyId,
@@ -406,27 +379,12 @@ test('the upload answers as soon as the file is there, and the video is finished
   });
 });
 
-test('the host can follow the upload: the video says how far it has got', async () => {
-  await withServer({ count: 0, actualDuration: 3, optimizationDelay: 60 }, async (state) => {
-    const initialized = await initializeUpload(state.send);
-    await completeUpload(state.send, 2, initialized.body.uploadId, initialized.body.mediaId);
-    const url = `/properties/${propertyId}/videos/${initialized.body.mediaId}`;
-    const processing = await state.send(url, undefined, 'GET');
-    assert.equal(processing.status, 200);
-    assert.equal(processing.body.status, 'processing', 'still being finished');
-    await state.settled();
-    const ready = await state.send(url, undefined, 'GET');
-    assert.equal(ready.body.status, 'ready');
-    assert.equal(ready.body.durationSeconds, 3);
-  });
-});
-
 test('completion conflicts if the media record disappears after its scoped lookup', async () => {
   await withServer({ deleteAfterLookup: true, actualDuration: 3 }, async (state) => {
     const response = await completeUpload(state.send);
     assert.equal(response.status, 409);
     assert.notEqual(state.recordStatus, 'ready');
-    assert.equal(state.finalizations, 0);
+    assert.equal(state.optimizationCalls, 0);
   });
 });
 
@@ -434,7 +392,7 @@ test('completion rejects an upload ID that does not match its media record', asy
   await withServer({ recordUploadId: '55555555-5555-4555-8555-555555555555' }, async (server) => {
     const response = await completeUpload(server.send);
     assert.equal(response.status, 400);
-    assert.equal(server.finalizations, 0);
+    assert.equal(server.optimizationCalls, 0);
     assert.notEqual(server.recordStatus, 'ready');
   });
 });
@@ -444,28 +402,26 @@ test('completion conflicts when another operation changes the lifecycle before t
     const response = await completeUpload(state.send);
     assert.equal(response.status, 409);
     assert.equal(state.recordStatus, 'failed');
-    assert.equal(state.finalizations, 0);
+    assert.equal(state.optimizationCalls, 0);
   });
 });
 
-test('finishing a video cannot overwrite a lifecycle change made while it ran', async () => {
+test('completion cannot overwrite a lifecycle change during processing', async () => {
   await withServer({ changeStateBeforeReady: 'failed', actualDuration: 3 }, async (state) => {
     const response = await completeUpload(state.send);
-    assert.equal(response.status, 202);
-    assert.deepEqual(await state.settled(), { status: 'abandoned' });
-    assert.equal(state.recordStatus, 'failed', 'what happened to the row meanwhile stands');
+    assert.equal(response.status, 409);
+    assert.equal(state.recordStatus, 'failed');
   });
 });
 
-test('concurrent completion requests claim and hand off a video only once', async () => {
+test('concurrent completion requests claim and process a video only once', async () => {
   await withServer({ optimizationDelay: 20, actualDuration: 3 }, async (state) => {
     const results = await Promise.all([
       completeUpload(state.send),
       completeUpload(state.send),
     ]);
-    assert.deepEqual(results.map((result) => result.status).sort(), [202, 409]);
-    assert.equal(state.finalizations, 1);
-    assert.deepEqual(await state.settled(), { status: 'ready' });
+    assert.deepEqual(results.map((result) => result.status).sort(), [200, 409]);
+    assert.equal(state.optimizationCalls, 1);
     assert.equal(state.recordStatus, 'ready');
   });
 });
@@ -473,15 +429,14 @@ test('concurrent completion requests claim and hand off a video only once', asyn
 test('video deletion cannot remove an upload while finalization is processing', async () => {
   await withServer({ optimizationDelay: 50, actualDuration: 3 }, async (state) => {
     const completion = completeUpload(state.send);
-    while (state.finalizations === 0) await new Promise((resolve) => setTimeout(resolve, 1));
+    while (state.optimizationCalls === 0) await new Promise((resolve) => setTimeout(resolve, 1));
     const deletion = await state.send(
       `/properties/${propertyId}/videos/${mediaId}`,
       undefined,
       'DELETE'
     );
     assert.equal(deletion.status, 409);
-    assert.equal((await completion).status, 202);
-    await state.settled();
+    assert.equal((await completion).status, 200);
     assert.equal(state.recordStatus, 'ready');
   });
 });

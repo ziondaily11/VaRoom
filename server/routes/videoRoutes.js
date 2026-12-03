@@ -16,7 +16,8 @@ const supabaseAdmin = require('../lib/supabaseClient');
 const { bearerToken, tokenUser } = require('../lib/requestUser');
 const { actAsHost } = require('../lib/team');
 const mediaStorageService = require('../lib/mediaStorageService');
-const videoFinalization = require('../lib/videoFinalization');
+const mediaOptimizationService = require('../lib/mediaOptimizationService');
+const { generateVideoThumbnail } = require('../lib/videoThumbnailService');
 const videoEntitlement = require('../lib/videoEntitlement');
 const { ValidationError, assertAllowedKeys, uuid, text, number } = require('../lib/inputValidation');
 const { decideListingMediaAccess, LISTING_HOST_STATE } = require('../lib/listingMediaAccess');
@@ -292,10 +293,10 @@ router.post('/properties/:propertyId/videos/upload-init', async (req, res) => {
  *   uploadId: string (for idempotency verification)
  * }
  *
- * Response (202): the upload is claimed and being finished in the background.
+ * Response:
  * {
  *   success: true,
- *   status: 'processing'
+ *   status: 'ready'
  * }
  */
 router.post('/properties/:propertyId/videos/:mediaId/complete', async (req, res) => {
@@ -435,68 +436,96 @@ router.post('/properties/:propertyId/videos/:mediaId/complete', async (req, res)
       });
     }
 
-    // Step 6: The file is there and within its limits. Probing, transcoding
-    // and the thumbnail take a minute of ffmpeg or more, so they happen after
-    // this answer (lib/videoFinalization.js) and the host's browser follows
-    // the upload with GET /properties/:id/videos/:mediaId.
-    videoFinalization.queueVideoFinalization(claimedRecord);
+    let optimization = null;
+    try {
+      optimization = await mediaOptimizationService.optimizeStoredMediaObject(
+        claimedRecord.storage_key,
+        claimedRecord.mime_type || objectMetadata.contentType || 'video/mp4',
+        claimedRecord.original_filename || 'video'
+      );
+    } catch (optimizationError) {
+      console.error('Video optimization failed:', optimizationError);
+      const { data: failedRecord, error: failError } = await processingMediaQuery({
+        propertyId, mediaId, uploadId, hostId: user.id,
+      });
+      if (failError) console.error('Error marking failed optimization as failed:', failError);
+      if (!failedRecord) return res.status(failError ? 500 : 409).json({ error: 'Uploaded video could not be finalized.' });
+      return res.status(500).json({ error: 'Uploaded video could not be optimized. Please try again.' });
+    }
 
-    res.status(202).json({
+    if (!optimization || !Number.isFinite(optimization.durationSeconds)) {
+      const { data: failedRecord, error: failError } = await processingMediaQuery({
+        propertyId, mediaId, uploadId, hostId: user.id,
+      });
+      if (failError) {
+        console.error('Error marking unverifiable video as failed:', failError);
+        return res.status(500).json({ error: 'Unable to mark the failed upload' });
+      }
+      if (!failedRecord) return res.status(409).json({ error: 'This video upload changed state before finalization.' });
+      return res.status(500).json({ error: 'Uploaded video duration could not be verified.' });
+    }
+
+    if (optimization.durationSeconds > videoEntitlement.VIDEO_MAX_DURATION_SECONDS) {
+      const { data: failedRecord, error: failError } = await processingMediaQuery({
+        propertyId, mediaId, uploadId, hostId: user.id,
+      });
+      if (failError) {
+        console.error('Error marking over-limit video as failed:', failError);
+        return res.status(500).json({ error: 'Uploaded video exceeds the maximum duration.' });
+      }
+      if (!failedRecord) return res.status(409).json({ error: 'This video upload changed state before finalization.' });
+      return res.status(400).json({
+        error: `Video must be ${videoEntitlement.VIDEO_MAX_DURATION_SECONDS} seconds or shorter.`,
+      });
+    }
+
+    let thumbnailKey = null;
+    try {
+      thumbnailKey = await generateVideoThumbnail(claimedRecord.storage_key);
+    } catch (thumbnailError) {
+      // A thumbnail failure must not make a valid uploaded video unavailable.
+      console.error('Video thumbnail generation failed:', thumbnailError);
+    }
+
+    // Step 6: Mark media as ready
+    const { data: updatedRecord, error: updateError } = await supabaseAdmin
+      .from('property_media')
+      .update({
+        status: 'ready',
+        duration_seconds: optimization.durationSeconds,
+        width: Number.isInteger(optimization.width) && optimization.width > 0 ? optimization.width : null,
+        height: Number.isInteger(optimization.height) && optimization.height > 0 ? optimization.height : null,
+        file_size_bytes: optimization && optimization.optimized ? optimization.optimizedSize : objectMetadata.contentLength,
+        mime_type: optimization && optimization.outputContentType ? optimization.outputContentType : claimedRecord.mime_type,
+        thumbnail_key: thumbnailKey,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', mediaId)
+      .eq('property_id', propertyId)
+      .eq('host_id', user.id)
+      .eq('upload_id', uploadId)
+      .eq('media_type', 'video')
+      .eq('status', 'processing')
+      .is('deleted_at', null)
+      .select()
+      .maybeSingle();
+
+    if (updateError) {
+      console.error('Error updating media record:', updateError);
+      return res.status(500).json({ error: 'Failed to finalize upload' });
+    }
+    if (!updatedRecord) {
+      return res.status(409).json({ error: 'This video upload changed state before it could be finalized.' });
+    }
+
+    res.status(200).json({
       success: true,
-      status: 'processing',
-      media: claimedRecord,
+      status: 'ready',
+      media: updatedRecord,
     });
   } catch (error) {
     console.error('Error in upload-complete:', error);
     res.status(500).json({ error: 'Internal server error' });
-  }
-});
-
-/**
- * GET /api/properties/:propertyId/videos/:mediaId
- *
- * How far the host's own upload has got: 'pending', 'uploading',
- * 'processing', 'ready', 'failed' or 'deleted'. The wizard asks while a video
- * is being finished, because a listing goes online only once its media is
- * ready (routes/listingRoutes.js).
- */
-router.get('/properties/:propertyId/videos/:mediaId', async (req, res) => {
-  try {
-    const { user, error: authError } = await getAuthenticatedUser(req);
-    if (!user) return res.status(401).json({ error: authError });
-
-    const { propertyId, mediaId } = req.params;
-    try {
-      uuid(propertyId, 'property id');
-      uuid(mediaId, 'media id');
-    } catch (error) {
-      if (error instanceof ValidationError) return res.status(400).json({ error: 'Invalid input' });
-      throw error;
-    }
-
-    const { data: media, error } = await supabaseAdmin
-      .from('property_media')
-      .select('id,status,duration_seconds,width,height')
-      .eq('id', mediaId)
-      .eq('property_id', propertyId)
-      .eq('host_id', user.id)
-      .eq('media_type', 'video')
-      .maybeSingle();
-    if (error) {
-      console.error('Error reading the video upload state:', error);
-      return res.status(500).json({ error: 'Unable to check this video' });
-    }
-    if (!media) return res.status(404).json({ error: 'Media not found' });
-
-    return res.status(200).json({
-      status: media.status,
-      durationSeconds: media.duration_seconds,
-      width: media.width,
-      height: media.height,
-    });
-  } catch (error) {
-    console.error('Error in video state endpoint:', error);
-    return res.status(500).json({ error: 'Internal server error' });
   }
 });
 

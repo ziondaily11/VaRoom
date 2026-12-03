@@ -301,62 +301,12 @@ export async function uploadListingVideo(token: string, file: File, listingId: s
   if (!authorization.uploadUrl) throw new Error('Video upload did not return a signed storage URL.');
   const uploadResponse = await fetch(authorization.uploadUrl, { method: 'PUT', headers: { 'Content-Type': authorization.contentType || file.type }, body: file });
   if (!uploadResponse.ok) throw new Error('Video upload to Cloudflare R2 failed.');
-  // Answers once the file is in storage; the server finishes the video after
-  // that, and waitForVideoReady follows it.
   const completeResponse = await fetch(`${base}/${encodeURIComponent(mediaId)}/complete`, {
     method: 'POST', headers: jsonHeaders(token), body: JSON.stringify({ uploadId: init.uploadId }),
   });
   const complete = await readJson(completeResponse);
   if (!completeResponse.ok) throw new Error(errorText(complete, 'Video upload could not be finalized.'));
   return mediaId;
-}
-
-/**
- * How far an uploaded video has got. The upload answers as soon as the file
- * is in storage; the server then probes, transcodes and makes its picture,
- * which takes longer than a request should be held open.
- */
-export type VideoUploadState = 'pending' | 'uploading' | 'processing' | 'ready' | 'failed' | 'deleted';
-
-/**
- * Follows a video upload until the listing can go online with it. True once
- * the server has finished it; false when it failed, or is still being
- * finished after `tries` — publishing then stops at the server's own
- * readiness check, and pressing Publish again puts the listing online without
- * uploading anything twice.
- */
-export async function waitForVideoReady(
-  token: () => Promise<string | null>,
-  listingId: string,
-  mediaId: string,
-  { tries = 60, everyMs = 4000, wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms)) } = {},
-): Promise<boolean> {
-  const url = `/api/properties/${encodeURIComponent(listingId)}/videos/${encodeURIComponent(mediaId)}`;
-  for (let attempt = 0; attempt < tries; attempt += 1) {
-    const accessToken = await token();
-    if (!accessToken) return false;
-    let state: VideoUploadState | '' = '';
-    try {
-      const response = await fetch(url, { headers: bearer(accessToken) });
-      if (!response.ok) return false;
-      state = String((await readJson(response)).status || '') as VideoUploadState | '';
-    } catch (error) {
-      // A dropped connection says nothing about the video: ask again.
-      console.warn('Unable to check this video upload:', error);
-    }
-    if (state === 'ready') return true;
-    if (state === 'failed' || state === 'deleted') return false;
-    if (attempt < tries - 1) await wait(everyMs);
-  }
-  return false;
-}
-
-/** A video the host took back out of the listing. */
-export async function deleteListingVideo(token: string, listingId: string, mediaId: string): Promise<boolean> {
-  const response = await fetch(`/api/properties/${encodeURIComponent(listingId)}/videos/${encodeURIComponent(mediaId)}`, {
-    method: 'DELETE', headers: bearer(token),
-  });
-  return response.ok;
 }
 
 /** The picked photo as saved on listing_photos.source_fingerprint: the same after a reload or a reopened draft. */
