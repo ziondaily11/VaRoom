@@ -96,7 +96,7 @@ test('the map is offered only when there is something to draw, and remembered in
   const page = read('pages', 'marketplace.tsx');
   // Until a host pins a place, the Marketplace offers no map and says nothing about one.
   assert.match(page, /const canMap = useMemo\(\(\) => ordered\.some\(\(listing\) => listingPoint\(listing\) !== null\)/);
-  assert.match(page, /\{\(canMap \|\| mapOpen\) && \(/);
+  assert.match(page, /\{canMap && \(\s*<button type="button" className="mkt-cat mkt-cat-map"/);
   // ?map=1, so a refresh, Back and a shared link all keep the view.
   assert.match(page, /const mapOpen = router\.isReady && router\.query\.map === '1'/);
   // The viewer's own position is never put in the address.
@@ -108,8 +108,8 @@ test('the map is offered only when there is something to draw, and remembered in
 test('the picker is in one place at a time, and the card is the same card', () => {
   const page = read('pages', 'marketplace.tsx');
   // One CategoryStrip, rendered either in the header or on the map.
-  assert.match(page, /\{!mapOpen && <div className="category-strip">\{categoryRow\(false\)\}<\/div>\}/);
-  assert.match(page, /<div className="mkt-map-cats">\{categoryRow\(true\)\}<\/div>/);
+  assert.match(page, /\{!mapOpen && \(\s*<div className="category-strip">\s*\{categoryRow\(false\)\}/);
+  assert.match(page, /<div className="mkt-map-cats">[\s\S]*?\{categoryRow\(true\)\}/);
   assert.equal(page.match(/categoryRow\((true|false)\)/g).length, 2);
 
   // Half the tile, by a prop on the same component — not a second strip.
@@ -126,6 +126,40 @@ test('the picker is in one place at a time, and the card is the same card', () =
   assert.ok(!fs.existsSync(path.join(root, 'components', 'marketplace', 'MapCard.tsx')));
   assert.match(page, /target: mapOpen \? MAP_CARD_TARGET : undefined/);
   assert.match(read('components', 'marketplace', 'marketplaceStyles.ts'), /--mkt-card-target:\$\{MAP_CARD_TARGET\}px/);
+  // Two spaces to a row beside the map, as in the list: the column floor is
+  // the shared one, never lowered to let a single wide card fill the rail.
+  assert.ok(!/minColumns: mapOpen/.test(page), 'the rail keeps the standard two-column floor');
+  const grid = loadTs(path.join(root, 'components', 'marketplace', 'useCardGrid.ts'));
+  assert.equal(grid.MIN_COLUMNS, 2);
+  assert.equal(grid.gridColumns(560, 16, grid.MAP_CARD_TARGET), 2);
+  assert.equal(grid.gridColumns(420, 16, grid.MAP_CARD_TARGET), 2);
+});
+
+test('the map is the way in, the breadcrumb the way out, and the page keeps one search', () => {
+  const page = read('pages', 'marketplace.tsx');
+  // The map is the last tile of the category row, not a separate switch.
+  assert.ok(!/mkt-view-key/.test(page), 'the List / Map pill is gone');
+  assert.match(page, /src="\/assets\/categories\/map\.svg"/);
+  assert.ok(fs.existsSync(path.join(root, 'public', 'assets', 'categories', 'map.svg')), 'the Map tile has a picture like every other tile');
+  assert.match(page, /onClick=\{openMap\}/);
+  // Out again by the breadcrumb, which replaces the title while the map is open.
+  assert.match(page, /<button type="button" onClick=\{closeMap\}>Marketplace<\/button>/);
+  assert.match(page, /<span aria-current="page">Map<\/span>/);
+  // One search box, moved onto the map rather than copied there.
+  assert.match(page, /\{!mapOpen && \(\s*<form className="mkt-search"/);
+  assert.match(page, /className="mkt-search is-on-map"/);
+  assert.match(page, /className="mkt-map-find"/);
+  assert.equal(page.match(/value=\{draft\}/g).length, 2, 'both are the same draft, not two searches');
+});
+
+test('the map runs to the edges, with nothing laid behind the tiles', () => {
+  const styles = read('components', 'marketplace', 'marketplaceStyles.ts');
+  // No panel, blur or shadow behind the row: the tiles carry their own scrim.
+  assert.match(styles, /\.marketplace-page \.mkt-map-cats\{ position:absolute; left:14px; right:14px; top:14px; z-index:2; display:flex;/);
+  assert.ok(!/mkt-map-cats\{[^}]*backdrop-filter/.test(styles), 'no panel behind the tiles');
+  // The map is the page here, not a rounded panel on one.
+  assert.match(styles, /\.marketplace-page\.map-open \.mkt-body\{ display:flex; gap:0; padding:0; overflow:hidden; \}/);
+  assert.ok(!/map-open \.mkt-map-col\{[^}]*border-radius/.test(styles), 'the map has no inset corners');
 });
 
 test('the map element Google is handed stays a leaf', () => {
