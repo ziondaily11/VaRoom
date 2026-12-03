@@ -135,11 +135,11 @@ test('a video is framed by its own size once loaded, not a stored size of anothe
     style: { setProperty: (name, value) => { props[name] = value; } },
   };
   video.closest = () => null;
-  sized.sizeStage(stage, false);
+  sized.sizeVideoStage(stage, false);
   assert.equal(props['--discover-media-height'], '338px', 'before loading, the stored size is used');
   video.videoWidth = 1080;
   video.videoHeight = 1920;
-  sized.sizeStage(stage, false);
+  sized.sizeVideoStage(stage, false);
   assert.equal(props['--discover-media-height'], '460px', 'the real portrait video is capped at 460px tall');
   assert.equal(video.style.width, '259px', 'and keeps its own proportions');
   assert.equal(video.style.height, 'auto');

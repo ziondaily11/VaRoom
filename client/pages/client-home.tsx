@@ -3,7 +3,7 @@ import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import Router, { useRouter } from 'next/router';
 import { hostProfilePath } from '../lib/profile/hostProfile';
-import type { CSSProperties, ReactElement, PointerEvent as ReactPointerEvent } from 'react';
+import type { ReactElement, PointerEvent as ReactPointerEvent } from 'react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { getSupabaseClient } from '../lib/supabase/client';
 import type { Session, User } from '@supabase/supabase-js';
@@ -55,7 +55,7 @@ import { fetchClientHomeVideoMetadata, resolveClientHomePlayback } from '../lib/
 import { startListingChat } from '../lib/chat/startChat';
 import { useFeedScrollRoot, useFeedWindow, useLoadMore } from '../lib/discover/feedWindow';
 import { pageAfter, postedAt, type FeedCursorRow } from '../lib/discover/feedCursor';
-import { feedImageHints, feedPhotoSrcSet, isSlideNear, previewPhotoUrl } from '../lib/discover/feedMedia';
+import { FEED_PHOTO_SIZES, feedImageHints, feedPhotoSrcSet, isSlideNear } from '../lib/discover/feedMedia';
 import { afterFeedSettles } from '../lib/discover/deferredWork';
 import { MapLink } from '../components/maps/LocationCard';
 import { VerifiedBadge, VerifiedListingMark } from '../components/ui/VerifiedMarks';
@@ -99,7 +99,6 @@ type Listing = {
 };
 type Like = { liked: boolean; count: number; loading?: boolean; unavailable?: boolean; version?: number };
 type Video = { url: string; thumbnailUrl?: string | null; width?: number; height?: number };
-type MediaFrame = { width: number; height: number };
 type Update = { id: string; body: string; image_url?: string | null; image_urls?: string[] | null };
 type News = Pick<PropertyNewsItem, 'id' | 'title' | 'source' | 'published_at'>;
 
@@ -125,46 +124,19 @@ function avatarPhoto(path?: string | null) {
   return /^https?:\/\//i.test(path) ? path : photoUrl('avatars', path, 192);
 }
 
-function safeCssUrl(value: string) {
-  return `url("${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}")`;
-}
-
-function calculateMediaFrames(
-  media: Array<{ url?: string; width: number; height: number }>,
-  naturalSizes: Record<string, MediaFrame>,
-  availableWidth: number,
-  mobile: boolean,
-) {
+/**
+ * The video stage's frame. Photos are cropped to one ratio by CSS, but a
+ * video keeps its own shape: a portrait phone video cropped to a landscape
+ * frame loses most of itself. Capped at 460px tall (560px, or 1.6x the
+ * width, on phones); an unknown size falls back to 4:3.
+ */
+function videoFrame(width: number, height: number, availableWidth: number, mobile: boolean) {
   const available = Math.max(1, availableWidth);
-  const fallbackWidth = Math.min(available, 414);
+  const known = width > 0 && height > 0;
+  const ratio = known ? width / height : 4 / 3;
   const maxHeight = mobile ? Math.min(560, available * 1.6) : 460;
-  const fallbackHeight = Math.min(maxHeight, fallbackWidth / (4 / 3));
-  const fallbackFrame = {
-    width: Math.min(fallbackWidth, fallbackHeight * (4 / 3)),
-    height: fallbackHeight,
-  };
-  const frames = media.map((item, index) => {
-    const natural = naturalSizes[item.url || ''];
-    const width = item.width > 0 ? item.width : natural?.width || 0;
-    const height = item.height > 0 ? item.height : natural?.height || 0;
-    if (!width || !height) return fallbackFrame;
-    const ratio = width / height;
-    const fittedHeight = Math.min(maxHeight, available / ratio);
-    return {
-      width: Math.min(available, fittedHeight * ratio),
-      height: fittedHeight,
-    };
-  });
-  if (frames.length === 0) frames.push(fallbackFrame);
-
-  return {
-    frames: frames.map((frame) => ({
-      width: Math.round(frame.width),
-      height: Math.round(frame.height),
-    })),
-    width: Math.round(Math.max(...frames.map((frame) => frame.width))),
-    height: Math.round(Math.max(...frames.map((frame) => frame.height))),
-  };
+  const fitted = Math.min(maxHeight, (known ? available : Math.min(available, 414)) / ratio);
+  return { width: Math.round(Math.min(available, fitted * ratio)), height: Math.round(fitted) };
 }
 
 function timeAgo(value?: string) {
@@ -222,7 +194,6 @@ function Gallery({
   const [mobile, setMobile] = useState(false);
   const [loaded, setLoaded] = useState<Record<string, boolean>>({});
   const [failed, setFailed] = useState<Record<string, boolean>>({});
-  const [naturalSizes, setNaturalSizes] = useState<Record<string, MediaFrame>>({});
   const [videoReady, setVideoReady] = useState(false);
   const [videoFailed, setVideoFailed] = useState(false);
   const [videoNaturalSize, setVideoNaturalSize] = useState<{
@@ -287,28 +258,12 @@ function Gallery({
       ) as Record<string, boolean>;
       return Object.keys(next).length === Object.keys(current).length ? current : next;
     });
-
-    setNaturalSizes((current) => {
-      const next = Object.fromEntries(
-        Object.entries(current).filter(([url]) => photoUrls.has(url)),
-      ) as Record<string, MediaFrame>;
-      let changed = Object.keys(next).length !== Object.keys(current).length;
-      successfulImages.forEach((image) => {
-        const url = image.dataset.photoUrl;
-        const photo = media.find((item) => item.url === url);
-        if (!url || !photo || (photo.width && photo.height) || !image.naturalHeight) return;
-        const existing = next[url];
-        if (existing?.width === image.naturalWidth && existing.height === image.naturalHeight) return;
-        next[url] = { width: image.naturalWidth, height: image.naturalHeight };
-        changed = true;
-      });
-      return changed ? next : current;
-    });
   }, [listing.id, media, video]);
 
+  // Only a video still needs the stage measured; photos are sized by CSS.
   useEffect(() => {
     const parent = stage.current?.parentElement;
-    if (!parent) return;
+    if (!parent || !video) return;
     const updateSize = () => {
       setAvailableWidth(Math.max(1, parent.clientWidth - 8));
       setMobile(window.matchMedia('(max-width: 860px)').matches);
@@ -321,12 +276,8 @@ function Gallery({
       observer?.disconnect();
       window.removeEventListener('resize', updateSize);
     };
-  }, []);
+  }, [video]);
 
-  const sizing = useMemo(
-    () => calculateMediaFrames(media, naturalSizes, availableWidth, mobile),
-    [availableWidth, media, mobile, naturalSizes],
-  );
   const urls = media.map((photo) => photo.url);
   const changeIndex = (next: number) => setActiveIndex(Math.max(0, Math.min(media.length - 1, next)));
   const onPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -357,23 +308,13 @@ function Gallery({
       }
       setVideoFailed(true);
     };
-    const frame = calculateMediaFrames(
-      [{ width: videoWidth, height: videoHeight }],
-      {},
-      availableWidth,
-      mobile,
-    );
+    const frame = videoFrame(videoWidth, videoHeight, availableWidth, mobile);
     const maxVideoHeight = mobile ? Math.min(560, availableWidth * 1.6) : 460;
     return (
       <div
         className={`${styles.mediaStage} ${styles.videoStage}`}
-        style={{
-          width: frame.width,
-          height: hasVideoDimensions ? frame.height : undefined,
-          '--ambient-image': safeCssUrl(video.thumbnailUrl || ''),
-        } as CSSProperties & { '--ambient-image': string }}
+        style={{ width: frame.width, height: hasVideoDimensions ? frame.height : undefined }}
       >
-        {video.thumbnailUrl && <span className={styles.mediaAmbient} aria-hidden="true" style={{ backgroundImage: safeCssUrl(video.thumbnailUrl) }} />}
         {!videoReady && <span className={styles.videoLoadingOverlay} role="status" aria-label="Loading video" />}
         {/* Only the size and first frame load until the viewer presses play
             (the card itself mounts only near the screen); "metadata" also
@@ -419,7 +360,6 @@ function Gallery({
     <div
       ref={stage}
       className={`${styles.mediaStage} ${styles.carousel} ${media.length === 1 ? styles.singleMedia : ''}`}
-      style={{ width: sizing.width, height: sizing.height }}
       onPointerDown={(event) => {
         if ((event.target as HTMLElement).closest('button')) return;
         pointerStart.current = event.clientX;
@@ -432,16 +372,10 @@ function Gallery({
         style={{ transform: `translateX(-${activeIndex * 100}%)` }}
       >
         {media.map((photo, index) => {
-          const frame = sizing.frames[index];
           // The shown photo and its neighbours load; the rest wait until swiped towards.
           const near = isSlideNear(index, activeIndex) || loaded[photo.url];
           return (
             <div className={styles.slide} key={photo.url}>
-              <span
-                className={styles.mediaAmbient}
-                aria-hidden="true"
-                style={near ? { backgroundImage: safeCssUrl(previewPhotoUrl(photo.url)) } : undefined}
-              />
               {failed[photo.url] ? (
                 <div className={styles.photoUnavailable} role="status">Photo unavailable</div>
               ) : (
@@ -452,26 +386,13 @@ function Gallery({
                     data-photo-url={photo.url}
                     src={photo.url}
                     srcSet={feedPhotoSrcSet(photo.url)}
-                    sizes={`${frame.width}px`}
+                    sizes={FEED_PHOTO_SIZES}
                     alt={listing.title || 'Listing'}
                     {...feedImageHints(priority && index === 0)}
-                    style={{ width: frame.width, height: frame.height, opacity: loaded[photo.url] ? 1 : 0 }}
-                    onLoad={(event) => {
-                      const image = event.currentTarget;
-                      setLoaded((current) => current[photo.url]
-                        ? current
-                        : { ...current, [photo.url]: true });
-                      if (image.naturalWidth && image.naturalHeight && (!photo.width || !photo.height)) {
-                        setNaturalSizes((current) => {
-                          const existing = current[photo.url];
-                          if (existing?.width === image.naturalWidth && existing.height === image.naturalHeight) return current;
-                          return {
-                            ...current,
-                            [photo.url]: { width: image.naturalWidth, height: image.naturalHeight },
-                          };
-                        });
-                      }
-                    }}
+                    style={{ opacity: loaded[photo.url] ? 1 : 0 }}
+                    onLoad={() => setLoaded((current) => current[photo.url]
+                      ? current
+                      : { ...current, [photo.url]: true })}
                     onError={() => setFailed((current) => current[photo.url]
                       ? current
                       : { ...current, [photo.url]: true })}

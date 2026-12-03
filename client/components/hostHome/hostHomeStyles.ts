@@ -688,21 +688,29 @@ export const HOST_HOME_STYLES = `
   .host-home-page .card-media-loading{ background:var(--va-light); }
   @keyframes discover-media-spin{ to{ transform:rotate(360deg); } }
 
-  /* Discover media follows the source's own proportions. */
+  /* Discover photos are cropped to one shape, so the feed keeps a steady
+     rhythm; a video keeps its own proportions and is sized by sizeVideoStage
+     (lib/hostHome/mediaStage.ts). The crop is set in one place, below. */
   .host-home-page #feed-list.discover-media-feed .card{ --discover-content-inset:56px; }
   .host-home-page #feed-list.discover-media-feed .card-caption{ margin-left:var(--discover-content-inset); }
   .host-home-page #feed-list.discover-media-feed .media-carousel,
   .host-home-page #feed-list.discover-media-feed .card-video{
-    width:var(--discover-media-width, calc(100% - var(--discover-content-inset))); max-width:calc(100% - var(--discover-content-inset)); height:var(--discover-media-height, auto); margin-left:var(--discover-content-inset); margin-right:auto;
-    position:relative; overflow:hidden; border:0; border-radius:16px; background:transparent;
+    max-width:calc(100% - var(--discover-content-inset)); margin-left:var(--discover-content-inset); margin-right:auto;
+    position:relative; overflow:hidden; border:0; border-radius:16px; background:#000;
+  }
+  /* Change this one value to change the Discover feed's crop. */
+  .host-home-page #feed-list.discover-media-feed .media-carousel{
+    --feed-media-ratio:4 / 3;
+    width:calc(100% - var(--discover-content-inset)); aspect-ratio:var(--feed-media-ratio);
+  }
+  .host-home-page #feed-list.discover-media-feed .card-video{
+    width:var(--discover-media-width, calc(100% - var(--discover-content-inset))); height:var(--discover-media-height, auto);
   }
   .host-home-page #feed-list.discover-media-feed .media-carousel::after,
   .host-home-page #feed-list.discover-media-feed .card-video::after{ content:''; position:absolute; inset:0; z-index:4; border:1px solid var(--line); border-radius:inherit; pointer-events:none; }
-  .host-home-page #feed-list.discover-media-feed .media-slide::before,
-  .host-home-page #feed-list.discover-media-feed .card-video::before{ content:''; position:absolute; inset:-28px; z-index:0; background-image:var(--discover-ambient-image); background-position:center; background-size:cover; filter:blur(24px) saturate(1.12); pointer-events:none; }
   .host-home-page #feed-list.discover-media-feed .media-slide-track{ height:100%; }
   .host-home-page #feed-list.discover-media-feed .media-slide{ height:100%; display:flex; align-items:center; justify-content:center; position:relative; background:transparent; }
-  .host-home-page #feed-list.discover-media-feed .media-slide img{ max-width:100%; height:auto; object-fit:initial; }
+  .host-home-page #feed-list.discover-media-feed .media-slide img{ width:100%; height:100%; object-fit:cover; }
   .host-home-page .media-image-skeleton{ position:absolute; inset:0; z-index:2; display:flex; align-items:center; justify-content:center; background:var(--va-light); }
   .host-home-page .card-media-loading::before,
   .host-home-page .media-image-skeleton::after,
@@ -786,17 +794,15 @@ export const HOST_HOME_STYLES = `
     .host-home-page .media-carousel{ margin-bottom:.55rem; }
     .host-home-page .media-slide img{ height:clamp(220px, 52vw, 460px); }
     .host-home-page .media-carousel.single-media .media-slide img{ height:clamp(250px, 60vw, 520px); }
-    /* Restore natural aspect ratio for discover-media-feed on mobile —
-       the fixed clamp height above must not override discover's own sizing. */
-    .host-home-page #feed-list.discover-media-feed .media-slide img{ height:auto; object-fit:initial; }
     .host-home-page #feed-list.discover-media-feed .card-video video,
   .host-home-page #feed-list.discover-media-feed .card-video .varoom-video-player,
   .host-home-page #feed-list.discover-media-feed .card-video .varoom-video-player > video{ height:auto; object-fit:contain; }
     .host-home-page #feed-list.discover-media-feed .media-carousel,
   .host-home-page #feed-list.discover-media-feed .card-video{
-      width:var(--discover-media-width, calc(100% - 2 * var(--discover-content-inset)));
       max-width:calc(100% - 2 * var(--discover-content-inset));
     }
+    .host-home-page #feed-list.discover-media-feed .media-carousel{ width:calc(100% - 2 * var(--discover-content-inset)); }
+    .host-home-page #feed-list.discover-media-feed .card-video{ width:var(--discover-media-width, calc(100% - 2 * var(--discover-content-inset))); }
     .host-home-page #feed-list.discover-media-feed .card-media-loading{ width:min(414px, calc(100% - 2 * var(--discover-content-inset))); max-width:calc(100% - 2 * var(--discover-content-inset)); }
     .host-home-page #feed-list.discover-media-feed .media-slide{ display:flex; align-items:center; }
     .host-home-page #feed-list.discover-media-feed .media-slide img{ margin:auto; }

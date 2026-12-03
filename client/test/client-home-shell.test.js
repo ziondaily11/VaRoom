@@ -90,18 +90,23 @@ test('native Client Home preserves the legacy saved, likes, report, lazy media, 
   assert.match(source, /const ReportModal = dynamic\(/);
 });
 
-test('native Client Home sizes media from all source proportions and retains ambient, skeleton, and failure states', () => {
+test('native Client Home crops photos to one shape, and keeps the skeleton and failure states', () => {
   const source = fs.readFileSync(pagePath, 'utf8');
   const styles = fs.readFileSync(stylesPath, 'utf8');
 
-  assert.match(source, /function calculateMediaFrames\(/);
+  // One ratio for every card, set in one place, with the photo covering it.
+  assert.match(styles, /\.carousel \{[\s\S]*?--feed-media-ratio: 4 \/ 3;[\s\S]*?aspect-ratio: var\(--feed-media-ratio\)/);
+  assert.match(styles, /\.listingImage \{[\s\S]*?object-fit: cover/);
+  // The blurred backdrop filled the letterbox gaps a per-listing fit left behind; both are gone.
+  assert.doesNotMatch(source, /mediaAmbient|calculateMediaFrames|safeCssUrl/);
+  assert.doesNotMatch(styles, /mediaAmbient|blur\(24px\)/);
+
+  // A video still keeps its own shape — cropping a portrait video loses most of it.
+  assert.match(source, /function videoFrame\(/);
   assert.match(source, /Math\.min\(560, available \* 1\.6\) : 460/);
-  assert.match(source, /Math\.max\(\.\.\.frames\.map/);
-  assert.match(source, /className=\{styles\.mediaAmbient\}/);
+
   assert.match(source, /className=\{styles\.imageSkeleton\}/);
   assert.match(source, /className=\{styles\.photoUnavailable\}/);
-  assert.match(styles, /\.mediaAmbient \{[\s\S]*?filter: blur\(24px\) saturate\(1\.12\)/);
-  assert.match(styles, /\.listingImage \{[\s\S]*?object-fit: initial/);
   assert.match(styles, /\.mediaLoading,[\s\S]*?aspect-ratio: 4 \/ 3/);
   assert.doesNotMatch(source, /document\.head\.appendChild/);
 });
@@ -146,8 +151,6 @@ test('Client Home uses the shared valid Supabase credentials and legacy R2 photo
   assert.match(source, /import \{ getSupabaseClient \} from '\.\.\/lib\/supabase\/client';/);
   assert.match(source, /\/api\/photos\//);
   assert.match(source, /photoUrl\('listing-photos', path, width\)/);
-  assert.match(source, /calculateMediaFrames\(/);
-  assert.match(styles, /blur\(24px\) saturate\(1\.12\)/);
   assert.doesNotMatch(FALLBACK_ANON_KEY, /2102096444/);
 });
 

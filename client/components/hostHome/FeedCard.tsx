@@ -4,7 +4,7 @@ import HostListingMenu from '../listings/HostListingMenu';
 import type { ListingPatch, ToastAction } from '../../lib/listings/hostListingActions';
 import { useVideoPlayer } from '../media/lazyVideoPlayer';
 import { timeAgo, type FeedListing } from '../../lib/hostHome/hostHome';
-import { MOBILE_QUERY, sizeStage } from '../../lib/hostHome/mediaStage';
+import { MOBILE_QUERY, sizeVideoStage } from '../../lib/hostHome/mediaStage';
 import { FEED_PHOTO_SIZES, feedImageHints, feedPhotoSrcSet, isSlideNear } from '../../lib/discover/feedMedia';
 import { postedAt } from '../../lib/discover/feedCursor';
 import type { FeedLikeState } from '../../lib/listings/listingLikes';
@@ -80,17 +80,18 @@ function ActionRow({ listing, own, like, saved, onLike, onSave, onChat, extraCla
   );
 }
 
-function useStageSizing(layoutVersion: number) {
+function useVideoStageSizing(layoutVersion: number) {
   const stage = useRef<HTMLDivElement>(null);
   const size = useCallback(() => {
-    if (stage.current) sizeStage(stage.current, window.matchMedia(MOBILE_QUERY).matches);
+    if (stage.current) sizeVideoStage(stage.current, window.matchMedia(MOBILE_QUERY).matches);
   }, []);
   useLayoutEffect(() => { size(); }, [size, layoutVersion]);
   return { stage, size };
 }
 
-function PhotoCarousel({ listing, photos, layoutVersion, priority }: { listing: FeedListing; photos: Array<{ url: string; width: number; height: number }>; layoutVersion: number; priority: boolean }) {
-  const { stage, size } = useStageSizing(layoutVersion);
+function PhotoCarousel({ listing, photos, priority }: { listing: FeedListing; photos: Array<{ url: string; width: number; height: number }>; priority: boolean }) {
+  // The stage is only read for the drag maths; CSS gives it its shape.
+  const stage = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
   const [loaded, setLoaded] = useState<ReadonlySet<number>>(new Set());
   const [drag, setDrag] = useState<number | null>(null);
@@ -99,18 +100,17 @@ function PhotoCarousel({ listing, photos, layoutVersion, priority }: { listing: 
   const dragging = useRef(false);
   const count = photos.length;
   const goTo = (index: number) => setActive(Math.max(0, Math.min(count - 1, index)));
-  const markLoaded = (index: number) => { setLoaded((set) => (set.has(index) ? set : new Set(set).add(index))); size(); };
+  const markLoaded = (index: number) => setLoaded((set) => (set.has(index) ? set : new Set(set).add(index)));
   const single = count === 1;
   const width = stage.current ? stage.current.clientWidth : 1;
   const offset = -(active * 100) + (drag !== null && Math.abs(drag) > 6 ? (drag / width) * 100 : 0);
 
-  // Every slide keeps its <img> (the stage is sized from all of them), but
-  // only the shown photo and its neighbours have a source; the rest load as
-  // the carousel moves towards them.
+  // Every slide keeps its <img>, but only the shown photo and its neighbours
+  // have a source; the rest load as the carousel moves towards them.
   const slides = photos.map((photo, index) => {
     const near = isSlideNear(index, active) || loaded.has(index);
     return (
-    <div className="media-slide" key={`${photo.url}-${index}`} {...(photo.width > 0 && photo.height > 0 ? { 'data-media-width': photo.width, 'data-media-height': photo.height } : {})}>
+    <div className="media-slide" key={`${photo.url}-${index}`}>
       {!loaded.has(index) && <div className="media-image-skeleton" aria-hidden="true" />}
       <img
         src={near ? photo.url : undefined}
@@ -176,7 +176,7 @@ function PhotoCarousel({ listing, photos, layoutVersion, priority }: { listing: 
 function CardVideoStage({ listing, index, video, hostName, hostVerified, username, avatarUrl, actions, layoutVersion, refreshVideo }: {
   listing: FeedListing; index?: number; video: CardVideo; hostName: string; hostVerified: boolean; username: string; avatarUrl: string | null; actions: React.ReactNode; layoutVersion: number; refreshVideo: () => Promise<string | null>;
 }) {
-  const { stage, size } = useStageSizing(layoutVersion);
+  const { stage, size } = useVideoStageSizing(layoutVersion);
   const [state, setState] = useState<'loading' | 'loaded' | 'failed' | 'blocked'>('loading');
   // The player's code loads with the feed's first video (components/media/lazyVideoPlayer.ts).
   const { Player, failed: playerFailed } = useVideoPlayer();
@@ -247,7 +247,7 @@ export default function FeedCard(props: Props) {
   } else if (photos.length === 0) {
     media = <div className="card-photos card-media-empty" role="img" aria-label="No media available for this listing" />;
   } else {
-    media = <PhotoCarousel listing={listing} photos={photos} layoutVersion={layoutVersion} priority={index === 0} />;
+    media = <PhotoCarousel listing={listing} photos={photos} priority={index === 0} />;
   }
 
   return (

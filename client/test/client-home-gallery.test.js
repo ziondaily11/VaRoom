@@ -18,7 +18,7 @@ test('Gallery reveals successful images already complete after commit without a 
 
 test('Gallery retains the normal load event path and scopes loaded state to the photo URL', () => {
   assert.match(gallery, /useState<Record<string, boolean>>\(\{\}\)/);
-  assert.match(gallery, /onLoad=\{\(event\) => \{[\s\S]*?setLoaded\(\(current\) => current\[photo\.url\]/);
+  assert.match(gallery, /onLoad=\{\(\) => setLoaded\(\(current\) => current\[photo\.url\]/);
   assert.match(gallery, /opacity: loaded\[photo\.url\] \? 1 : 0/);
   assert.match(gallery, /!\s*loaded\[photo\.url\].*imageSkeleton/);
 });
@@ -38,12 +38,13 @@ test('switching listings resets carousel state without clearing successful photo
   assert.match(gallery, /Object\.entries\(current\)\.filter\(\(\[url\]\) => photoUrls\.has\(url\)\)/);
 });
 
-test('replacing or reordering media keeps each image status and natural size attached to its URL', () => {
+test('replacing or reordering media keeps each image status attached to its URL', () => {
   assert.match(gallery, /<div className=\{styles\.slide\} key=\{photo\.url\}>/);
   assert.match(gallery, /loaded\[photo\.url\]/);
   assert.match(gallery, /failed\[photo\.url\]/);
-  assert.match(source, /const natural = naturalSizes\[item\.url \|\| ''\]/);
   assert.match(gallery, /\}, \[listing\.id, media, video\]\);/);
+  // Photos are cropped by CSS, so no natural size is measured or remembered.
+  assert.doesNotMatch(source, /naturalSizes/);
 });
 
 test('returning to Client Home reconciles cached images from their committed DOM state', () => {
