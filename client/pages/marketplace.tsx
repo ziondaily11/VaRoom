@@ -252,6 +252,11 @@ export default function MarketplacePage() {
     if (next.category !== 'all') query.category = next.category;
     if (next.guests) query.guests = next.guests;
     Object.assign(query, pathQuery(next.category, searchPath(next)));
+    // The address is rebuilt from the search alone, so the map has to be
+    // carried over: without this, picking a category, stepping into one,
+    // searching or clearing would all drop out of the map and back to the
+    // list. The breadcrumb is the only way out of it.
+    if (router.query.map === '1') query.map = '1';
     const go = step ? router.push : router.replace;
     void go({ pathname: '/marketplace', query }, undefined, { shallow: true, scroll: false });
   }, [router]);
