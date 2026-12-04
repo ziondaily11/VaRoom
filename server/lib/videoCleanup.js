@@ -408,6 +408,37 @@ async function cleanupStuckMediaRecords() {
  * Main cleanup function
  * Can be called via cron, scheduled job, or manual invocation
  */
+/**
+ * Uploads begun in parts and never finished. R2 keeps the parts it has
+ * received until the upload is completed or aborted, and bills for them, so an
+ * upload nobody came back to is let go of once it is well past any resuming.
+ */
+async function cleanupAbandonedPartedUploads() {
+  console.log(`\n[${new Date().toISOString()}] Checking for uploads begun and never finished`);
+  const keepMs = 2 * 24 * 60 * 60 * 1000;
+  let aborted = 0;
+  try {
+    const uploads = await mediaStorageService.listIncompleteUploads('');
+    for (const upload of uploads) {
+      const startedAt = upload.startedAt ? new Date(upload.startedAt).getTime() : 0;
+      if (!startedAt || Date.now() - startedAt < keepMs) continue;
+      // A video still being uploaded keeps its parts, however long it takes.
+      const { data: live, error } = await supabaseAdmin.from('property_media')
+        .select('id').eq('multipart_upload_id', upload.uploadId).is('deleted_at', null)
+        .in('status', ['pending', 'uploading']).maybeSingle();
+      if (error) throw new Error(error.message);
+      if (live) continue;
+      if (!DRY_RUN) await mediaStorageService.abortMultipartUpload(upload.key, upload.uploadId);
+      aborted += 1;
+    }
+    console.log(`Unfinished uploads let go of: ${aborted}`);
+    return { success: true, count: aborted };
+  } catch (error) {
+    console.error('Fatal error checking unfinished uploads:', error);
+    return { error: error.message };
+  }
+}
+
 async function runFullCleanup() {
   console.log('========================================');
   console.log('VaRoom Video Cleanup Job');
@@ -424,6 +455,7 @@ async function runFullCleanup() {
   results.uploadSessions = await cleanupExpiredDraftUploadSessions();
   results.documents = await cleanupExpiredListingDocuments();
   results.drafts = await cleanupExpiredDraftMedia();
+  results.partedUploads = await cleanupAbandonedPartedUploads();
 
   results.endTime = new Date().toISOString();
 
@@ -452,4 +484,5 @@ module.exports = {
   cleanupExpiredDraftMedia,
   cleanupExpiredDraftUploadSessions,
   cleanupExpiredListingDocuments,
+  cleanupAbandonedPartedUploads,
 };
