@@ -31,7 +31,14 @@ async function promoteListingMedia(listingId, {
     .select('storage_path').eq('listing_id', listingId);
   if (photosError) throw new Error(`Unable to load listing photos: ${photosError.message}`);
   const attachedPhotoKeys = new Set((photos || []).map((photo) => photo.storage_path));
-  const pending = (sessions || []).filter((session) => new Date(session.expires_at).getTime() > Date.now()
+  // Only a photo can still be landing here. A video's upload has its own row in
+  // property_media, and the two draft objects it reserves (the file and its
+  // picture) are listed here only so the retention can clean them up — they are
+  // never attached to listing_photos, so counting them as photos still being
+  // uploaded refused every listing with a video: its file is in R2, which this
+  // check reads as an upload in progress.
+  const pending = (sessions || []).filter((session) => String(session.object_key || '').startsWith('drafts/photos/')
+    && new Date(session.expires_at).getTime() > Date.now()
     && (!session.completed_at || !attachedPhotoKeys.has(session.object_key)));
   for (const session of pending) {
     // An upload that failed or was abandoned (its file never reached R2, or was
