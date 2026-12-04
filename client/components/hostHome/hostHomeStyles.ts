@@ -649,7 +649,7 @@ export const HOST_HOME_STYLES = `
   .host-home-page #feed-list.discover-media-feed .varoom-media-slide .card-video::after{ display:none; }
   .host-home-page #feed-list.discover-media-feed .varoom-media-slide .card-video .varoom-video-player,
   .host-home-page #feed-list.discover-media-feed .varoom-media-slide .card-video .varoom-video-player > video{
-    width:100%; height:100%; object-fit:contain; background:transparent;
+    width:100%; height:100%; object-fit:var(--feed-video-fit, contain); background:transparent;
   }
   .host-home-page .card-video{ position:relative; border-radius:12px; border:1px solid var(--line); overflow:hidden; margin-bottom:.65rem; background:#000; }
   .host-home-page .card-video video{ display:block; width:100%; height:clamp(200px, 30vw, 360px); object-fit:cover; background:#000; }

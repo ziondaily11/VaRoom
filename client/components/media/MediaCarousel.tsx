@@ -78,7 +78,10 @@ export default function MediaCarousel({
   const trackStyle = {
     '--active': active,
     '--drag': `${drag !== null && Math.abs(drag) > 6 ? drag : 0}px`,
-    ...(drag !== null ? { transition: 'none' } : {}),
+    // Promoted only while a finger is on it. As a standing CSS rule this held
+    // a compositing layer for every card in the feed at once, to smooth a
+    // gesture that happens on one of them.
+    ...(drag !== null ? { transition: 'none', willChange: 'transform' } : {}),
   } as CSSProperties;
 
   const slides: ReactNode[] = photos.map((photo, photoIndex) => {
