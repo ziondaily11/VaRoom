@@ -1,11 +1,10 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import Link from 'next/link';
 import HostListingMenu from '../listings/HostListingMenu';
 import type { ListingPatch, ToastAction } from '../../lib/listings/hostListingActions';
 import { useVideoPlayer } from '../media/lazyVideoPlayer';
 import { timeAgo, type FeedListing } from '../../lib/hostHome/hostHome';
-import { MOBILE_QUERY, sizeVideoStage } from '../../lib/hostHome/mediaStage';
 import MediaCarousel from '../media/MediaCarousel';
 import { videoSlide } from '../../lib/clientHome/video';
 import { postedAt } from '../../lib/discover/feedCursor';
@@ -41,8 +40,6 @@ interface Props {
   saved: boolean;
   video: CardVideo | null;
   mediaState: MediaState;
-  /** Changes when the feed's width or breakpoint changes. */
-  layoutVersion: number;
   menuOpen: boolean;
   onMenu: (open: boolean) => void;
   onLike: () => void;
@@ -88,26 +85,14 @@ function ActionRow({ listing, own, like, saved, onLike, onSave, onChat, extraCla
   );
 }
 
-function useVideoStageSizing(layoutVersion: number, measured: boolean) {
-  const stage = useRef<HTMLDivElement>(null);
-  // In a carousel the slide gives the video its box, so the stage is not measured.
-  const size = useCallback(() => {
-    if (measured && stage.current) sizeVideoStage(stage.current, window.matchMedia(MOBILE_QUERY).matches);
-  }, [measured]);
-  useLayoutEffect(() => { size(); }, [size, layoutVersion]);
-  return { stage, size };
-}
-
-function CardVideoStage({ listing, index, video, hostName, hostVerified, username, avatarUrl, actions, layoutVersion, refreshVideo, inSlide = false, playable = true, posterFallback = null }: {
-  listing: FeedListing; index?: number; video: CardVideo; hostName: string; hostVerified: boolean; username: string; avatarUrl: string | null; actions: React.ReactNode; layoutVersion: number; refreshVideo: () => Promise<string | null>;
-  /** In the carousel: the slide gives it its box, so it is not sized or bordered itself. */
-  inSlide?: boolean;
+function CardVideoStage({ listing, index, video, hostName, hostVerified, username, avatarUrl, actions, refreshVideo, playable = true, posterFallback = null }: {
+  listing: FeedListing; index?: number; video: CardVideo; hostName: string; hostVerified: boolean; username: string; avatarUrl: string | null; actions: React.ReactNode; refreshVideo: () => Promise<string | null>;
   /** Whether this is the slide in hand, and so may play on its own. */
   playable?: boolean;
   /** The listing's first photo, for a video that has no thumbnail of its own. */
   posterFallback?: string | null;
 }) {
-  const { stage, size } = useVideoStageSizing(layoutVersion, !inSlide);
+  const stage = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<'loading' | 'loaded' | 'failed' | 'blocked'>('loading');
   // The player's code loads with the feed's first video (components/media/lazyVideoPlayer.ts).
   const { Player, failed: playerFailed } = useVideoPlayer();
@@ -125,24 +110,20 @@ function CardVideoStage({ listing, index, video, hostName, hostVerified, usernam
     element.addEventListener('error', failed);
     element.addEventListener('varoomautoplayblocked', blocked);
     element.addEventListener('varoomvideoplaying', playing);
-    // Always re-fit once the video's own size is known (it can differ from the stored one).
-    element.addEventListener('loadedmetadata', size);
-    // The player can mount after the stage (it loads on demand): fit it from the stored size now.
-    if (element.readyState < 1) size();
-    if (element.readyState >= 1) size();
+    // The video's own size can differ from the stored one; the player reads it
+    // itself at loadedmetadata and re-decides crop or whole from it.
     if (element.readyState >= 2) loaded();
     return () => {
       element.removeEventListener('loadeddata', loaded);
       element.removeEventListener('error', failed);
       element.removeEventListener('varoomautoplayblocked', blocked);
       element.removeEventListener('varoomvideoplaying', playing);
-      element.removeEventListener('loadedmetadata', size);
     };
-  }, [stage, size, video.url, video.width, video.height, Player]);
+  }, [stage, video.url, video.width, video.height, Player]);
 
-  const classes = ['card-video', inSlide ? 'in-slide' : 'single', state === 'loaded' ? 'is-loaded' : '', state === 'failed' ? 'is-failed' : '', state === 'blocked' ? 'is-autoplay-blocked' : ''].filter(Boolean).join(' ');
+  const classes = ['card-video', 'in-slide', state === 'loaded' ? 'is-loaded' : '', state === 'failed' ? 'is-failed' : '', state === 'blocked' ? 'is-autoplay-blocked' : ''].filter(Boolean).join(' ');
   return (
-    <div className={classes} ref={stage} {...(video.width && video.height ? { 'data-media-width': video.width, 'data-media-height': video.height } : {})}>
+    <div className={classes} ref={stage}>
       <div className="media-loading-indicator" aria-hidden="true" />
       {Player && <Player
         src={video.url}
@@ -164,7 +145,7 @@ function CardVideoStage({ listing, index, video, hostName, hostVerified, usernam
 }
 
 export default function FeedCard(props: Props) {
-  const { listing, index, userId, photoUrl, avatarUrl, like, saved, video, mediaState, layoutVersion, menuOpen, onMenu, onLike, onSave, onChat, onReport, notify, onChange, onDeleted, refreshVideo } = props;
+  const { listing, index, userId, photoUrl, avatarUrl, like, saved, video, mediaState, menuOpen, onMenu, onLike, onSave, onChat, onReport, notify, onChange, onDeleted, refreshVideo } = props;
   const host = listing.host || { full_name: null, verified: null, avatar_url: null, username: null };
   const own = listing.host_id === userId;
   const hostName = host.full_name || 'Host';
@@ -175,25 +156,24 @@ export default function FeedCard(props: Props) {
 
   const actionProps = { listing, own, like, saved, onLike, onSave, onChat };
   // A video is the listing's cover unless the host dragged a photo in front of
-  // it; either way it takes one slide and the photos keep theirs. A video with
-  // no photos still has the card to itself.
-  const videoStage = (inSlide: boolean, playable = true) => (
-    <CardVideoStage listing={listing} index={index} video={video as CardVideo} hostName={hostName} hostVerified={Boolean(host.verified)} username={host.username ? `@${host.username}` : ''} avatarUrl={hostAvatar} actions={<ActionRow {...actionProps} extraClass=" varoom-video-viewer-action" />} layoutVersion={layoutVersion} refreshVideo={refreshVideo} inSlide={inSlide} playable={playable} posterFallback={photos[0]?.url || null} />
+  // it; either way it takes one slide and the photos keep theirs. A listing
+  // whose only media is a video takes that same slide, so one video is cropped
+  // or shown whole by its own shape and never by what sits beside it.
+  const videoStage = (playable = true) => (
+    <CardVideoStage listing={listing} index={index} video={video as CardVideo} hostName={hostName} hostVerified={Boolean(host.verified)} username={host.username ? `@${host.username}` : ''} avatarUrl={hostAvatar} actions={<ActionRow {...actionProps} extraClass=" varoom-video-viewer-action" />} refreshVideo={refreshVideo} playable={playable} posterFallback={photos[0]?.url || null} />
   );
   let media: React.ReactNode;
-  if (video && photos.length === 0) {
-    media = videoStage(false);
-  } else if (photos.length === 0 && (mediaState === 'unknown' || mediaState === 'loading')) {
+  if (!video && photos.length === 0 && (mediaState === 'unknown' || mediaState === 'loading')) {
     media = <div className="card-media-loading" role="status" aria-label="Preparing listing media" />;
-  } else if (photos.length === 0 && mediaState === 'unavailable') {
+  } else if (!video && photos.length === 0 && mediaState === 'unavailable') {
     media = <div className="card-media-unavailable" role="status">Video unavailable</div>;
-  } else if (photos.length === 0) {
+  } else if (!video && photos.length === 0) {
     media = <div className="card-photos card-media-empty" role="img" aria-label="No media available for this listing" />;
   } else {
     media = (
       <MediaCarousel
         photos={photos}
-        video={video ? { at: videoSlide(video.position, photos.length), render: (active) => videoStage(true, active) } : null}
+        video={video ? { at: videoSlide(video.position, photos.length), render: (active) => videoStage(active) } : null}
         alt={listing.title}
         priority={index === 0}
         listingId={listing.id}

@@ -176,15 +176,3 @@ export function videoSlide(position: number | null | undefined, slides: number):
   return Math.min(wanted, Math.max(0, slides));
 }
 
-/** Intrinsic size (once the element reports it for this URL) wins over supplied metadata. */
-export function resolveVideoFrameSize(
-  video: { url: string; width?: number; height?: number },
-  naturalSize: { url: string; width: number; height: number } | null,
-): { width: number; height: number; hasDimensions: boolean } {
-  const current = naturalSize?.url === video.url
-    ? naturalSize
-    : null;
-  const width = current?.width || video.width || 0;
-  const height = current?.height || video.height || 0;
-  return { width, height, hasDimensions: width > 0 && height > 0 };
-}

@@ -54,7 +54,9 @@ test('replacing or reordering media keeps each image status attached to its URL'
 
 test('Client Home hands the carousel its photos and keeps the lightbox to the shown one', () => {
   assert.match(gallery, /<MediaCarousel/);
-  assert.match(gallery, /onOpenPhoto=\{\(photoIndex\) => open\(urls, photoIndex\)\}/);
+  // With no photos — a listing whose only media is a video — there is no
+  // lightbox to open, so the slide does not offer one.
+  assert.match(gallery, /onOpenPhoto=\{media\.length > 0 \? \(photoIndex\) => open\(urls, photoIndex\) : undefined\}/);
   // Every photo opens it, the peek included, as both feeds have always done.
   // The slide in hand carries a button so the keyboard can reach it; the peek
   // keeps a plain image, since it is hidden from assistive technology.

@@ -45,14 +45,13 @@ import {
   discoverVideoMetadata,
   loadCompatibilityVideoMetadata,
   markVideoStates,
-  resolveVideoFrameSize,
   settleVideoBatches,
   toListingVideo,
   videoSlide,
 } from '../lib/clientHome/video';
 
 interface LikeSummary { listing_id: string; like_count: number | string | null; liked_by_current_user: boolean | null }
-import { fetchClientHomeVideoMetadata, resolveClientHomePlayback } from '../lib/clientHomeVideoMetadataCache';
+import { fetchClientHomeVideoMetadata, readClientHomeVideoMetadata, resolveClientHomePlayback } from '../lib/clientHomeVideoMetadataCache';
 import { startListingChat } from '../lib/chat/startChat';
 import { useFeedScrollRoot, useFeedWindow, useLoadMore } from '../lib/discover/feedWindow';
 import { pageAfter, postedAt, type FeedCursorRow } from '../lib/discover/feedCursor';
@@ -127,21 +126,6 @@ function avatarPhoto(path?: string | null) {
   return /^https?:\/\//i.test(path) ? path : photoUrl('avatars', path, 192);
 }
 
-/**
- * The video stage's frame. Photos are cropped to one ratio by CSS, but a
- * video keeps its own shape: a portrait phone video cropped to a landscape
- * frame loses most of itself. Capped at 460px tall (560px, or 1.6x the
- * width, on phones); an unknown size falls back to 4:3.
- */
-function videoFrame(width: number, height: number, availableWidth: number, mobile: boolean) {
-  const available = Math.max(1, availableWidth);
-  const known = width > 0 && height > 0;
-  const ratio = known ? width / height : 4 / 3;
-  const maxHeight = mobile ? Math.min(560, available * 1.6) : 460;
-  const fitted = Math.min(maxHeight, (known ? available : Math.min(available, 414)) / ratio);
-  return { width: Math.round(Math.min(available, fitted * ratio)), height: Math.round(fitted) };
-}
-
 function timeAgo(value?: string) {
   const diff = value ? Date.now() - new Date(value).getTime() : 0;
   const minutes = Math.floor(diff / 60000);
@@ -175,6 +159,7 @@ function Gallery({
   videoLoading,
   videoUnavailable,
   videoDetails,
+  refreshVideo,
   open,
 }: {
   listing: Listing;
@@ -185,36 +170,17 @@ function Gallery({
   videoUnavailable: boolean;
   /** The host and caption the phone viewer repeats beside the video. */
   videoDetails: VideoDetails;
+  /** A fresh playback URL for the player's Retry (playback URLs expire). */
+  refreshVideo: () => Promise<string | null>;
   open: (urls: string[], index: number) => void;
 }) {
   const media = useMemo(
     () => (listing.listing_photos || []).map((photo) => ({ url: listingPhoto(photo.storage_path) })).filter((photo) => photo.url),
     [listing.listing_photos],
   );
-  const [availableWidth, setAvailableWidth] = useState(406);
-  const [mobile, setMobile] = useState(false);
-  const stage = useRef<HTMLDivElement>(null);
   // The same player Host Home uses, rather than the browser's own controls:
   // one video everywhere, with VaRoom's chrome, its retry and its viewer.
   const { Player, failed: playerFailed } = useVideoPlayer();
-
-  // Only a lone video still needs the stage measured; the carousel is sized by CSS.
-  useEffect(() => {
-    const parent = stage.current?.parentElement;
-    if (!parent || !video || media.length > 0) return;
-    const updateSize = () => {
-      setAvailableWidth(Math.max(1, parent.clientWidth - 8));
-      setMobile(window.matchMedia('(max-width: 860px)').matches);
-    };
-    updateSize();
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(updateSize);
-    observer?.observe(parent);
-    window.addEventListener('resize', updateSize, { passive: true });
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener('resize', updateSize);
-    };
-  }, [video, media.length]);
 
   const urls = media.map((photo) => photo.url);
 
@@ -235,26 +201,16 @@ function Gallery({
         playable={playable}
         listingId={listing.id}
         details={videoDetails}
+        refreshSrc={refreshVideo}
         retainKey={listing.id}
       />
     );
   };
 
-  if (video && media.length === 0) {
-    const { width: videoWidth, height: videoHeight, hasDimensions } = resolveVideoFrameSize(video, null);
-    const frame = videoFrame(videoWidth, videoHeight, availableWidth, mobile);
-    return (
-      <div
-        ref={stage}
-        className={`${styles.mediaStage} ${styles.videoStage}`}
-        style={{ width: frame.width, height: hasDimensions ? frame.height : undefined }}
-      >
-        {videoNode(true)}
-      </div>
-    );
-  }
-
-  if (media.length === 0) {
+  // A listing whose only media is a video still renders through the carousel,
+  // on the same 4:5 slide: one video is cropped or shown whole by its shape
+  // alone (videoCropFits), never by how many photos happen to sit beside it.
+  if (media.length === 0 && !video) {
     if (videoLoading) return <div className={`${styles.mediaStage} ${styles.mediaLoading}`} role="status" aria-label="Loading listing media" />;
     if (videoUnavailable) return <div className={`${styles.mediaStage} ${styles.mediaUnavailable}`} role="status">Video unavailable</div>;
     return <div className={`${styles.mediaStage} ${styles.mediaEmpty}`} role="img" aria-label="No media available for this listing" />;
@@ -268,7 +224,7 @@ function Gallery({
       alt={listing.title || 'Listing'}
       priority={priority}
       listingId={listing.id}
-      onOpenPhoto={(photoIndex) => open(urls, photoIndex)}
+      onOpenPhoto={media.length > 0 ? (photoIndex) => open(urls, photoIndex) : undefined}
     />
   );
 }
@@ -282,6 +238,7 @@ function ListingCard({
   video,
   videoLoading,
   videoUnavailable,
+  refreshVideo,
   onSave,
   onLike,
   onChat,
@@ -296,6 +253,7 @@ function ListingCard({
   video?: Video;
   videoLoading: boolean;
   videoUnavailable: boolean;
+  refreshVideo: () => Promise<string | null>;
   onSave: () => void;
   onLike: () => void;
   onChat: () => void;
@@ -377,6 +335,7 @@ function ListingCard({
             avatarUrl: hostAvatar,
             caption: listing.description || listing.title,
           }}
+          refreshVideo={refreshVideo}
           open={onOpenLightbox}
         />
         <div className={styles.actions}>
@@ -948,6 +907,34 @@ export default function ClientHome() {
     }, 60);
   }, [videoStates, videos]);
 
+  /* The player's Retry needs a playback URL it does not already hold: these
+     expire, so reloading the same one fails the same way. The listing's media
+     id is in the metadata cache, so this costs one request and no discovery. */
+  const refreshVideo = useCallback((listingId: string) => async (): Promise<string | null> => {
+    const accountId = resolvedSessionUserId.current;
+    if (!accountId) return null;
+    const stored = readClientHomeVideoMetadata(getSessionStorageSafe(), accountId, [listingId])[listingId];
+    if (!stored?.mediaId) return null;
+    try {
+      const client = getSupabaseClient();
+      if (!client) throw new Error('Supabase client is unavailable.');
+      const sessionResult = await client.auth.getSession();
+      const session = sessionResult.data.session;
+      if (!session || session.user?.id !== accountId) return null;
+      const response = await fetch(`/api/media/${encodeURIComponent(stored.mediaId)}/playback`, {
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      });
+      if (!response.ok) throw new Error(`Video playback lookup returned ${response.status}.`);
+      const video = toListingVideo(await response.json(), stored);
+      if (resolvedSessionUserId.current !== accountId) return null;
+      setVideos((current) => ({ ...current, [listingId]: video }));
+      return video.url;
+    } catch (refreshError) {
+      console.error(`Video playback for listing ${listingId} could not be refreshed:`, refreshError);
+      return null;
+    }
+  }, []);
+
   // The feed window (lib/discover/feedWindow.ts): one observer on the cards
   // keeps only those near the screen mounted, and asks for a card's video as
   // it comes near. Its root follows the scroll container (the feed column on
@@ -1282,6 +1269,7 @@ export default function ClientHome() {
                 video={videos[listing.id]}
                 videoLoading={!videoStates[listing.id] || videoStates[listing.id] === 'loading'}
                 videoUnavailable={videoStates[listing.id] === 'unavailable'}
+                refreshVideo={refreshVideo(listing.id)}
                 onSave={() => { void onSave(listing.id); }}
                 onLike={() => { void onLike(listing.id); }}
                 onChat={() => { void onChat(listing); }}

@@ -17,7 +17,6 @@ import {
   openChat, PROPERTY_NEWS_REFRESH_MS, saveNiche, scrollKey, submitReport, viewFromQuery,
   type FeedListing, type GlanceListing, type NewsItem, type VaroomUpdate,
 } from '../lib/hostHome/hostHome';
-import { MOBILE_QUERY } from '../lib/hostHome/mediaStage';
 import CategoryStrip from '../components/marketplace/CategoryStrip';
 import { HOME_CATEGORY_TILES } from '../lib/marketplace/categoryTiles';
 import { resolveAvatarUrl, resolveStoredPhotoUrl, PHOTO_WIDTH, type PhotoWidth } from '../components/resolveStoredPhotoUrl';
@@ -109,7 +108,6 @@ export default function HostHomePage() {
   const [reportTarget, setReportTarget] = useState<{ listingId: string } | null>(null);
   const [nicheOpen, setNicheOpen] = useState(false);
   const [toast, setToast] = useState<{ text: string; action?: ToastAction }>({ text: '' });
-  const [layoutVersion, setLayoutVersion] = useState(0);
   const [newsRefreshing, setNewsRefreshing] = useState(false);
 
   const feedList = useRef<HTMLDivElement>(null);
@@ -168,14 +166,6 @@ export default function HostHomePage() {
     if (view === 'home') revalidateNext.current = true;
     if (dashMain.current) dashMain.current.scrollTo({ top: 0, behavior: 'smooth' });
   }, [view]);
-
-  useEffect(() => {
-    const query = window.matchMedia(MOBILE_QUERY);
-    const update = () => setLayoutVersion((v) => v + 1);
-    update();
-    query.addEventListener('change', update);
-    return () => query.removeEventListener('change', update);
-  }, []);
 
   // ---------- Feed ----------
   const scrollArea = () => dashMain.current;
@@ -425,25 +415,6 @@ export default function HostHomePage() {
     return entry && entry.video ? entry.video.url : null;
   }, [loadVideos]);
 
-  // Width and breakpoint changes resize the card media.
-  useEffect(() => {
-    const list = feedList.current;
-    if (!list || typeof ResizeObserver === 'undefined') return undefined;
-    let width = list.clientWidth;
-    let frame = 0;
-    const observer = new ResizeObserver(() => {
-      if (frame) return;
-      frame = requestAnimationFrame(() => {
-        frame = 0;
-        if (list.clientWidth === width) return;
-        width = list.clientWidth;
-        setLayoutVersion((v) => v + 1);
-      });
-    });
-    observer.observe(list);
-    return () => { observer.disconnect(); cancelAnimationFrame(frame); };
-  }, [ready]);
-
   // Back from the browser's page cache: likes may have changed.
   useEffect(() => {
     const onShow = (event: PageTransitionEvent) => { if (event.persisted) likes.reload(cardIds); };
@@ -618,7 +589,6 @@ export default function HostHomePage() {
               saved={Boolean(saved && saved.has(listing.id))}
               video={videos[listing.id] ? videos[listing.id].video : null}
               mediaState={videos[listing.id] ? videos[listing.id].state : 'unknown'}
-              layoutVersion={layoutVersion}
               menuOpen={openMenu === listing.id}
               onMenu={(open) => setOpenMenu(open ? listing.id : null)}
               onLike={() => { void likes.toggle(String(listing.id)); }}
