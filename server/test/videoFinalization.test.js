@@ -14,7 +14,7 @@ const path = require('node:path');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const ffmpegPath = require('ffmpeg-static');
-const { classifyFailure, drainVideoQueue, finishVideo, pumpVideoQueue } = require('../lib/videoFinalization');
+const { classifyFailure, drainVideoQueue, finishVideo, pumpVideoQueue, settleListingForVideo } = require('../lib/videoFinalization');
 const mediaOptimizationService = require('../lib/mediaOptimizationService');
 const thumbnailService = require('../lib/videoThumbnailService');
 
@@ -34,7 +34,21 @@ const claimed = {
 function fakes(bytes) {
   const log = { downloads: 0, stored: null, thumbnail: null, updates: [], filters: null };
   const supabaseAdmin = {
-    from() {
+    from(table) {
+      // What a finished video means for its listing is settled separately
+      // (settleListingForVideo, below); here the listing is simply not found.
+      if (table === 'listings') {
+        const listingQuery = {
+          select() { return listingQuery; },
+          update() { return listingQuery; },
+          eq() { return listingQuery; },
+          is() { return listingQuery; },
+          not() { return listingQuery; },
+          maybeSingle: async () => ({ data: null, error: null }),
+          then(resolve, reject) { return Promise.resolve({ data: null, error: null }).then(resolve, reject); },
+        };
+        return listingQuery;
+      }
       const query = {
         update(values) { log.updates.push(values); query.values = values; return query; },
         eq(column, value) { query.filters = { ...(query.filters || {}), [column]: value }; return query; },
@@ -334,6 +348,118 @@ test('the work belongs to the server, not to a request: a timer runs the queue, 
   assert.match(migration, /for update skip locked/, 'two instances cannot take the same video');
   assert.match(migration, /grant execute on function public\.claim_due_video_finalization\(integer, integer\) to service_role;/);
   assert.doesNotMatch(migration, /LISTING_MEDIA_NOT_READY/, 'publication no longer waits for media in flight');
+});
+
+// ---------- What a finished video means for its listing ----------
+
+/** A listing, and a record of what was done to it. */
+function listingWorld(listing, { online = { ok: true, listing: { id: 'l1' } } } = {}) {
+  const done = { cleared: 0, promoted: 0, published: 0, told: [] };
+  const row = { id: 'l1', host_id: 'h1', title: 'The Atrium', category: 'venue', publication_state: 'draft', availability_status: 'draft', live_until: null, publish_when_media_ready: null, ...listing };
+  const supabaseAdmin = {
+    from(table) {
+      assert.equal(table, 'listings');
+      const query = {
+        select() { return query; },
+        update(values) {
+          if (Object.prototype.hasOwnProperty.call(values, 'publish_when_media_ready') && values.publish_when_media_ready === null) done.cleared += 1;
+          return query;
+        },
+        eq() { return query; },
+        is() { return query; },
+        not() { return query; },
+        maybeSingle: async () => ({ data: row, error: null }),
+        then(resolve, reject) { return Promise.resolve({ data: null, error: null }).then(resolve, reject); },
+      };
+      return query;
+    },
+  };
+  return {
+    done,
+    deps: {
+      supabaseAdmin,
+      promoteFinishedVideo: async () => { done.promoted += 1; return true; },
+      putListingOnline: async () => { done.published += 1; return online; },
+      createNotification: async (notification) => { done.told.push(notification); },
+    },
+  };
+}
+
+const finished = { id: 'm1', property_id: 'l1', host_id: 'h1', storage_key: 'drafts/videos/production/h1/l1/m1/original.mp4' };
+const hoursAgo = (hours) => new Date(Date.now() - hours * 60 * 60 * 1000).toISOString();
+
+test('a listing already online takes the finished video, out of the draft area', async () => {
+  const world = listingWorld({ publication_state: 'published', availability_status: 'available' });
+  assert.deepEqual(await settleListingForVideo(finished, world.deps), { settled: 'added' });
+  assert.equal(world.done.promoted, 1, 'a draft key on a live listing would be deleted by the retention');
+  assert.equal(world.done.published, 0);
+  assert.equal(world.done.told.length, 0, 'nothing to tell: the host published it themselves');
+});
+
+test('a publication waiting for the video happens now, and the host is told', async () => {
+  const world = listingWorld({ publish_when_media_ready: hoursAgo(1) });
+  assert.deepEqual(await settleListingForVideo(finished, world.deps), { settled: 'published' });
+  assert.equal(world.done.published, 1, 'through the same path the host\'s own Publish uses');
+  const [told] = world.done.told;
+  assert.equal(told.type, 'listing_published');
+  assert.equal(told.recipientUserId, 'h1');
+  assert.match(told.message, /“The Atrium” is online, with its video\./);
+  assert.equal(told.relatedEntityId, 'l1');
+});
+
+test('a plan that no longer allows it leaves the listing a draft, and says why', async () => {
+  const world = listingWorld({ publish_when_media_ready: hoursAgo(2) },
+    { online: { ok: false, status: 409, error: 'Your plan includes video on 1 listing, and all are in use.', code: 'VIDEO_LIMIT_REACHED' } });
+  assert.deepEqual(await settleListingForVideo(finished, world.deps), { settled: 'refused', reason: 'VIDEO_LIMIT_REACHED' });
+  assert.equal(world.done.cleared, 1, 'it is not retried for ever behind the host\'s back');
+  assert.match(world.done.told[0].message, /could not go online: Your plan includes video on 1 listing/);
+});
+
+test('a publication asked for more than a day ago is not carried out without asking again', async () => {
+  const world = listingWorld({ publish_when_media_ready: hoursAgo(25) });
+  assert.deepEqual(await settleListingForVideo(finished, world.deps), { settled: 'draft' });
+  assert.equal(world.done.published, 0);
+  assert.equal(world.done.cleared, 1);
+  assert.match(world.done.told[0].message, /is still a draft\. Its video is ready/);
+});
+
+test('a draft nobody asked to publish keeps its video and says nothing', async () => {
+  const world = listingWorld({});
+  assert.deepEqual(await settleListingForVideo(finished, world.deps), { settled: 'draft' });
+  assert.deepEqual([world.done.published, world.done.cleared, world.done.told.length], [0, 0, 0]);
+});
+
+test('a video that could not be prepared stops the waiting publication, with what to do next', async () => {
+  const tooLong = listingWorld({ publish_when_media_ready: hoursAgo(1) });
+  assert.deepEqual(await settleListingForVideo(finished, { ...tooLong.deps, failure: 'too-long' }), { settled: 'failed-told' });
+  assert.equal(tooLong.done.cleared, 1);
+  assert.equal(tooLong.done.published, 0);
+  assert.match(tooLong.done.told[0].message, /longer than a listing takes\. Trim it, or publish with photos instead\./);
+
+  const unreadable = listingWorld({ publish_when_media_ready: hoursAgo(1) });
+  assert.deepEqual(await settleListingForVideo(finished, { ...unreadable.deps, failure: 'unreadable' }), { settled: 'failed-told' });
+  assert.match(unreadable.done.told[0].message, /Add photos, or try the video again\./);
+
+  // A failure with nothing waiting on it is the host's own business.
+  const quiet = listingWorld({});
+  assert.deepEqual(await settleListingForVideo(finished, { ...quiet.deps, failure: 'storage' }), { settled: 'failed' });
+  assert.equal(quiet.done.told.length, 0);
+});
+
+test('publishing waits for nothing, and goes through one path for both niches', () => {
+  const read = (...parts) => require('node:fs').readFileSync(path.join(__dirname, '..', ...parts), 'utf8');
+  const routes = read('routes', 'listingRoutes.js');
+  // The gate that refused a listing whose media was still being prepared is gone.
+  assert.doesNotMatch(routes, /LISTING_MEDIA_NOT_READY/);
+  assert.doesNotMatch(routes, /Listing media is still processing/);
+  // A video-only listing is remembered instead of refused.
+  assert.match(routes, /code: 'PUBLISH_WHEN_READY'/);
+  assert.match(routes, /publish_when_media_ready: new Date\(\)\.toISOString\(\)/);
+  // One activation, used by the route and by the finalizer.
+  assert.match(routes, /const outcome = await putListingOnline\(listing, user\.id\);/);
+  assert.doesNotMatch(routes, /activate_listing_with_entitlement/, 'only lib/listingActivation.js calls it');
+  // Promotion no longer refuses a listing whose video is still being finished.
+  assert.doesNotMatch(read('lib', 'listingMediaPromotion.js'), /Listing media is not ready for publication/);
 });
 
 test.after(async () => {

@@ -64,7 +64,7 @@ function queryFor(table, rows) {
   };
 }
 
-async function withListingServer({ publicationState = 'draft', pins = [], category = 'airbnb', photos = [], media = [] } = {}, run) {
+async function withListingServer({ publicationState = 'draft', pins = [], category = 'airbnb', photos = [], media = [], listing = {} } = {}, run) {
   const previous = { from: supabaseAdmin.from, getUser: supabaseAdmin.auth.getUser };
   const listingPhotos = structuredClone(photos);
   const propertyMedia = structuredClone(media);
@@ -274,4 +274,34 @@ test('distance is derived from the pin and comes back alone; no pin, no distance
     listingId, userLat: -1.2833, userLng: 36.8167,
   });
   assert.equal(unpinned.distance_km, null);
+});
+
+test('a listing whose only media is a video still being prepared is remembered, not refused', async () => {
+  const pinned = [{ listing_id: listingId, ...KILIMANI }];
+  const inFlight = (status) => [{
+    id: '66666666-6666-4666-8666-666666666666', property_id: listingId, media_type: 'video',
+    status, deleted_at: null, storage_provider: 'r2',
+  }];
+
+  for (const status of ['pending', 'uploading', 'processing']) {
+    await withListingServer({ pins: pinned, media: inFlight(status) }, async ({ setStatus, listings }) => {
+      const queued = await setStatus('available');
+      // 202: the host is not kept waiting, and the listing is not refused.
+      assert.equal(queued.response.status, 202, status);
+      assert.equal(queued.body.code, 'PUBLISH_WHEN_READY');
+      assert.match(queued.body.error, /goes online as soon as it is ready — you can leave this page/);
+      assert.ok(listings[0].publish_when_media_ready, 'the publication is remembered');
+      assert.equal(listings[0].publication_state, 'draft', 'and nothing is online yet');
+    });
+  }
+
+  // Pausing it, or taking it back to a draft, is the host changing their mind:
+  // the video must not publish the listing behind them.
+  for (const status of ['paused', 'draft']) {
+    await withListingServer({ pins: pinned, listing: { publish_when_media_ready: new Date().toISOString() } },
+      async ({ setStatus, listings }) => {
+        assert.equal((await setStatus(status)).response.status, 200, status);
+        assert.equal(listings[0].publish_when_media_ready, null, status);
+      });
+  }
 });

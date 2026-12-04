@@ -14,7 +14,7 @@ import type { DocumentRefs, WizardMedia } from '../lib/listWizard/drafts';
 import { captureSnapshot } from '../lib/listWizard/drafts';
 import {
   activateListing, addMediaFiles, deleteListingShell, deleteRemoteDraft, isVideoFile, latestRef, MAX_MEDIA, saveBookingDetails, saveDiningConfig, saveListing,
-  attachListingPhoto, fileFingerprint, listingPhotoFingerprints, setVideoPosition, uploadListingDocument, uploadListingPhoto, uploadListingVideo, waitForVideoReady,
+  attachListingPhoto, fileFingerprint, listingPhotoFingerprints, setVideoPosition, uploadListingDocument, uploadListingPhoto, uploadListingVideo,
 } from '../lib/listWizard/api';
 import {
   bookingDetailsFor, diningBody, effectivePriceUnit, isPaidNiche, isPlanNiche, listingPayload, mediaUploadBlocksPublish, needsListingPayment, officeShopDetailsFor,
@@ -130,7 +130,8 @@ export default function ListPage() {
   const [leave, setLeave] = useState<{ open: boolean; stage: LeaveStage; destination: string; busy: 'save' | 'discard' | null }>({ open: false, stage: 'choose', destination: '/host-home', busy: null });
   const [publishLabel, setPublishLabel] = useState<string | null>(null);
   /** A video the server could not finish, so publishing says that rather than "media upload failed". */
-  const videoUnfinished = useRef(false);
+  // What the server said when a publication is waiting for its video.
+  const waitingOnVideo = useRef<string | null>(null);
   /** The Silver / Gold plan being paid for in the checkout window. */
   const [checkoutCard, setCheckoutCard] = useState<PlanCard | null>(null);
   /** Which chosen photo the review shows (the carousel and the review card's thumbnail). */
@@ -773,7 +774,7 @@ export default function ListPage() {
         return;
       }
       setPublishLabel(editMode ? 'Saving changes...' : 'Publishing...');
-      videoUnfinished.current = false;
+      waitingOnVideo.current = null;
       const accessToken = await token();
       if (!accessToken) throw new Error('Please sign in again before publishing.');
       // A retry after a failure reuses the listing the first attempt created.
@@ -814,21 +815,16 @@ export default function ListPage() {
       const store = uploadStore();
       if (store) await store.settled();
       /**
-       * A listing goes online only once its videos are finished, so a video
-       * uploaded while the host worked is usually ready by now. One uploaded
-       * here, or still being finished, is followed until it is.
+       * Publishing never waits for a transcode. The video's bytes are what has
+       * to be in place; the server finishes it afterwards and puts it on the
+       * listing, or publishes the listing itself when the video was the only
+       * media it had (docs/listing-media/PLAN.md part D).
        */
       const publishVideo = async (file: File, index: number) => {
         const already = store && store.uploadedVideo(file);
         const mediaId = already ? already.mediaId : await uploadListingVideo(accessToken, file, listingId);
         // The place the host left it in, which dragging can change after the upload.
         await setVideoPosition(accessToken, listingId, mediaId, index);
-        if (already && already.ready) return;
-        setPublishLabel('Preparing your video...');
-        if (!(await waitForVideoReady(token, listingId, mediaId))) {
-          videoUnfinished.current = true;
-          throw new Error('The video could not be prepared.');
-        }
       };
       const { uploadedCount, failedCount } = await uploadPendingMedia(files, uploadedMedia.current,
         (file, index) => {
@@ -838,9 +834,7 @@ export default function ListPage() {
         },
         (index, total) => setPublishLabel(`Uploading media ${index + 1} of ${total}...`));
       if (mediaUploadBlocksPublish(editMode, files.length, failedCount)) {
-        showMessage(videoUnfinished.current
-          ? 'Your video could not be prepared, so the listing was not published. Select Publish Listing to try again, or remove the video and publish without it.'
-          : 'Media upload failed, so the listing was not published. Your private draft and uploaded media are preserved; select Publish Listing to retry the remaining files.', true);
+        showMessage('Media upload failed, so the listing was not published. Your private draft and uploaded media are preserved; select Publish Listing to retry the remaining files.', true);
         setPublishLabel(null);
         return;
       }
@@ -851,7 +845,10 @@ export default function ListPage() {
         hasListingCredit: hasListingCredit(now), listingIsPaused: now.listingIsPaused, listingNeedsPublication: now.listingNeedsPublication, listingIsMarked: now.listingIsMarked,
       })) {
         const activationToken = (await token()) || accessToken;
-        await activateListing(activationToken, listingId);
+        // A listing whose only media is a video still being prepared is not
+        // refused: it goes online by itself when the video is ready.
+        const { waitingForMedia } = await activateListing(activationToken, listingId);
+        if (waitingForMedia) waitingOnVideo.current = waitingForMedia;
         setFlags((previous) => ({ ...previous, listingIsPaused: false }));
       }
 
@@ -876,8 +873,10 @@ export default function ListPage() {
       const feed = getListingFeedCache();
       if (feed) feed.invalidateAll();
 
-      let done = editMode ? 'Listing updated! Taking you back to your home page...' : 'Listing published! Taking you back to your home page...';
-      if (files.length > 0) done += ` All ${uploadedCount} media item${uploadedCount === 1 ? '' : 's'} uploaded successfully.`;
+      let done = waitingOnVideo.current
+        ? `${waitingOnVideo.current} Taking you back to your home page...`
+        : editMode ? 'Listing updated! Taking you back to your home page...' : 'Listing published! Taking you back to your home page...';
+      if (files.length > 0 && !waitingOnVideo.current) done += ` All ${uploadedCount} media item${uploadedCount === 1 ? '' : 's'} uploaded successfully.`;
       showMessage(done, false);
       setTimeout(() => { void router.push('/host-home'); }, 1400);
     } catch (error) {

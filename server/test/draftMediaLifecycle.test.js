@@ -5,7 +5,7 @@ process.env.SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ||
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { publishedObjectKey, promoteListingMedia } = require('../lib/listingMediaPromotion');
+const { publishedObjectKey, promoteFinishedVideo, promoteListingMedia } = require('../lib/listingMediaPromotion');
 
 const listingId = '11111111-1111-4111-8111-111111111111';
 const hostId = '22222222-2222-4222-8222-222222222222';
@@ -118,9 +118,47 @@ test('a failed upload is stepped over, and one still being finished stops public
   await failed.run();
   assert.deepEqual(failed.copies, [], 'nothing of a failed upload is promoted');
 
+  // Nor does one still being uploaded or transcoded: the listing goes online
+  // with what it has, and the finalizer puts the video on it when it is done
+  // (lib/videoFinalization.js promoteFinishedVideo).
   for (const status of ['pending', 'uploading', 'processing']) {
-    await assert.rejects(promotion(status).run(), /not ready for publication/, status);
+    const coming = promotion(status);
+    await coming.run();
+    assert.deepEqual(coming.copies, [], status);
   }
+});
+
+test('a video finished after its listing went online is moved out of the draft area and made public', async () => {
+  const copies = [];
+  let saved = null;
+  const supabaseAdmin = {
+    from(table) {
+      const query = {
+        select() { return query; },
+        eq() { return query; },
+        is() { return query; },
+        upsert() { return Promise.resolve({ error: null }); },
+        update(values) { if (table === 'property_media') saved = values; return query; },
+        async maybeSingle() { return { data: { id: 'media-id' }, error: null }; },
+        then(resolve, reject) { return Promise.resolve({ data: [], error: null }).then(resolve, reject); },
+      };
+      return query;
+    },
+  };
+  const media = {
+    id: 'media-id', property_id: listingId, host_id: hostId,
+    storage_key: videoSource, thumbnail_key: videoSource.replace('original.mp4', 'thumbnail.jpg'),
+  };
+  const added = await promoteFinishedVideo(media, {
+    supabaseAdmin,
+    mediaStorageService: { async copyR2Object(source, destination) { copies.push(destination); return { exists: true }; } },
+  });
+  assert.equal(added, true);
+  // Both objects leave the draft area, or the draft retention would delete
+  // them from under a live listing.
+  assert.deepEqual(copies, [saved.storage_key, saved.thumbnail_key]);
+  for (const key of copies) assert.ok(!key.startsWith('drafts/'), key);
+  assert.equal(saved.visibility, 'public', 'a guest can see it at once');
 });
 
 test('leaves draft references unchanged if an R2 copy cannot be verified', async () => {

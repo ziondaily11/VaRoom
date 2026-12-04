@@ -481,10 +481,17 @@ export async function fetchDiningConfig(token: string, listingId: string): Promi
   return (result.diningConfig || {}) as { restaurant_name?: string; opening_hours?: string; tables_available?: number };
 }
 
-export async function activateListing(token: string, listingId: string): Promise<void> {
+/**
+ * Puts the listing online. A listing whose only media is a video still being
+ * prepared is not refused: the server remembers the publication and completes
+ * it when the video is ready, and says so here (202), so the host can leave.
+ */
+export async function activateListing(token: string, listingId: string): Promise<{ waitingForMedia: string | null }> {
   const response = await fetch(`/api/listings/${encodeURIComponent(listingId)}/status`, {
     method: 'PATCH', headers: jsonHeaders(token), body: JSON.stringify({ status: 'available' }),
   });
   const result = await readJson(response);
   if (!response.ok) throw new Error(errorText(result, 'Payment is confirmed, but this listing could not be activated yet.'));
+  if (result && result.code === 'PUBLISH_WHEN_READY') return { waitingForMedia: String(result.error || 'Your video is still being prepared.') };
+  return { waitingForMedia: null };
 }

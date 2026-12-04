@@ -11,6 +11,9 @@ const { planAllowance, listingCap } = require('../lib/listingLive');
 
 const migration = fs.readFileSync(path.join(__dirname, '..', 'migrations', '20261126_000082_listing_live_until.sql'), 'utf8');
 const routes = fs.readFileSync(path.join(__dirname, '..', 'routes', 'listingRoutes.js'), 'utf8');
+// Putting a listing online moved out of the route: the video finalizer completes
+// a publication that was waiting for a video through the same code.
+const activation = fs.readFileSync(path.join(__dirname, '..', 'lib', 'listingActivation.js'), 'utf8');
 
 test('the public sees a listing, its photos and booking details only while it is online; booking needs it online', () => {
   for (const policy of ['listings_published_public_select', 'listing_photos_published_select', 'listing_booking_details_published_select']) {
@@ -36,15 +39,18 @@ test('publishing sets how long a listing stays online, and only the server can c
 });
 
 test('Airbnb, Hotel and Venue listings publish only with a running plan, within its listing cap, online until it ends', () => {
-  // The status route and Relist share applyListingStatus(…, status).
-  const branch = routes.slice(routes.indexOf("const changes = { availability_status: status };"), routes.indexOf("} else if (status === 'draft')"));
-  assert.match(branch, /plan = await planAllowance\(supabaseAdmin, user\.id, listing\.category, \{ exceptId: req\.params\.id \}\)/);
-  assert.match(branch, /if \(!plan\) return res\.status\(402\)\.json\(\{ error: 'Choose a plan to put this listing online\.', code: 'PLAN_REQUIRED' \}\);/);
-  assert.match(branch, /if \(plan\.limit && plan\.used >= plan\.limit\) \{\s*return res\.status\(409\)\.json\(\{ error: `Your \$\{plan\.planName\} plan includes \$\{plan\.limit\} listing/);
-  assert.match(branch, /code: 'LISTING_LIMIT_REACHED'/);
+  // The status route, Relist and the video finalizer all go through putListingOnline.
+  const branch = activation.slice(activation.indexOf("const changes = { availability_status: 'available' };"));
+  assert.match(branch, /plan = await planAllowance\(supabaseAdmin, hostId, listing\.category, \{ exceptId: listingId \}\)/);
+  assert.match(branch, /if \(!plan\) return refuse\(402, 'Choose a plan to put this listing online\.', 'PLAN_REQUIRED'\);/);
+  assert.match(branch, /if \(plan\.limit && plan\.used >= plan\.limit\) \{\s*return refuse\(409, `Your \$\{plan\.planName\} plan includes \$\{plan\.limit\} listing/);
+  assert.match(branch, /'LISTING_LIMIT_REACHED'/);
   assert.match(branch, /changes\.live_until = plan\.end;/);
   // Checked before any media is promoted, so a refusal changes nothing.
   assert.ok(branch.indexOf('LISTING_LIMIT_REACHED') < branch.indexOf('promoteListingMedia('));
+  // And the route no longer holds a second copy of any of it.
+  assert.doesNotMatch(routes, /planAllowance/);
+  assert.match(routes, /const outcome = await putListingOnline\(listing, user\.id\);/);
 });
 
 // A fake Supabase: host_subscriptions answers `plan`; listings counts `online`.
