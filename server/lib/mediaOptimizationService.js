@@ -9,6 +9,8 @@ const mediaStorageService = require('./mediaStorageService');
 
 const execFileAsync = promisify(execFile);
 const IMAGE_MAX_SIDE = 2000;
+/** The longest side a stored listing video has; anything bigger is scaled to it. */
+const MAX_VIDEO_LONG_SIDE = 1920;
 
 function normalizeMimeType(mimeType) {
   return String(mimeType || '').toLowerCase();
@@ -129,24 +131,32 @@ async function optimizeVideoBuffer(buffer, mimeType) {
     // 1080p clip in about half the time `medium` takes, for a file of about
     // the same size at the same crf.
     const audio = audioCodec === null ? ['-an'] : audioCodec === 'aac' ? ['-c:a', 'copy'] : ['-c:a', 'aac'];
+    // A video browsers can already play keeps its own pixels: they are copied
+    // into a file that starts playing before it has all arrived
+    // (+faststart), which takes a moment instead of a minute of encoding.
+    const copyVideo = playableAsIs(videoCodecFromProbe(stderr), dimensions);
+    const video = copyVideo ? ['-c:v', 'copy'] : [
+      '-vf', `scale='if(gt(iw,ih),min(${MAX_VIDEO_LONG_SIDE},iw),-2)':'if(gt(iw,ih),-2,min(${MAX_VIDEO_LONG_SIDE},ih))':force_original_aspect_ratio=decrease`,
+      '-c:v', 'libx264',
+      '-preset', 'veryfast',
+      '-crf', '28',
+      '-pix_fmt', 'yuv420p',
+    ];
     await execFileAsync(ffmpegPath, [
       '-hide_banner',
       '-loglevel', 'error',
       '-y',
       '-i', inputPath,
-      '-vf', "scale='if(gt(iw,ih),min(1920,iw),-2)':'if(gt(iw,ih),-2,min(1920,ih))':force_original_aspect_ratio=decrease",
-      '-c:v', 'libx264',
-      '-preset', 'veryfast',
-      '-crf', '28',
-      '-pix_fmt', 'yuv420p',
+      ...video,
       ...audio,
       '-movflags', '+faststart',
       '-max_muxing_queue_size', '9999',
       outputPath,
     ], { windowsHide: true, maxBuffer: 512 * 1024 * 1024 });
 
-    // The transcode is kept whether or not it came out smaller. It is what
-    // makes the video playable in a browser at all: a phone records HEVC,
+    // What came out is always what is stored, whether it was encoded again or
+    // copied, and whether or not it is smaller than what was uploaded. It is
+    // what makes the video playable in a browser at all: a phone records HEVC,
     // which Chrome cannot play, and keeping the smaller original left such a
     // video stored as it was uploaded and unplayable for every guest.
     const optimizedBuffer = await fs.readFile(outputPath);
@@ -167,6 +177,28 @@ async function optimizeVideoBuffer(buffer, mimeType) {
 function audioCodecFromProbe(output){
   const stream = String(output || '').match(/Stream #\d+:\d+[^\n]*Audio:\s*([a-z0-9_]+)/i);
   return stream ? stream[1].toLowerCase() : null;
+}
+
+/** The video the uploaded file carries, and how its pixels are stored. */
+function videoCodecFromProbe(output){
+  const stream = String(output || '').match(/Stream #\d+:\d+[^\n]*Video:\s*([a-z0-9]+)[^\n]*/i);
+  if (!stream) return { codec: null, pixelFormat: null };
+  const pixelFormat = stream[0].match(/\b(yuv[a-z0-9]+|gbrp[a-z0-9]*|nv1[12])\b/i);
+  return { codec: stream[1].toLowerCase(), pixelFormat: pixelFormat ? pixelFormat[1].toLowerCase() : null };
+}
+
+/**
+ * Whether this file can be stored as it is, with its pixels copied rather than
+ * encoded again. Encoding is the whole cost of finishing a video — 57 seconds
+ * of a 60-second job for a 9-second clip, on the one shared CPU the server
+ * has — and it buys nothing for a file browsers can already play: H.264, in a
+ * pixel format every decoder takes, no larger than the size we would scale to.
+ * A phone's HEVC recording, which Chrome cannot play, still has to be encoded.
+ */
+function playableAsIs({ codec, pixelFormat }, { width, height }){
+  return codec === 'h264'
+    && (pixelFormat === null || pixelFormat === 'yuv420p')
+    && width > 0 && height > 0 && Math.max(width, height) <= MAX_VIDEO_LONG_SIDE;
 }
 
 function videoDimensionsFromProbe(output){
