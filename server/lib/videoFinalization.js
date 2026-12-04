@@ -225,18 +225,9 @@ async function finishVideo(claimed, {
     }
     return { status: 'failed', reason: failure.code, attempt };
   };
-  // How long each part of finishing a video takes. An eight-second clip has
-  // taken minutes in production, and the time is somewhere between Render, R2
-  // and three ffmpeg runs; this says where, for every video, in one line.
-  const spent = {};
-  const timed = async (step, work) => {
-    const started = Date.now();
-    try { return await during(step === 'download' || step === 'store' ? 'storage' : step, work); }
-    finally { spent[step] = Math.round((Date.now() - started) / 100) / 10; }
-  };
   try {
-    const original = await timed('download', () => mediaStorageService.downloadR2Object(claimed.storage_key));
-    const result = await timed('transcode', () => mediaOptimizationService.optimizeVideoBuffer(original, claimed.mime_type || 'video/mp4'));
+    const original = await during('storage', () => mediaStorageService.downloadR2Object(claimed.storage_key));
+    const result = await during('transcode', () => mediaOptimizationService.optimizeVideoBuffer(original, claimed.mime_type || 'video/mp4'));
 
     if (!result || !Number.isFinite(result.durationSeconds) || result.durationSeconds <= 0) {
       return give({ code: 'no-duration' });
@@ -248,14 +239,14 @@ async function finishVideo(claimed, {
     // The transcode is what makes the video playable everywhere (a phone's
     // HEVC recording is not), so its result is always what is stored.
     if (result.optimized) {
-      await timed('store', () => mediaStorageService.uploadR2Object(claimed.storage_key, result.buffer, result.mimeType));
+      await during('storage', () => mediaStorageService.uploadR2Object(claimed.storage_key, result.buffer, result.mimeType));
     }
 
     // From the finished bytes, so the picture matches the video that plays. A
     // thumbnail failure must not make a good video unavailable.
     let thumbnailKey = null;
     try {
-      thumbnailKey = await timed('thumbnail', () => thumbnailService.generateVideoThumbnail(claimed.storage_key, result.buffer));
+      thumbnailKey = await thumbnailService.generateVideoThumbnail(claimed.storage_key, result.buffer);
     } catch (error) {
       console.error('Video thumbnail generation failed:', error.message || error);
     }
@@ -274,8 +265,6 @@ async function finishVideo(claimed, {
     }));
     if (updateError) throw Object.assign(new Error(updateError.message || 'The finished video could not be recorded'), { videoStep: 'database' });
     // Gone or deleted while it was being finished: nothing to report.
-    console.log(`Video ${claimed.id} finished: ${Object.entries(spent).map(([step, seconds]) => `${step} ${seconds}s`).join(', ')}`
-      + ` (${Math.round(result.durationSeconds)}s clip, ${Math.round(original.length / 1024)} KB in, ${Math.round(result.buffer.length / 1024)} KB out)`);
     if (!ready) return { status: 'abandoned', attempt };
     // The listing takes it from here: added to a listing already online, or
     // completing a publication that was waiting for this video.
