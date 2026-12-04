@@ -178,7 +178,8 @@ test('native Client Home cards retain the approved middle-feed composition', () 
   assert.match(source, /function ListingCard\(/);
   assert.match(source, /className=\{styles\.cardBody\}/);
   assert.match(source, /className=\{styles\.caption\}/);
-  assert.match(source, /className=\{styles\.actions\}/);
+  // The row is a component now, so the card and the preview share one copy.
+  assert.match(source, /className=\{`\$\{styles\.actions\}\$\{preview \? ` \$\{styles\.lightboxActions\}` : ''\}`\}/);
   assert.match(styles, /\.card \{[\s\S]*?gap: 0\.65rem;[\s\S]*?padding: 0\.7rem 0/);
   assert.match(styles, /\.avatar \{[\s\S]*?width: 34px;[\s\S]*?height: 34px/);
   assert.match(styles, /\.caption \{[\s\S]*?font-size: 0\.87rem;[\s\S]*?-webkit-line-clamp: 2/);
