@@ -280,10 +280,10 @@ Each stage is shippable, verifiable, and not undone by the next.
 
 | # | Stage | Scope | Migration |
 |---|---|---|---|
-| 1 | **Make video publishing work tonight** — *done, PR pending* | round the duration through the integer guard; one fixture with a fractional duration; 90 seconds held only by the server and carried to the wizard | none |
-| 2 | **Identity and durable finalization** | Parts A, C and D: fingerprint identity, idempotent `upload-init`, leased queue with retries and classification, promote-on-finish, publication decoupled | the one above |
-| 3 | **Resumable upload** | Part B: multipart, resume endpoint, per-part retry, real progress, abandoned-multipart cleanup | none |
-| 4 | **The host's view** | Parts E and F: server reconciliation on load, visibility-aware polling, notifications, per-item retry, all the wording | none |
+| 1 | **Make video publishing work tonight** — *done: #870* | round the duration through the integer guard; one fixture with a fractional duration; 90 seconds held only by the server and carried to the wizard | none |
+| 2 | **Identity and durable finalization** — *done: #873, #876, #878* | Parts A, C and D: fingerprint identity, idempotent `upload-init`, leased queue with retries and classification, promote-on-finish, publication decoupled | 000113, 000114 |
+| 3 | **Resumable upload** — *done: #880* | Part B: multipart, resume endpoint, per-part retry, real progress, abandoned-multipart cleanup | 000115 |
+| 4 | **The host's view** — *done, PR pending* | Parts E and F: server reconciliation on load, visibility-aware polling, notifications, per-item retry, all the wording | none |
 
 Stage 1 is a handful of lines and goes out on its own, because a host cannot
 publish a video listing until it lands. Stages 2–4 are the plan proper.

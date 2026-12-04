@@ -178,6 +178,12 @@ export const LIST_WIZARD_STYLES = `
     background:rgba(0,0,0,.65); color:#fff; font-size:.9rem; line-height:1; }
   @media (hover:hover){ #listing-page .photo-thumb .remove-photo:hover{ background:var(--red); } }
   #listing-page .photo-thumb .cover-tag{ position:absolute; left:6px; bottom:6px; padding:.2rem .5rem; border-radius:999px; background:var(--red); color:#fff; font-size:.62rem; font-weight:700; letter-spacing:.04em; text-transform:uppercase; }
+  /* What a picked photo or video is doing (lib/listWizard/mediaStatus.ts). */
+  #listing-page .photo-thumb .media-state{ position:absolute; right:6px; bottom:6px; display:inline-flex; align-items:center; gap:.3rem; max-width:calc(100% - 12px); padding:.2rem .45rem; border-radius:999px; background:rgba(12,12,14,.82); color:#fff; font-size:.62rem; font-weight:600; letter-spacing:.02em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #listing-page .photo-thumb .media-state.is-done{ background:rgba(22,101,52,.88); }
+  #listing-page .photo-thumb .media-state.is-failed{ background:rgba(153,27,27,.9); }
+  #listing-page .photo-thumb .media-state-dot{ width:5px; height:5px; border-radius:50%; background:currentColor; animation:wz-pulse 1.1s ease-in-out infinite; }
+  @keyframes wz-pulse{ 0%,100%{ opacity:.35; } 50%{ opacity:1; } }
   #listing-page .photo-thumb.add-tile{ display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.2rem; cursor:pointer;
     border:1.5px dashed var(--line-strong); background:transparent; color:var(--muted); font-size:.72rem; font-weight:600; }
   #listing-page .photo-thumb.add-tile svg{ width:20px; height:20px; }
