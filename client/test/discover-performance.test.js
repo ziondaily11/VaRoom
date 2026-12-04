@@ -189,13 +189,17 @@ test('Client Home paints no backdrop at all: the photo is cropped to the stage',
   for (const sheet of [styles, host]) assert.doesNotMatch(sheet, /blur\(24px\)/);
   // Nothing is measured per photo any more, so nothing has to be re-measured.
   assert.doesNotMatch(source, /calculateMediaFrames|naturalSizes/);
-  assert.match(source, /\{near && <img/);
+  // Both feeds share one carousel, so there is one answer to what a slide loads:
+  // the <img> stays, and only a near slide is given a source.
+  const carousel = read('components', 'media', 'MediaCarousel.tsx');
+  assert.match(carousel, /src=\{near && !isFailed \? photo\.url : undefined\}/);
 });
 
 test('Host home slides keep their <img> for sizing but only near ones have a source', () => {
   const card = read('components', 'hostHome', 'FeedCard.tsx');
-  assert.match(card, /src=\{near \? photo\.url : undefined\}/);
-  assert.match(card, /image\.complete && image\.getAttribute\('src'\)/, 'an <img> without a source is not counted as loaded');
+  const carousel = read('components', 'media', 'MediaCarousel.tsx');
+  assert.match(carousel, /src=\{near && !isFailed \? photo\.url : undefined\}/);
+  assert.match(carousel, /element\.complete && element\.getAttribute\('src'\)/, 'an <img> without a source is not counted as loaded');
   assert.match(card, /retainKey=\{listing\.id\}/);
   assert.doesNotMatch(card, /import VideoPlayer from/, 'the player loads on demand');
 });

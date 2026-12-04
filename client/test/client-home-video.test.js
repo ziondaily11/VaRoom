@@ -16,6 +16,9 @@ const video = loadTs(path.join(__dirname, '..', 'lib', 'clientHome', 'video.ts')
 const source = fs.readFileSync(path.join(__dirname, '..', 'pages', 'client-home.tsx'), 'utf8');
 const styles = fs.readFileSync(path.join(__dirname, '..', 'pages', 'ClientHome.module.css'), 'utf8');
 const gallery = source.slice(source.indexOf('function Gallery('), source.indexOf('function ListingCard('));
+const player = fs.readFileSync(path.join(__dirname, '..', 'components', 'media', 'VideoPlayer.tsx'), 'utf8');
+const carousel = fs.readFileSync(path.join(__dirname, '..', 'components', 'media', 'MediaCarousel.tsx'), 'utf8');
+const carouselStyles = fs.readFileSync(path.join(__dirname, '..', 'components', 'media', 'mediaCarouselStyles.ts'), 'utf8');
 const requestVideoMedia = source.slice(source.indexOf('const requestVideoMedia = useCallback('), source.indexOf('}, [videoStates, videos]);'));
 
 const ids = (count, prefix = 'listing') => Array.from({ length: count }, (_, index) => `${prefix}-${index}`);
@@ -39,13 +42,13 @@ test('successful discovery maps each listing to its media id and dimensions; lis
   const metadata = await video.discoverVideoMetadata(['a', 'b', 'c', 'd'], {
     requestBatch: async () => response(200, {
       videoMedia: { a: 'media-a', b: null, c: '' },
-      videoDimensions: { a: { width: 1080, height: 1920 } },
+      videoDimensions: { a: { width: 1080, height: 1920, duration: 13 } },
       videoPositions: { a: 2 },
     }),
     loadCompatibility: async () => assert.fail('not needed'),
   });
   assert.deepEqual(metadata, {
-    a: { mediaId: 'media-a', width: 1080, height: 1920, position: 2 },
+    a: { mediaId: 'media-a', width: 1080, height: 1920, duration: 13, position: 2 },
     b: { mediaId: null },
     c: { mediaId: null },
     d: { mediaId: null },
@@ -85,7 +88,7 @@ test('the compatibility route picks the listing video, reports none without one,
   assert.deepEqual(video.parseCompatibilityMediaResponse({ media: [
     { id: 'photo-1', type: 'photo' },
     { id: 'video-1', type: 'video', sortOrder: 1, width: 640, height: 640 },
-  ] }), { mediaId: 'video-1', width: 640, height: 640, position: 1 });
+  ] }), { mediaId: 'video-1', width: 640, height: 640, duration: undefined, position: 1 });
   assert.deepEqual(video.parseCompatibilityMediaResponse({ media: [{ id: 'photo-1', type: 'photo' }, null] }), { mediaId: null });
   assert.throws(() => video.parseCompatibilityMediaResponse({ media: 'nope' }), /Video media response was invalid\./);
   assert.throws(() => video.parseCompatibilityMediaResponse(null), /Video media response was invalid\./);
@@ -96,7 +99,7 @@ test('the compatibility route picks the listing video, reports none without one,
     return response(200, { media: id === 'a' ? [{ id: 'va', type: 'video' }] : [] });
   });
   assert.deepEqual(requested, ['a', 'b']);
-  assert.deepEqual(metadata, { a: { mediaId: 'va', width: undefined, height: undefined, position: undefined }, b: { mediaId: null } });
+  assert.deepEqual(metadata, { a: { mediaId: 'va', width: undefined, height: undefined, duration: undefined, position: undefined }, b: { mediaId: null } });
   await assert.rejects(video.loadCompatibilityVideoMetadata(['a', 'b'], async (id) => response(id === 'b' ? 500 : 200, { media: [] })), /returned 500/);
 });
 
@@ -152,11 +155,11 @@ test('card states change only for the listings named', () => {
 
 test('playback responses map to the card video and a response without a URL is a failure', () => {
   assert.deepEqual(
-    video.toListingVideo({ url: 'https://cdn/v.mp4', thumbnailUrl: 'https://cdn/t.jpg' }, { width: 720, height: 1280, position: 2 }),
-    { url: 'https://cdn/v.mp4', thumbnailUrl: 'https://cdn/t.jpg', width: 720, height: 1280, position: 2 },
+    video.toListingVideo({ url: 'https://cdn/v.mp4', thumbnailUrl: 'https://cdn/t.jpg' }, { width: 720, height: 1280, position: 2, duration: 13 }),
+    { url: 'https://cdn/v.mp4', thumbnailUrl: 'https://cdn/t.jpg', width: 720, height: 1280, position: 2, duration: 13 },
   );
   // A video with no place of its own is the cover, which is where the wizard puts one.
-  assert.deepEqual(video.toListingVideo({ url: 'u' }, { width: null, height: 0 }), { url: 'u', thumbnailUrl: null, width: undefined, height: undefined, position: 0 });
+  assert.deepEqual(video.toListingVideo({ url: 'u' }, { width: null, height: 0 }), { url: 'u', thumbnailUrl: null, width: undefined, height: undefined, position: 0, duration: undefined });
   assert.throws(() => video.toListingVideo({ url: '' }, {}), /did not include a URL/);
   assert.throws(() => video.toListingVideo(null, {}), /did not include a URL/);
 });
@@ -186,29 +189,37 @@ test('video requests use the active account session and stop when the account ch
   assert.match(source, /const onCardNear = useCallback\(\(listingId: string\) => requestVideoMediaRef\.current\(listingId\), \[\]\)/);
 });
 
-test('video loading permits playback interaction and listens for real readiness events', () => {
-  // Size and first frame only; the rest loads when played (the card mounts only near the screen).
-  assert.match(gallery, /preload="metadata"/);
-  assert.doesNotMatch(gallery, /preload="auto"/);
-  assert.match(gallery, /onLoadedMetadata=\{[\s\S]*?markVideoReady\(\);/, 'metadata alone clears the veil (iOS stops there)');
-  for (const handler of ['onLoadedData={markVideoReady}', 'onCanPlay={markVideoReady}', 'onPlaying={markVideoReady}', 'onError={markVideoFailed}']) {
-    assert.ok(gallery.includes(handler), handler);
-  }
-  assert.match(gallery, /onLoadedMetadata=\{[\s\S]*?element\.videoWidth > 0 && element\.videoHeight > 0[\s\S]*?setVideoNaturalSize/);
-  assert.match(gallery, /!\s*videoReady && <span className=\{styles\.videoLoadingOverlay\}/);
+test('Client Home shows a listing video through the shared player, not the browser\'s own controls', () => {
+  // One player across both feeds: Client Home no longer renders a <video> of
+  // its own, so the chrome, the retry and the viewer are the same everywhere.
+  assert.match(gallery, /const \{ Player, failed: playerFailed \} = useVideoPlayer\(\);/);
+  assert.doesNotMatch(gallery, /<video\b/, 'the page renders no <video> of its own');
+  assert.doesNotMatch(gallery, /playsInline|preload=/, 'and none of a raw <video>\'s attributes');
+  // The file waits for the viewer: nothing is fetched until it plays.
+  assert.match(player, /preload="none"/);
+  assert.match(player, /video\.preload = 'metadata';\s*\n\s*play\(\);/);
+  // Its length is shown from the stored value, so a video that has not loaded
+  // never advertises itself as 0:00 long.
+  assert.match(gallery, /duration=\{video\.duration\}/);
+  // A video with no thumbnail borrows the listing's first photo rather than
+  // showing a black panel.
+  assert.match(gallery, /poster=\{video\.thumbnailUrl \|\| media\[0\]\?\.url \|\| null\}/);
+  // The placeholder follows the theme, as on Host Home: white in light, black in dark.
   assert.match(styles, /\.videoLoadingOverlay \{[\s\S]*?pointer-events: none/);
-  // The placeholder follows the theme, as on Host Home: white in light mode, black in dark mode.
   assert.match(styles, /\.videoLoadingOverlay \{[\s\S]*?background: var\(--va-light\);/);
   assert.match(styles, /:global\(html\[data-theme="dark"\]\) \.videoLoadingOverlay \{\s*background: #000;/);
   assert.match(styles, /:global\(html\[data-theme="dark"\]\) \.mediaLoading \{\s*background: #000;/);
 });
 
-test('videos that never become ready reach unavailable, and the timer is cleared on listing or source changes', () => {
-  const lifecycle = gallery.match(/useEffect\(\(\) => \{\s*setVideoReady\(false\);[\s\S]*?\}, \[listing\.id, video\?\.url\]\);/);
-  assert.ok(lifecycle);
-  assert.match(lifecycle[0], /setTimeout\(\(\) => \{\s*videoLoadTimeout\.current = null;\s*setVideoFailed\(true\);\s*\}, 20000\)/);
-  assert.match(lifecycle[0], /return \(\) => \{[\s\S]*?clearTimeout\(videoLoadTimeout\.current\)/);
-  assert.match(gallery, /if \(videoFailed\) return <div[^>]*>Video unavailable<\/div>/);
+test('a video that fails is the player\'s own state, not a timer on the page', () => {
+  // The page used to call a video unavailable after 20s, which raced the
+  // player's own loading. The player reports failure and offers Retry.
+  assert.doesNotMatch(gallery, /setTimeout/, 'no readiness timer on the page');
+  assert.doesNotMatch(gallery, /videoLoadTimeout|setVideoReady|setVideoFailed/);
+  assert.match(player, /patch\(\{ blocked: false, error: true, buffering: false \}\)/);
+  assert.match(player, /className="varoom-video-error-retry"/);
+  // A player whose code cannot be fetched still says so in the card.
+  assert.match(gallery, /if \(playerFailed\) return <div className=\{styles\.photoUnavailable\} role="status">Video unavailable<\/div>;/);
 });
 
 test('a video takes the slide the host left it in, and keeps the stage when it is the only media', () => {
@@ -220,23 +231,26 @@ test('a video takes the slide the host left it in, and keeps the stage when it i
   assert.equal(video.videoSlide(undefined, 5), 0);
   assert.equal(video.videoSlide(-2, 5), 0);
   assert.equal(video.videoSlide(2, 0), 0);
-  // One list of slides: the photos, with the video spliced in at its place.
-  assert.match(gallery, /const videoIndex = video && media\.length \? videoSlide\(video\.position, media\.length\) : -1;/);
-  assert.match(gallery, /if \(video && videoIndex >= 0\) slides\.splice\(videoIndex, 0,/);
-  assert.match(gallery, /\{activeIndex \+ 1\}\/\{slides\.length\}/, 'the counter and dots cover every slide');
+  // The carousel is handed the video and the place it belongs in.
+  assert.match(gallery, /video=\{video \? \{ at: videoSlide\(video\.position, media\.length\), render: videoNode \} : null\}/);
+  // A listing whose only media is a video keeps the stage to itself.
+  assert.match(gallery, /if \(video && media\.length === 0\) \{/);
+  // The counter and dots cover every slide, the video's included.
+  assert.match(carousel, /\{active \+ 1\}\/\{count\}/);
+  assert.match(carousel, /const count = photos\.length \+ \(video \? 1 : 0\);/);
   // Its own slide is not cropped: it sits letterboxed on the black stage.
-  assert.match(styles, /\.videoSlide \{\s*background: #000;/);
-  assert.match(styles, /\.videoSlide \.video \{\s*height: 100%;/);
+  assert.match(carouselStyles, /\.varoom-media-slide\.is-video \{ background: #000; \}/);
+  // The player fills the slide, so the letterbox is even on both sides.
+  assert.match(carouselStyles, /\.varoom-media-slide\.is-video \.varoom-video-player \{[\s\S]*?width: 100%;\s*height: 100%;/);
+  assert.match(carouselStyles, /\.varoom-media-slide\.is-video \.varoom-video-player > video \{[\s\S]*?object-fit: contain;/);
 });
 
 test('video sizing does not force a 4:3 stage or crop media', () => {
-  const videoBranch = gallery.slice(gallery.indexOf('const videoElement ='), gallery.indexOf('  if (media.length === 0)'));
+  const videoBranch = gallery.slice(gallery.indexOf('if (video && media.length === 0)'), gallery.indexOf('  if (media.length === 0)'));
   const videoStyles = styles.slice(styles.indexOf('.videoStage {'), styles.indexOf('.actions {'));
-  assert.match(videoBranch, /resolveVideoFrameSize\(video, videoNaturalSize\)/);
-  assert.match(videoBranch, /height: hasVideoDimensions \? frame\.height : undefined/);
-  assert.match(videoBranch, /style=\{maxHeight \? \{ maxHeight \} : undefined\}/);
+  assert.match(videoBranch, /resolveVideoFrameSize\(video, null\)/);
+  assert.match(videoBranch, /height: hasDimensions \? frame\.height : undefined/);
   assert.doesNotMatch(videoBranch, /4\s*\/\s*3|aspectRatio:\s*['"]4\s*\/\s*3/);
   assert.doesNotMatch(videoStyles, /aspect-ratio:\s*4\s*\/\s*3|object-fit:\s*cover/);
-  assert.match(videoStyles, /height:\s*auto/);
   assert.match(videoStyles, /object-fit:\s*contain/);
 });
