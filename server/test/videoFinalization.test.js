@@ -462,6 +462,45 @@ test('publishing waits for nothing, and goes through one path for both niches', 
   assert.doesNotMatch(read('lib', 'listingMediaPromotion.js'), /Listing media is not ready for publication/);
 });
 
+test('a video browsers can already play keeps its own pixels, instead of a minute of encoding', async () => {
+  const { h264 } = await clips();
+  // The encoding is the whole cost: on the server's one shared CPU, a nine
+  // second clip took 57 seconds of a 60 second job. Copying takes a moment.
+  const copied = await mediaOptimizationService.optimizeVideoBuffer(h264, 'video/mp4');
+  assert.equal(copied.optimized, true, 'what comes out is still what is stored');
+  assert.deepEqual(await codecsOf(copied.buffer), { video: 'h264', audio: 'aac' });
+  assert.ok(Math.abs(copied.durationSeconds - 2) < 0.2);
+  // The same pixels: an encode at crf 28 would have thrown some away.
+  const before = await codecsOf(h264);
+  assert.deepEqual(await codecsOf(copied.buffer), before);
+
+  // And it is quick. A re-encode of this clip takes seconds even here; the
+  // copy is bounded well under that on any machine the tests run on.
+  const started = Date.now();
+  await mediaOptimizationService.optimizeVideoBuffer(h264, 'video/mp4');
+  assert.ok(Date.now() - started < 4000, `copying should be quick, took ${Date.now() - started}ms`);
+});
+
+test('a phone recording is still encoded, because Chrome cannot play it', async () => {
+  const { hevc } = await clips();
+  assert.equal((await codecsOf(hevc)).video, 'hevc');
+  const encoded = await mediaOptimizationService.optimizeVideoBuffer(hevc, 'video/quicktime');
+  assert.equal((await codecsOf(encoded.buffer)).video, 'h264', 'the one case worth the CPU');
+});
+
+test('what can be copied is decided by the file, not by hope', () => {
+  const source = require('node:fs').readFileSync(path.join(__dirname, '..', 'lib', 'mediaOptimizationService.js'), 'utf8');
+  const rule = source.slice(source.indexOf('function playableAsIs'), source.indexOf('function videoDimensionsFromProbe'));
+  // H.264 only; a pixel format every decoder takes; no bigger than what we
+  // would have scaled it to. Anything else is encoded.
+  assert.match(rule, /codec === 'h264'/);
+  assert.match(rule, /pixelFormat === null \|\| pixelFormat === 'yuv420p'/);
+  assert.match(rule, /Math\.max\(width, height\) <= MAX_VIDEO_LONG_SIDE/);
+  assert.match(source, /const copyVideo = playableAsIs\(videoCodecFromProbe\(stderr\), dimensions\);/);
+  // Copied or encoded, it is written to start playing before it has all arrived.
+  assert.match(source, /'-movflags', '\+faststart'/);
+});
+
 test.after(async () => {
   if (fixtures) await fs.rm(fixtures.dir, { recursive: true, force: true });
 });
