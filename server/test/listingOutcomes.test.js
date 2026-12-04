@@ -35,6 +35,7 @@ function table(rows) {
     eq(column, value) { filters.push((row) => row[column] === value); return this; },
     in(column, list) { filters.push((row) => list.includes(row[column])); return this; },
     is(column, value) { filters.push((row) => (row[column] ?? null) === value); return this; },
+    not(column, operator, value) { filters.push((row) => (operator === 'is' ? (row[column] ?? null) !== value : true)); return this; },
     update(next) { values = next; return this; },
     async maybeSingle() { const { data } = run(); return { data: data[0] || null, error: null }; },
     then(resolve, reject) { return Promise.resolve(run()).then(resolve, reject); },

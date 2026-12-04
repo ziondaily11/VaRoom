@@ -97,15 +97,16 @@ test('publishing skips photos the listing already has, after a reload or a reope
   assert.match(page, /const \{ uploadedCount, failedCount \} = await uploadPendingMedia\(files, uploadedMedia\.current,/);
   assert.match(page, /const ready = store && store\.uploadedPhoto\(file\);\s*return ready \? attachListingPhoto\(client, listingId, ready\) : uploadListingPhoto\(client, userId, file, listingId, index\);/,
     'a photo already in storage needs only its row, in the order the picker shows');
-  // A video the server has already finished holds publishing up for nothing;
-  // one still being finished is followed until a listing can go online with it.
+  // A video already uploaded while the host worked is not sent again.
   assert.match(page, /const already = store && store\.uploadedVideo\(file\);\s*const mediaId = already \? already\.mediaId : await uploadListingVideo\(accessToken, file, listingId\);/);
-  assert.match(page, /if \(already && already\.ready\) return;/);
   // The place the host left the video in is stored at publish, after any dragging.
   assert.match(page, /await setVideoPosition\(accessToken, listingId, mediaId, index\);/);
   assert.match(page, /if \(isVideoFile\(file\)\) return publishVideo\(file, index\);/);
-  // And when the server could not finish it, the host is told that, rather
-  // than publishing stopping at the listing's own check about processing.
-  assert.match(page, /if \(!\(await waitForVideoReady\(token, listingId, mediaId\)\)\) \{\s*videoUnfinished\.current = true;/);
-  assert.match(page, /Your video could not be prepared, so the listing was not published\./);
+  // Publishing waits for no transcode: the listing goes online with what it
+  // has and the server adds the video, or publishes the listing itself when
+  // the video was its only media and says so (202).
+  assert.doesNotMatch(page, /waitForVideoReady/, 'nothing in publishing waits for a video to be prepared');
+  assert.doesNotMatch(page, /could not be prepared/);
+  assert.match(page, /const \{ waitingForMedia \} = await activateListing\(activationToken, listingId\);\s*if \(waitingForMedia\) waitingOnVideo\.current = waitingForMedia;/);
+  assert.match(page, /let done = waitingOnVideo\.current\s*\? `\$\{waitingOnVideo\.current\} Taking you back to your home page\.\.\.`/);
 });

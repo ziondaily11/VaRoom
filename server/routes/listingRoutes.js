@@ -8,11 +8,10 @@ const {
 } = require('../lib/inputValidation');
 const { rejectSuspendedActor } = require('../lib/accountAccess');
 const { decideListingMediaAccess, LISTING_HOST_STATE } = require('../lib/listingMediaAccess');
-const { promoteListingMedia } = require('../lib/listingMediaPromotion');
+const { putListingOnline } = require('../lib/listingActivation');
 const { draftStillKept, UNPUBLISHED_STATES } = require('../lib/draftRetention');
 const { createDestinationCounts } = require('../lib/destinationCounts');
-const { planAllowance } = require('../lib/listingLive');
-const { getPropertyVideoCount, videoListingAllowance, IN_FLIGHT_VIDEO_STATUSES } = require('../lib/videoEntitlement');
+const { IN_FLIGHT_VIDEO_STATUSES } = require('../lib/videoEntitlement');
 const { saveListingLocation, listingHasLocation } = require('../lib/locationAccess');
 // Photos a listing needs before its first publication (client/lib/listWizard/photoQuality.ts PHOTO_RULES).
 const MIN_PHOTOS = 5;
@@ -556,6 +555,25 @@ async function applyListingStatus(req, res, user, listing, status) {
         .eq('media_type', 'video').eq('status', 'ready').is('deleted_at', null);
       if (videoCountError) return res.status(500).json({ error: 'Unable to count the listing videos' });
       if (!videos) {
+        // A video still being uploaded or transcoded is the listing's only
+        // media: nobody waits on a page for it. The publication is remembered
+        // and the finalizer completes it the moment the video is ready
+        // (lib/videoFinalization.js, docs/listing-media/PLAN.md part D).
+        const { count: coming, error: comingError } = await supabaseAdmin.from('property_media')
+          .select('id', { count: 'exact', head: true }).eq('property_id', req.params.id)
+          .eq('media_type', 'video').in('status', IN_FLIGHT_VIDEO_STATUSES).is('deleted_at', null);
+        if (comingError) return res.status(500).json({ error: 'Unable to count the listing videos' });
+        if (coming) {
+          const { error: queueError } = await supabaseAdmin.from('listings')
+            .update({ publish_when_media_ready: new Date().toISOString() })
+            .eq('id', req.params.id).eq('host_id', user.id)
+            .not('publication_state', 'in', '("discarded","cleanup_pending","expired")');
+          if (queueError) return res.status(500).json({ error: 'Unable to publish this listing when its video is ready' });
+          return res.status(202).json({
+            error: 'Your video is still being prepared. The listing goes online as soon as it is ready — you can leave this page.',
+            code: 'PUBLISH_WHEN_READY',
+          });
+        }
         return res.status(422).json({
           error: `Add at least ${needed} photos, or a video, before publishing.`,
           code: 'PHOTOS_REQUIRED',
@@ -589,83 +607,18 @@ async function applyListingStatus(req, res, user, listing, status) {
       return res.status(422).json({ error: 'Add at least one photo or video of the actual Office or Shop space before publishing' });
     }
   }
-  if (status === 'available' && ['property', 'shop', 'office'].includes(listing.category)) {
-    if (['discarded', 'cleanup_pending', 'expired'].includes(listing.publication_state)) {
-      return res.status(409).json({ error: 'This listing can no longer be published', code: 'LISTING_NOT_PUBLISHABLE' });
-    }
-    try {
-      await promoteListingMedia(req.params.id, { hostId: user.id });
-    } catch (promotionError) {
-      console.error('Listing media promotion failed:', promotionError.message);
-      return res.status(409).json({ error: 'Listing media is not ready to publish', code: 'MEDIA_PROMOTION_FAILED' });
-    }
-    const { data: result, error: activationError } = await supabaseAdmin.rpc('activate_listing_with_entitlement', {
-      p_listing_id: req.params.id,
-      p_host_id: user.id,
-    });
-    if (activationError) return res.status(500).json({ error: 'Unable to verify listing entitlement' });
-    if (result && result.code === 'LISTING_PAYMENT_REQUIRED') return res.status(402).json({ error: result.error, code: result.code });
-    if (result && result.code === 'LISTING_LIMIT_REACHED') return res.status(409).json({ error: result.error, code: result.code });
-    if (result && result.code === 'LISTING_MEDIA_NOT_READY') return res.status(409).json({ error: result.error, code: result.code });
-    if (result && result.code === 'LISTING_INVALID') return res.status(422).json({ error: result.error, code: result.code });
-    if (!result || !result.listing) return res.status(404).json({ error: 'Listing not found or could not be activated' });
-    // Until when it is online (its new 30 days), so the host's card can show it at once.
-    const { data: online } = await supabaseAdmin.from('listings').select('live_until').eq('id', req.params.id).maybeSingle();
-    return res.json({ listing: { ...result.listing, live_until: online ? online.live_until : undefined } });
-  }
-  const changes = { availability_status: status };
   if (status === 'available') {
-    if (['discarded', 'cleanup_pending', 'expired'].includes(listing.publication_state)) {
-      return res.status(409).json({ error: 'This listing can no longer be published', code: 'LISTING_NOT_PUBLISHABLE' });
-    }
-    // Airbnb, Hotel, Venue: online only while the host's plan runs (listings.live_until),
-    // and no more listings online than the plan includes (pausing one frees its place).
-    let plan;
-    try { plan = await planAllowance(supabaseAdmin, user.id, listing.category, { exceptId: req.params.id }); }
-    catch { return res.status(503).json({ error: 'Unable to check your plan right now' }); }
-    if (!plan) return res.status(402).json({ error: 'Choose a plan to put this listing online.', code: 'PLAN_REQUIRED' });
-    if (plan.limit && plan.used >= plan.limit) {
-      return res.status(409).json({ error: `Your ${plan.planName} plan includes ${plan.limit} listing${plan.limit === 1 ? '' : 's'} online, and all are in use. Upgrade your plan, or pause a listing first.`, code: 'LISTING_LIMIT_REACHED' });
-    }
-    // A listing with a video needs one of the plan's video places (pausing another listing frees one).
-    try {
-      const videoCount = await getPropertyVideoCount(supabaseAdmin, req.params.id);
-      if (videoCount > 0) {
-        const allowance = await videoListingAllowance(supabaseAdmin, user.id, req.params.id);
-        if (allowance.used >= allowance.limit) {
-          return res.status(409).json({
-            error: allowance.limit
-              ? `Your plan includes video on ${allowance.limit} listing${allowance.limit === 1 ? '' : 's'}, and all are in use. Upgrade, pause a listing that has a video, or remove this listing's video.`
-              : 'Your plan does not include video. Upgrade, or remove this listing\'s video.',
-            code: 'VIDEO_LIMIT_REACHED',
-          });
-        }
-      }
-    } catch { return res.status(503).json({ error: 'Unable to check your plan right now' }); }
-    changes.live_until = plan.end;
-    // Discover counts from now when the listing comes (back) online.
-    if (!(listing.live_until && new Date(listing.live_until).getTime() > Date.now())) changes.live_since = new Date().toISOString();
-    const { data: unfinished, error: readinessError } = await supabaseAdmin.from('property_media')
-      .select('id').eq('property_id', req.params.id).is('deleted_at', null)
-      .in('status', IN_FLIGHT_VIDEO_STATUSES);
-    if (readinessError) return res.status(500).json({ error: 'Unable to verify listing media readiness' });
-    if (unfinished && unfinished.length) {
-      return res.status(409).json({ error: 'Listing media is still processing', code: 'LISTING_MEDIA_NOT_READY' });
-    }
-    try {
-      await promoteListingMedia(req.params.id, { hostId: user.id });
-    } catch (promotionError) {
-      console.error('Listing media promotion failed:', promotionError.message);
-      return res.status(409).json({ error: 'Listing media is not ready to publish', code: 'MEDIA_PROMOTION_FAILED' });
-    }
-    const { error: visibilityError } = await supabaseAdmin.from('property_media')
-      .update({ visibility: 'public' }).eq('property_id', req.params.id)
-      .eq('status', 'ready').is('deleted_at', null);
-    if (visibilityError) return res.status(500).json({ error: 'Unable to prepare listing media for publication' });
-    changes.publication_state = 'published';
-  } else if (status === 'draft') {
-    changes.publication_state = 'draft';
+    // Both niches go online through the same path the video finalizer uses
+    // when it completes a publication later (lib/listingActivation.js).
+    const outcome = await putListingOnline(listing, user.id);
+    if (!outcome.ok) return res.status(outcome.status).json({ error: outcome.error, ...(outcome.code ? { code: outcome.code } : {}) });
+    return res.json({ listing: outcome.listing });
   }
+  // The host has paused this listing, or taken it back to a draft: a
+  // publication that was waiting for a video is no longer wanted, and must not
+  // happen behind them when the video finishes.
+  const changes = { availability_status: status, publish_when_media_ready: null };
+  if (status === 'draft') changes.publication_state = 'draft';
   const { data, error } = await supabaseAdmin.from('listings')
     .update(changes).eq('id', req.params.id).eq('host_id', user.id)
     .not('publication_state', 'in', '("discarded","cleanup_pending","expired")')

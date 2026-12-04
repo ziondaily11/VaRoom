@@ -48,9 +48,10 @@ async function promoteListingMedia(listingId, {
   if (mediaError) throw new Error(`Unable to load listing media: ${mediaError.message}`);
 
   for (const item of media || []) {
-    // Still being finished: the listing cannot be published yet. Failed: nothing
-    // to promote, and the publish route has cleared it out of the way.
-    if (IN_FLIGHT_VIDEO_STATUSES.includes(item.status)) throw new Error('Listing media is not ready for publication');
+    // Still being finished: it joins the listing when it is done, promoted by
+    // the finalizer itself (lib/videoFinalization.js). Failed: nothing to
+    // promote, and the publish route has cleared it out of the way. Neither
+    // holds a publication back.
     if (item.status !== 'ready') continue;
     const changes = {};
     for (const field of ['storage_key', 'thumbnail_key']) {
@@ -96,4 +97,32 @@ async function retainPromotionSource(supabaseAdmin, sourceKey, listingId, hostId
   if (error) throw new Error(`Unable to schedule safe promotion source cleanup: ${error.message}`);
 }
 
-module.exports = { promoteListingMedia, publishedObjectKey };
+/**
+ * Moves one finished video out of the draft area and makes it public, for a
+ * listing that is already online. Without this a video finished after its
+ * listing went online would keep a `drafts/videos/…` key on a live listing,
+ * and the draft retention would delete the object from under it.
+ */
+async function promoteFinishedVideo(media, {
+  supabaseAdmin = supabaseDefault,
+  mediaStorageService = storageDefault,
+} = {}) {
+  const changes = { visibility: 'public' };
+  for (const field of ['storage_key', 'thumbnail_key']) {
+    const sourceKey = media[field];
+    if (!sourceKey) continue;
+    const destinationKey = publishedObjectKey(sourceKey);
+    if (!destinationKey) continue;
+    await retainPromotionSource(supabaseAdmin, sourceKey, media.property_id, media.host_id);
+    await mediaStorageService.copyR2Object(sourceKey, destinationKey);
+    changes[field] = destinationKey;
+  }
+  const { data: changed, error } = await supabaseAdmin.from('property_media')
+    .update(changes).eq('id', media.id).eq('property_id', media.property_id)
+    .eq('status', 'ready').is('deleted_at', null)
+    .select('id').maybeSingle();
+  if (error) throw new Error(`Unable to publish the finished video: ${error.message}`);
+  return Boolean(changed);
+}
+
+module.exports = { promoteListingMedia, promoteFinishedVideo, publishedObjectKey };

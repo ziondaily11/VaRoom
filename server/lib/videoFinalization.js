@@ -30,6 +30,9 @@ const storageDefault = require('./mediaStorageService');
 const optimizationDefault = require('./mediaOptimizationService');
 const thumbnailDefault = require('./videoThumbnailService');
 const videoEntitlement = require('./videoEntitlement');
+const { promoteFinishedVideo: promotionDefault } = require('./listingMediaPromotion');
+const { putListingOnline: activationDefault } = require('./listingActivation');
+const { createNotification: notifyDefault } = require('./notifications');
 
 /** Attempts a video gets before it is given up on. */
 const MAX_ATTEMPTS = 3;
@@ -48,6 +51,81 @@ const positive = (value) => (Number.isInteger(value) && value > 0 ? value : null
  * have already been made, and the video is marked failed for nothing.
  */
 const wholeSeconds = (value) => (Number.isFinite(value) && value > 0 ? Math.max(1, Math.round(value)) : null);
+
+/** How long a publication waits for its video before the host is asked again. */
+const PUBLISH_INTENT_HOURS = 24;
+
+/**
+ * What a finished or failed video means for its listing.
+ *
+ * A listing already online takes the video now: it is moved out of the draft
+ * area and made public, because a draft key on a live listing is deleted by the
+ * draft retention. A listing whose publication was waiting for this video
+ * (listings.publish_when_media_ready) goes online through the same path the
+ * host's own Publish uses, and the host is told in VaRoom. Nothing here can
+ * fail the video: it is finished either way.
+ */
+async function settleListingForVideo(media, {
+  supabaseAdmin = supabaseDefault,
+  promoteFinishedVideo = promotionDefault,
+  putListingOnline = activationDefault,
+  createNotification = notifyDefault,
+  failure = null,
+} = {}) {
+  const { data: listing, error } = await supabaseAdmin.from('listings')
+    .select('id,host_id,title,category,publication_state,availability_status,live_until,publish_when_media_ready')
+    .eq('id', media.property_id).maybeSingle();
+  if (error || !listing) return { settled: 'unknown' };
+
+  const waiting = listing.publish_when_media_ready
+    && Date.now() - new Date(listing.publish_when_media_ready).getTime() < PUBLISH_INTENT_HOURS * 60 * 60 * 1000;
+  const clearIntent = () => supabaseAdmin.from('listings')
+    .update({ publish_when_media_ready: null }).eq('id', listing.id);
+  const tell = (type, title, message) => createNotification({
+    recipientUserId: listing.host_id, type, title, message,
+    relatedEntityType: 'listing', relatedEntityId: listing.id,
+    eventKey: `${type}:listing:${listing.id}:${media.id}`,
+  }).catch((notifyError) => console.error('The host could not be told about their video:', notifyError.message || notifyError));
+
+  // The video could not be prepared. A publication waiting for it is not left
+  // waiting for ever, and the host is told what to do.
+  if (failure) {
+    if (!listing.publish_when_media_ready) return { settled: 'failed' };
+    await clearIntent();
+    await tell('listing_video_failed', 'Your video could not be prepared',
+      failure === 'too-long'
+        ? `“${listing.title}” was not published: the video is longer than a listing takes. Trim it, or publish with photos instead.`
+        : `“${listing.title}” was not published because its video could not be prepared. Add photos, or try the video again.`);
+    return { settled: 'failed-told' };
+  }
+
+  if (listing.publication_state === 'published') {
+    await promoteFinishedVideo(media, { supabaseAdmin });
+    return { settled: 'added' };
+  }
+  if (!waiting) {
+    // Asked for too long ago, or never asked for: the video waits on the
+    // listing until the host publishes it.
+    if (listing.publish_when_media_ready) {
+      await clearIntent();
+      await tell('listing_video_failed', 'Your video is ready',
+        `“${listing.title}” is still a draft. Its video is ready — publish the listing when you are.`);
+    }
+    return { settled: 'draft' };
+  }
+
+  const outcome = await putListingOnline(listing, listing.host_id, { supabaseAdmin });
+  if (outcome.ok) {
+    await tell('listing_published', 'Your listing is live',
+      `“${listing.title}” is online, with its video.`);
+    return { settled: 'published' };
+  }
+  // The plan or the payment no longer allows it: the host decides what to do.
+  await clearIntent();
+  await tell('listing_video_failed', 'Your listing was not published',
+    `“${listing.title}” could not go online: ${outcome.error}`);
+  return { settled: 'refused', reason: outcome.code || null };
+}
 
 /** Tags what an error happened in, so a failure can be judged. */
 async function during(code, work) {
@@ -134,11 +212,17 @@ async function finishVideo(claimed, {
   thumbnailService = thumbnailDefault,
   maxDurationSeconds = videoEntitlement.VIDEO_MAX_DURATION_SECONDS,
   maxAttempts = MAX_ATTEMPTS,
+  ...settlement
 } = {}) {
   const attempt = Math.max(1, Number(claimed.processing_attempts) || 1);
   /** A failure this attempt cannot get past. */
   const give = async (failure) => {
     await markFailed(supabaseAdmin, claimed, failure);
+    try {
+      await settleListingForVideo(claimed, { supabaseAdmin, ...settlement, failure: failure.code });
+    } catch (settleError) {
+      console.error('The host could not be told their video failed:', settleError.message || settleError);
+    }
     return { status: 'failed', reason: failure.code, attempt };
   };
   try {
@@ -182,6 +266,13 @@ async function finishVideo(claimed, {
     if (updateError) throw Object.assign(new Error(updateError.message || 'The finished video could not be recorded'), { videoStep: 'database' });
     // Gone or deleted while it was being finished: nothing to report.
     if (!ready) return { status: 'abandoned', attempt };
+    // The listing takes it from here: added to a listing already online, or
+    // completing a publication that was waiting for this video.
+    try {
+      await settleListingForVideo(claimed, { supabaseAdmin, ...settlement });
+    } catch (settleError) {
+      console.error('The finished video could not be put on its listing:', settleError.message || settleError);
+    }
     return { status: 'ready', attempt };
   } catch (error) {
     const failure = { ...classifyFailure(error), detail: shortly(error && error.message) };
@@ -194,6 +285,7 @@ async function finishVideo(claimed, {
         return { status: 'retry', reason: failure.code, attempt };
       }
       await markFailed(supabaseAdmin, claimed, failure);
+      await settleListingForVideo(claimed, { supabaseAdmin, ...settlement, failure: failure.code });
     } catch (writeError) {
       console.error('The video upload state could not be recorded:', writeError.message || writeError);
     }
@@ -256,7 +348,9 @@ const PERMANENT_FAILURE_CODES = new Set(['too-long', 'unreadable', 'no-duration'
 
 module.exports = {
   PERMANENT_FAILURE_CODES,
+  PUBLISH_INTENT_HOURS,
   finishVideo,
+  settleListingForVideo,
   drainVideoQueue,
   pumpVideoQueue,
   classifyFailure,
