@@ -230,6 +230,8 @@ function Gallery({
         src={video.url}
         poster={video.thumbnailUrl || media[0]?.url || null}
         duration={video.duration}
+        width={video.width}
+        height={video.height}
         playable={playable}
         listingId={listing.id}
         details={videoDetails}

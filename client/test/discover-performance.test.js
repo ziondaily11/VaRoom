@@ -252,3 +252,41 @@ test('Popular destinations is gone from Client Home, and asks the server for not
   assert.equal(fs.existsSync(path.join(root, 'lib', 'clientHome', 'destinations.ts')), false);
   assert.equal(fs.existsSync(path.join(root, 'public', 'assets', 'destinations')), false);
 });
+
+// ---------- The video crop rule ----------
+
+test('a video is cropped to the stage only when the crop costs a third or less', () => {
+  // Every shape a phone records fills the 4:5 stage like a photo.
+  assert.equal(media.videoCropFits(1080, 1920), true, '9:16 loses 30% of its height');
+  assert.equal(media.videoCropFits(720, 1280), true);
+  assert.equal(media.videoCropFits(1080, 1440), true, '3:4');
+  assert.equal(media.videoCropFits(1080, 1080), true, 'square');
+  assert.equal(media.videoCropFits(1200, 1000), true, '1.2, the widest that still fits');
+  // Wider than that, cover would throw away too much to be worth it.
+  assert.equal(media.videoCropFits(1440, 1080), false, '4:3 would lose 40% of its width');
+  assert.equal(media.videoCropFits(1920, 1080), false, '16:9 would lose 55%');
+  assert.equal(media.videoCropFits(1080, 2400), false, 'a video taller than 1:2 loses too much height');
+  // An unknown shape is shown whole rather than cropped on a guess: a stored
+  // size can be the unrotated encoding of a portrait video.
+  assert.equal(media.videoCropFits(null, null), false);
+  assert.equal(media.videoCropFits(0, 0), false);
+  assert.equal(media.videoCropFits(1080, undefined), false);
+});
+
+test('the player decides the fit from the file itself when it can', () => {
+  const player = read('components', 'media', 'VideoPlayer.tsx');
+  // The stored size is the first answer; the file's own size is the last.
+  assert.match(player, /const \[cover, setCover\] = useState\(\(\) => videoCropFits\(width, height\)\);/);
+  assert.match(player, /if \(video\.videoWidth > 0\) setCover\(videoCropFits\(video\.videoWidth, video\.videoHeight\)\);/);
+  // Shown whole, it stands on a wash of its own first frame, from the 192px copy.
+  assert.match(player, /const ambient = !cover && !inViewer && poster \? previewPhotoUrl\(poster\) : '';/);
+  assert.match(player, /className="varoom-video-ambient"/);
+});
+
+test('the carousel track is promoted only while a finger is on it', () => {
+  const carousel = read('components', 'media', 'MediaCarousel.tsx');
+  const styles = read('components', 'media', 'mediaCarouselStyles.ts');
+  // As a standing rule this held one compositing layer per card in the feed.
+  assert.doesNotMatch(styles, /will-change/);
+  assert.match(carousel, /drag !== null \? \{ transition: 'none', willChange: 'transform' \}/);
+});

@@ -150,6 +150,8 @@ function CardVideoStage({ listing, index, video, hostName, hostVerified, usernam
         // photo, so a card that has not played yet is never a black panel.
         poster={video.thumbnailUrl || posterFallback || null}
         duration={video.duration}
+        width={video.width}
+        height={video.height}
         playable={playable}
         listingId={listing.id}
         details={{ hostName, hostVerified, username, avatarUrl, caption: listing.description || listing.title, actions }}
