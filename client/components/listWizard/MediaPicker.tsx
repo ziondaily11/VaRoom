@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { MAX_MEDIA, isVideoFile } from '../../lib/listWizard/api';
+import type { MediaNote } from '../../lib/listWizard/mediaStatus';
 
 // Step 3's photo and video picker, the preview tiles (drag to reorder, first
 // is the cover) and the click-to-preview lightbox (unchanged from
@@ -42,7 +43,7 @@ export function PhotoLightbox({ item, onClose }: { item: LightboxItem; onClose: 
   );
 }
 
-export function MediaPicker({ files, urls, existingPhotos, editMode, allowVideo = true, hint, error, onAdd, onRemove, onMove, onPreview }: {
+export function MediaPicker({ files, urls, existingPhotos, editMode, allowVideo = true, hint, error, noteFor, onRetry, onAdd, onRemove, onMove, onPreview }: {
   files: File[];
   urls: Map<File, string>;
   existingPhotos: Array<{ url: string }>;
@@ -51,6 +52,10 @@ export function MediaPicker({ files, urls, existingPhotos, editMode, allowVideo 
   allowVideo?: boolean;
   hint: string;
   error: string | null;
+  /** What this file is doing: uploading, being got ready, on the listing, or not uploaded. */
+  noteFor?: (file: File) => MediaNote | null;
+  /** Sends a file that did not upload again. */
+  onRetry?: (index: number) => void;
   onAdd: (files: File[]) => void;
   onRemove: (index: number) => void;
   onMove: (from: number, to: number) => void;
@@ -101,6 +106,9 @@ export function MediaPicker({ files, urls, existingPhotos, editMode, allowVideo 
           <>
             {files.map((file, index) => {
               const url = urls.get(file) || '';
+              // Uploading, being got ready, on the listing, or not uploaded
+              // (lib/listWizard/mediaStatus.ts).
+              const note = noteFor ? noteFor(file) : null;
               return (
                 <div
                   key={`${file.name}:${file.size}:${file.lastModified}`}
@@ -124,6 +132,17 @@ export function MediaPicker({ files, urls, existingPhotos, editMode, allowVideo 
                     ? <video src={url} muted playsInline preload="metadata" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
                     : <img src={url} alt="Selected photo" />}
                   {index === 0 && <span className="cover-tag">Cover</span>}
+                  {note && (note.retry && onRetry ? (
+                    <button type="button" className={`media-state is-${note.tone}`} title={note.detail}
+                      onClick={(event) => { event.stopPropagation(); onRetry(index); }}>
+                      {note.label} · Try again
+                    </button>
+                  ) : (
+                    <span className={`media-state is-${note.tone}`} role="status" title={note.detail}>
+                      {note.tone === 'working' && <i className="media-state-dot" aria-hidden="true" />}
+                      {note.label}
+                    </span>
+                  ))}
                   <button type="button" className="remove-photo" data-index={index} aria-label="Remove photo" onClick={(event) => { event.stopPropagation(); onRemove(index); }}>&times;</button>
                 </div>
               );

@@ -293,6 +293,33 @@ function videoDuration(file: File): Promise<number> {
 }
 
 /** A listing video through R2, up to the length the server allows (VIDEO_RULES). */
+/** A video the listing holds, whatever state it is in (the host's own view). */
+export interface ListingVideo {
+  mediaId: string;
+  status: 'pending' | 'uploading' | 'processing' | 'ready' | 'failed' | 'deleted';
+  sourceFingerprint: string | null;
+  sortOrder: number;
+  reason: string | null;
+  retrying: boolean;
+}
+
+/**
+ * What this listing's videos are doing, so the wizard shows the truth after a
+ * reload, a tab switch or a closed browser rather than what the page
+ * remembered. An unreadable answer means "nothing known", never "nothing there".
+ */
+export async function listingVideos(token: string, listingId: string): Promise<ListingVideo[]> {
+  try {
+    const response = await fetch(`/api/properties/${encodeURIComponent(listingId)}/videos`, { headers: bearer(token) });
+    if (!response.ok) return [];
+    const result = await readJson(response);
+    return Array.isArray(result.videos) ? (result.videos as ListingVideo[]) : [];
+  } catch (error) {
+    console.warn('This listing\'s videos could not be checked:', error);
+    return [];
+  }
+}
+
 /** One piece of a video on its way to storage. */
 interface UploadPart { partNumber: number; url: string }
 interface PartedUpload { partSize: number; parts: UploadPart[]; uploaded?: number[] }
@@ -425,11 +452,33 @@ export type VideoUploadState = 'pending' | 'uploading' | 'processing' | 'ready' 
  * readiness check, and pressing Publish again puts the listing online without
  * uploading anything twice.
  */
+/**
+ * Waits, then — if the page is not being looked at — waits until it is. A
+ * background tab's timers are throttled anyway, and asking about a video
+ * nobody is watching is work for nothing: the server finishes it regardless,
+ * and tells the host in VaRoom if they have gone (docs/listing-media/PLAN.md).
+ */
+const waitWhileWatched = async (ms: number): Promise<void> => {
+  await new Promise((resolve) => { setTimeout(resolve, ms); });
+  if (typeof document === 'undefined' || document.visibilityState !== 'hidden') return;
+  await new Promise<void>((resolve) => {
+    const onVisible = () => {
+      if (document.visibilityState === 'hidden') return;
+      document.removeEventListener('visibilitychange', onVisible);
+      resolve();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+  });
+};
+
+/** How long to leave it before asking again: soon at first, then less often. */
+const askAgainIn = (attempt: number) => (attempt < 3 ? 2000 : attempt < 8 ? 5000 : attempt < 20 ? 15000 : 30000);
+
 export async function waitForVideoReady(
   token: () => Promise<string | null>,
   listingId: string,
   mediaId: string,
-  { tries = 60, everyMs = 4000, wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms)) } = {},
+  { tries = 120, everyMs = 0, wait = waitWhileWatched } = {},
 ): Promise<boolean> {
   const url = `/api/properties/${encodeURIComponent(listingId)}/videos/${encodeURIComponent(mediaId)}`;
   for (let attempt = 0; attempt < tries; attempt += 1) {
@@ -446,7 +495,7 @@ export async function waitForVideoReady(
     }
     if (state === 'ready') return true;
     if (state === 'failed' || state === 'deleted') return false;
-    if (attempt < tries - 1) await wait(everyMs);
+    if (attempt < tries - 1) await wait(everyMs || askAgainIn(attempt));
   }
   return false;
 }

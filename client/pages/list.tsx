@@ -14,7 +14,7 @@ import type { DocumentRefs, WizardMedia } from '../lib/listWizard/drafts';
 import { captureSnapshot } from '../lib/listWizard/drafts';
 import {
   activateListing, addMediaFiles, deleteListingShell, deleteRemoteDraft, isVideoFile, latestRef, MAX_MEDIA, saveBookingDetails, saveDiningConfig, saveListing,
-  attachListingPhoto, fileFingerprint, listingPhotoFingerprints, setVideoPosition, uploadListingDocument, uploadListingPhoto, uploadListingVideo,
+  attachListingPhoto, fileFingerprint, listingPhotoFingerprints, listingVideos, setVideoPosition, uploadListingDocument, uploadListingPhoto, uploadListingVideo,
 } from '../lib/listWizard/api';
 import {
   bookingDetailsFor, diningBody, effectivePriceUnit, isPaidNiche, isPlanNiche, listingPayload, mediaUploadBlocksPublish, needsListingPayment, officeShopDetailsFor,
@@ -27,7 +27,8 @@ import { listingDocumentMimeType, officeShopBusinessHoursError, officeShopCondit
 import { WizardSession, draftContinuationUrl } from '../lib/listWizard/wizardSession';
 import { INITIAL_FLAGS, hasListingCredit, startWizard } from '../lib/listWizard/startup';
 import { differenceHash, judgePhoto, measurePhoto, minPhotosFor } from '../lib/listWizard/photoQuality';
-import { createMediaUploads, type MediaUploads } from '../lib/listWizard/mediaUploads';
+import { createMediaUploads, type MediaState, type MediaUploads } from '../lib/listWizard/mediaUploads';
+import { mediaNote } from '../lib/listWizard/mediaStatus';
 import {
   checkListingPayment, checkReturnedPayment, LISTING_TIER_CARDS, NICHE_PLAN_CARDS, startCheckout, startListingTierCheckout, upgradeCards,
   type ListingPayment, type ListingTier, type PaymentState, type PlanCard,
@@ -457,6 +458,12 @@ export default function ListPage() {
       setReady(true);
       const last = outcome.messages[outcome.messages.length - 1];
       if (last) showMessage(last.text, last.error);
+      // A restored draft's photos and videos: what the listing already has is
+      // shown as it is, and the rest starts uploading now rather than waiting
+      // for Publish (lib/listWizard/mediaUploads.ts adopt).
+      if (outcome.media && outcome.media.mediaFiles && outcome.media.mediaFiles.length) {
+        void reconcileMedia(outcome.media.mediaFiles);
+      }
     }, (error: unknown) => {
       console.error('The listing wizard could not start:', error);
       setCheckingText(`Unable to load this listing: ${errorMessage(error, 'Please try again.')}`);
@@ -478,6 +485,56 @@ export default function ListPage() {
       mediaUploads.current = { hostId: userId, store: createMediaUploads(client, userId, token) };
     }
     return mediaUploads.current.store;
+  };
+  // The picker redraws as uploads get on with themselves.
+  const [mediaTick, setMediaTick] = useState(0);
+  useEffect(() => {
+    const store = uploadStore();
+    return store ? store.onChange(() => setMediaTick((count) => count + 1)) : undefined;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [client, userId]);
+  const noteForFile = useCallback((file: File) => {
+    const store = mediaUploads.current && mediaUploads.current.store;
+    return store ? mediaNote(store.stateOf(file), isVideoFile(file)) : null;
+    // mediaTick is the redraw: the states live in the store, not in React state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mediaTick]);
+  /**
+   * What the listing already has for these files, so a reload, a reopened
+   * draft or a second tab shows the truth rather than starting everything
+   * again: a photo whose row is on the listing is uploaded, and a video is
+   * whatever the server says it is. Anything the listing does not have is
+   * uploaded now, while the host carries on.
+   */
+  const reconcileMedia = async (files: File[]) => {
+    const store = uploadStore();
+    const current = sessionRef.current;
+    if (!store || !client || !files.length || editMode) return;
+    const listingId = current && current.listingId;
+    // No listing yet: nothing can have been uploaded, so it all starts now.
+    if (!listingId) { void startMediaUploads(files); return; }
+    const accessToken = await token();
+    if (!accessToken) return;
+    const known = new Map<File, MediaState & { mediaId?: string }>();
+    const [onListing, videos] = await Promise.all([
+      listingPhotoFingerprints(client, listingId),
+      listingVideos(accessToken, listingId),
+    ]);
+    const byFingerprint = new Map(videos.filter((video) => video.sourceFingerprint).map((video) => [video.sourceFingerprint as string, video]));
+    for (const file of files) {
+      if (!isVideoFile(file)) {
+        if (onListing.has(fileFingerprint(file))) known.set(file, { stage: 'ready', progress: 1 });
+        continue;
+      }
+      const video = byFingerprint.get(fileFingerprint(file));
+      if (!video || video.status === 'deleted') continue;
+      if (video.status === 'ready') known.set(file, { stage: 'ready', progress: 1, mediaId: video.mediaId });
+      else if (video.status === 'failed') known.set(file, { stage: 'failed', progress: 0, reason: video.reason, mediaId: video.mediaId });
+      else known.set(file, { stage: 'preparing', progress: 1, mediaId: video.mediaId });
+    }
+    store.adopt(known, listingId);
+    const left = files.filter((file) => !known.has(file));
+    if (left.length) void startMediaUploads(left);
   };
   /**
    * Starts uploading media the host has just picked. It needs the listing it
@@ -545,6 +602,13 @@ export default function ListPage() {
     // Their bytes go up now, while the host carries on with the listing; a
     // video is transcoded by the server in that time too.
     void startMediaUploads(kept.filter((file) => accepted.includes(file)));
+  };
+  /** A photo or video that did not upload, sent again from the picker. */
+  const retryMedia = (index: number) => {
+    const file = mediaFiles[index];
+    if (!file) return;
+    uploadStore()?.drop(file);
+    void startMediaUploads([file]);
   };
   const removeMedia = (index: number) => {
     const files = mediaFiles.slice();
@@ -1055,7 +1119,7 @@ export default function ListPage() {
               <p className="step-sub" id="media-sub">{copy.mediaSub}</p>
               <div className="step-fields" ref={dropzoneRef}>
                 <MediaPicker files={mediaFiles} urls={mediaUrls} existingPhotos={existingPhotos} editMode={editMode} allowVideo={!videoNote} hint={copy.photoHint} error={photoError}
-                  onAdd={addMedia} onRemove={removeMedia} onMove={moveMedia} onPreview={setLightbox} />
+                  noteFor={noteForFile} onRetry={retryMedia} onAdd={addMedia} onRemove={removeMedia} onMove={moveMedia} onPreview={setLightbox} />
                 {officeShop && (
                   <OfficeShopDocuments files={officeShopFiles} onFiles={(nextFiles: OfficeShopFiles) => { patchMedia({ officeShopFiles: nextFiles }); queueSave(); }}
                     uploadedNames={uploadedNames} existingDocuments={existingDocuments} onError={(message: string) => showMessage(message, true)} />

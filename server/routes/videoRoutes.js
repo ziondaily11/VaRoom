@@ -481,6 +481,50 @@ async function joinParts(media, res) {
 }
 
 /**
+ * GET /api/properties/:propertyId/videos
+ *
+ * The host's own view of this listing's videos, whatever state they are in:
+ * what the wizard reconciles its picked files against after a reload, a tab
+ * switch or a closed browser, so what it shows is the truth rather than what
+ * the page happened to remember (docs/listing-media/PLAN.md part E).
+ */
+router.get('/properties/:propertyId/videos', async (req, res) => {
+  try {
+    const { user, error: authError } = await getAuthenticatedUser(req);
+    if (!user) return res.status(401).json({ error: authError });
+    try { uuid(req.params.propertyId, 'property id'); } catch (error) {
+      if (error instanceof ValidationError) return res.status(400).json({ error: 'Invalid input' });
+      throw error;
+    }
+    const { data: media, error } = await supabaseAdmin.from('property_media')
+      .select('id,status,source_fingerprint,sort_order,duration_seconds,processing_error_code,next_attempt_at')
+      .eq('property_id', req.params.propertyId).eq('host_id', user.id)
+      .eq('media_type', 'video').is('deleted_at', null)
+      .order('sort_order', { ascending: true });
+    if (error) {
+      console.error('Error listing the host\'s videos:', error);
+      return res.status(500).json({ error: 'Unable to load this listing\'s videos' });
+    }
+    return res.status(200).json({
+      videos: (media || []).map((item) => ({
+        mediaId: item.id,
+        status: item.status,
+        sourceFingerprint: item.source_fingerprint || null,
+        sortOrder: item.sort_order,
+        durationSeconds: item.duration_seconds,
+        reason: item.processing_error_code || null,
+        // Waiting for another attempt is still being prepared, not broken.
+        retrying: item.status === 'processing' && Boolean(item.next_attempt_at)
+          && new Date(item.next_attempt_at).getTime() > Date.now(),
+      })),
+    });
+  } catch (error) {
+    console.error('Error in listing videos:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+/**
  * GET /api/properties/:propertyId/videos/:mediaId/upload-parts
  *
  * Where an upload carries on from after a dropped connection, a reload or a
