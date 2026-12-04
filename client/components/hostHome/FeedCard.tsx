@@ -92,55 +92,29 @@ function CardVideoStage({ listing, index, video, hostName, hostVerified, usernam
   /** The listing's first photo, for a video that has no thumbnail of its own. */
   posterFallback?: string | null;
 }) {
-  const stage = useRef<HTMLDivElement>(null);
-  const [state, setState] = useState<'loading' | 'loaded' | 'failed' | 'blocked'>('loading');
   // The player's code loads with the feed's first video (components/media/lazyVideoPlayer.ts).
   const { Player, failed: playerFailed } = useVideoPlayer();
-  useEffect(() => { if (playerFailed) setState('failed'); }, [playerFailed]);
-
-  // The player's own <video>: its first frame, failure and autoplay events, and its size once known.
-  useEffect(() => {
-    const element = stage.current && stage.current.querySelector('video');
-    if (!element) return undefined;
-    const loaded = () => setState((current) => (current === 'failed' ? current : 'loaded'));
-    const failed = () => setState('failed');
-    const blocked = () => setState('blocked');
-    const playing = () => setState((current) => (current === 'blocked' ? 'loaded' : current));
-    element.addEventListener('loadeddata', loaded);
-    element.addEventListener('error', failed);
-    element.addEventListener('varoomautoplayblocked', blocked);
-    element.addEventListener('varoomvideoplaying', playing);
-    // The video's own size can differ from the stored one; the player reads it
-    // itself at loadedmetadata and re-decides crop or whole from it.
-    if (element.readyState >= 2) loaded();
-    return () => {
-      element.removeEventListener('loadeddata', loaded);
-      element.removeEventListener('error', failed);
-      element.removeEventListener('varoomautoplayblocked', blocked);
-      element.removeEventListener('varoomvideoplaying', playing);
-    };
-  }, [stage, video.url, video.width, video.height, Player]);
-
-  const classes = ['card-video', 'in-slide', state === 'loaded' ? 'is-loaded' : '', state === 'failed' ? 'is-failed' : '', state === 'blocked' ? 'is-autoplay-blocked' : ''].filter(Boolean).join(' ');
+  // No wrapper of its own: the carousel slide is the video's box, draws its
+  // frame and decides its fit, and the player carries its own loading, blocked
+  // and failed states. This is what Client Home's feed renders too.
+  if (playerFailed) return <div className="varoom-media-unavailable" role="status">Video unavailable</div>;
+  if (!Player) return <div className="varoom-media-skeleton" role="status" aria-label="Loading video" />;
   return (
-    <div className={classes} ref={stage}>
-      <div className="media-loading-indicator" aria-hidden="true" />
-      {Player && <Player
-        src={video.url}
-        // A video with no thumbnail of its own borrows the listing's first
-        // photo, so a card that has not played yet is never a black panel.
-        poster={video.thumbnailUrl || posterFallback || null}
-        duration={video.duration}
-        width={video.width}
-        height={video.height}
-        playable={playable}
-        listingId={listing.id}
-        details={{ hostName, hostVerified, username, avatarUrl, caption: listing.description || listing.title, actions }}
-        refreshSrc={refreshVideo}
-        retainKey={listing.id}
-        order={index}
-      />}
-    </div>
+    <Player
+      src={video.url}
+      // A video with no thumbnail of its own borrows the listing's first
+      // photo, so a card that has not played yet is never a black panel.
+      poster={video.thumbnailUrl || posterFallback || null}
+      duration={video.duration}
+      width={video.width}
+      height={video.height}
+      playable={playable}
+      listingId={listing.id}
+      details={{ hostName, hostVerified, username, avatarUrl, caption: listing.description || listing.title, actions }}
+      refreshSrc={refreshVideo}
+      retainKey={listing.id}
+      order={index}
+    />
   );
 }
 

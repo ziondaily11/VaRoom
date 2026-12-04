@@ -125,8 +125,13 @@ test('native Client Home crops photos to one shape, and keeps the skeleton and f
   assert.match(carouselStyles, /\.varoom-media-count \{[\s\S]*?right: calc\(100% - var\(--feed-slide-width\) \+ \.7rem\)/);
   assert.match(carouselStyles, /\.varoom-media-dots \{[\s\S]*?left: calc\(var\(--feed-slide-width\) \/ 2\)/);
   // The arrow that brings the next slide in is centred in the peek it points at.
-  assert.match(carouselStyles, /\.varoom-media-arrow\.next \{\s*right: max\(\.65rem, calc\(\(100% - var\(--feed-slide-width\) - var\(--feed-slide-gap\) - 34px\) \/ 2\)\)/);
-  assert.match(carouselStyles, /\.at-end \.varoom-media-arrow\.prev \{\s*left: max\(\.65rem,/);
+  // Each arrow sits at a margin of the stage, not centred in the peek: the
+  // control was easy to miss, so it moved out to the edge and got a bold glyph.
+  assert.match(carouselStyles, /\.varoom-media-arrow\.prev \{ left: \.65rem; \}/);
+  assert.match(carouselStyles, /\.varoom-media-arrow\.next \{ right: \.65rem; \}/);
+  assert.doesNotMatch(carouselStyles, /arrow\.next \{\s*right: max\(/);
+  assert.match(carouselStyles, /\.varoom-media-arrow \{[\s\S]*?font-weight: 800;/);
+  assert.match(carouselStyles, /\.varoom-media-arrow \{[\s\S]*?background: #fff;/);
   // Phones have no spare column, so they keep flush full-width slides and no peek.
   assert.match(carouselStyles, /\.varoom-media-carousel \{[\s\S]*?--feed-slide-gap: 0px;\s*--feed-slide-peek: 0;\s*--feed-slide-width: 100%;/);
   // A lone slide has nothing to peek at, so no empty strip is left beside it.
