@@ -211,20 +211,15 @@ export const VIDEO_PLAYER_STYLES = `
   display: flex;
   align-items: center;
   gap: .45rem;
-  padding: 2.2rem .65rem .55rem;
+  /* Short enough that the scrim reads as part of the picture. At 2.2rem it
+     was a slab in its own right, which showed badly over a letterboxed
+     video, where it falls on black rather than on the frame. */
+  padding: 1.1rem .65rem .55rem;
   color: #fff;
   background: linear-gradient(transparent, rgba(0, 0, 0, .72));
   opacity: 0;
   transition: opacity .2s ease;
   pointer-events: none;
-}
-
-.varoom-video-mobile-mute {
-  display: none;
-  position: absolute;
-  right: .65rem;
-  bottom: .65rem;
-  z-index: 2;
 }
 
 .varoom-video-player:hover .varoom-video-controls,
@@ -256,10 +251,6 @@ export const VIDEO_PLAYER_STYLES = `
 .varoom-video-viewer .varoom-video-player:not(.is-fullscreen) .varoom-video-controls {
   opacity: 0;
   pointer-events: none;
-}
-
-.varoom-video-viewer .varoom-video-player:not(.is-fullscreen) .varoom-video-mobile-mute {
-  display: none;
 }
 
 .varoom-video-viewer .varoom-video-player.is-fullscreen {
@@ -476,23 +467,19 @@ export const VIDEO_PLAYER_STYLES = `
     display: flex;
   }
 
-  .varoom-video-player:not(:fullscreen):not(:-webkit-full-screen):not(.is-fullscreen) .varoom-video-controls {
-    display: none;
+  /* Resting on a touch screen, the row collapses to its mute button in the
+     corner with no scrim; a tap, the end of the video or a failure opens the
+     full row again. One button moved by CSS, rather than a second mute button
+     in the markup that could show beside the first. */
+  .varoom-video-player:not(:fullscreen):not(:-webkit-full-screen):not(.is-fullscreen):not(.controls-visible):not(.is-ended):not(.is-error) .varoom-video-controls {
+    inset: auto .65rem .65rem auto;
+    padding: 0;
+    background: none;
+    opacity: 1;
+    pointer-events: auto;
   }
 
-  .varoom-video-player:not(:fullscreen):not(:-webkit-full-screen):not(.is-fullscreen) .varoom-video-mobile-mute {
-    display: grid;
-  }
-
-  .varoom-video-player.controls-visible .varoom-video-mobile-mute,
-  .varoom-video-player.is-ended .varoom-video-mobile-mute,
-  .varoom-video-player.is-error .varoom-video-mobile-mute {
-    display: none;
-  }
-
-  .varoom-video-player:fullscreen .varoom-video-mobile-mute,
-  .varoom-video-player:-webkit-full-screen .varoom-video-mobile-mute,
-  .varoom-video-player.is-fullscreen .varoom-video-mobile-mute {
+  .varoom-video-player:not(:fullscreen):not(:-webkit-full-screen):not(.is-fullscreen):not(.controls-visible):not(.is-ended):not(.is-error) .varoom-video-controls > :not(.varoom-video-mute) {
     display: none;
   }
 }
