@@ -38,7 +38,6 @@ export const MEDIA_CAROUSEL_STYLES = `
   gap: var(--feed-slide-gap);
   width: 100%;
   transition: transform .28s ease;
-  will-change: transform;
   transform: translateX(calc(-1 * var(--active, 0) * (var(--feed-slide-width) + var(--feed-slide-gap)) + var(--drag, 0px)));
 }
 
@@ -100,11 +99,16 @@ export const MEDIA_CAROUSEL_STYLES = `
   cursor: zoom-in;
 }
 
-/* A video alongside photos takes one slide of the cropped stage: the slide
-   gives it its box, and it is shown whole inside it rather than cropped, since
-   a portrait phone video cropped to the feed's shape loses most of itself.
-   This is the only place that choice is made, for both feeds. */
-.varoom-media-slide.is-video { background: #000; }
+/* A video takes one slide of the same stage as the photos. It is cropped to
+   that stage like a photo when the crop costs a third or less of either
+   dimension — every shape a phone records — and otherwise shown whole over an
+   ambient wash of its own first frame, which the player draws. videoCropFits()
+   in lib/discover/feedMedia.ts draws that line, for both feeds.
+
+   The wash leaves little of this fill showing, and what does follows the
+   theme, where the letterbox it replaces was black in both. */
+.varoom-media-slide.is-video { background: var(--va-light, #f7f9f9); }
+html[data-theme="dark"] .varoom-media-slide.is-video { background: #000; }
 
 .varoom-media-slide.is-video > * {
   width: 100%;
@@ -124,10 +128,19 @@ export const MEDIA_CAROUSEL_STYLES = `
   background: transparent;
 }
 
+/* The fit travels as a variable rather than as a rule of its own: each page
+   also styles the video inside its own card, and a variable set on the player
+   cannot be out-ranked by a more specific selector further down. */
+.varoom-media-slide.is-video .varoom-video-player.is-cover { --feed-video-fit: cover; }
+
+/* The slide is a fixed 4:5 box, so a video shown whole has room around it:
+   here the wash is what fills it. */
+.varoom-media-slide.is-video .varoom-video-ambient { display: block; }
+
 .varoom-media-slide.is-video .varoom-video-player > video {
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  object-fit: var(--feed-video-fit, contain);
   background: transparent;
 }
 

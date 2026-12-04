@@ -19,6 +19,7 @@ const gallery = source.slice(source.indexOf('function Gallery('), source.indexOf
 const player = fs.readFileSync(path.join(__dirname, '..', 'components', 'media', 'VideoPlayer.tsx'), 'utf8');
 const carousel = fs.readFileSync(path.join(__dirname, '..', 'components', 'media', 'MediaCarousel.tsx'), 'utf8');
 const carouselStyles = fs.readFileSync(path.join(__dirname, '..', 'components', 'media', 'mediaCarouselStyles.ts'), 'utf8');
+const hostStyles = fs.readFileSync(path.join(__dirname, '..', 'components', 'hostHome', 'hostHomeStyles.ts'), 'utf8');
 const requestVideoMedia = source.slice(source.indexOf('const requestVideoMedia = useCallback('), source.indexOf('}, [videoStates, videos]);'));
 
 const ids = (count, prefix = 'listing') => Array.from({ length: count }, (_, index) => `${prefix}-${index}`);
@@ -238,11 +239,17 @@ test('a video takes the slide the host left it in, and keeps the stage when it i
   // The counter and dots cover every slide, the video's included.
   assert.match(carousel, /\{active \+ 1\}\/\{count\}/);
   assert.match(carousel, /const count = photos\.length \+ \(video \? 1 : 0\);/);
-  // Its own slide is not cropped: it sits letterboxed on the black stage.
-  assert.match(carouselStyles, /\.varoom-media-slide\.is-video \{ background: #000; \}/);
-  // The player fills the slide, so the letterbox is even on both sides.
+  // Its slide is the same 4:5 box as the photos'. What fills it is decided by
+  // the crop rule, and the fill behind it follows the theme.
+  assert.match(carouselStyles, /\.varoom-media-slide\.is-video \{ background: var\(--va-light, #f7f9f9\); \}/);
+  assert.match(carouselStyles, /html\[data-theme="dark"\] \.varoom-media-slide\.is-video \{ background: #000; \}/);
+  // The player fills the slide, so any letterbox is even on both sides.
   assert.match(carouselStyles, /\.varoom-media-slide\.is-video \.varoom-video-player \{[\s\S]*?width: 100%;\s*height: 100%;/);
-  assert.match(carouselStyles, /\.varoom-media-slide\.is-video \.varoom-video-player > video \{[\s\S]*?object-fit: contain;/);
+  assert.match(carouselStyles, /\.varoom-media-slide\.is-video \.varoom-video-player > video \{[\s\S]*?object-fit: var\(--feed-video-fit, contain\);/);
+  // The fit travels as a variable, so a page's own rule for the video inside
+  // its card cannot out-rank it by being more specific.
+  assert.match(carouselStyles, /\.varoom-video-player\.is-cover \{ --feed-video-fit: cover; \}/);
+  assert.match(hostStyles, /object-fit:var\(--feed-video-fit, contain\)/);
 });
 
 test('video sizing does not force a 4:3 stage or crop media', () => {

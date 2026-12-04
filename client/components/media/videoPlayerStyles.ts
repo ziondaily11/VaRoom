@@ -180,12 +180,33 @@ export const VIDEO_PLAYER_STYLES = `
 }
 
 .varoom-video-player > video {
+  position: relative;
+  z-index: 1;
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  background: #000;
+  background: transparent;
   transition: opacity .16s ease;
+}
+
+/* A video shown whole in a box of another shape stands on a wash of its own
+   first frame instead of a black letterbox. The 192px copy is enough under
+   this much blur, so it costs no second download. */
+.varoom-video-ambient {
+  position: absolute;
+  z-index: 0;
+  /* Only a box of a fixed shape has anything to fill, so the feed's carousel
+     turns this on for its slides. A stage sized to the video itself has no
+     room around it and keeps none of this. */
+  display: none;
+  inset: 0;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: cover;
+  filter: blur(26px) saturate(1.3) brightness(.92);
+  transform: scale(1.14);
+  pointer-events: none;
 }
 
 .varoom-video-player.is-buffering:not(.is-ready) > video {

@@ -42,6 +42,32 @@ export function previewPhotoUrl(url: string | null | undefined): string {
   return base ? `${base}?w=192` : (url || '');
 }
 
+/** The shape of every feed slide, photo or video (mediaCarouselStyles, --feed-media-ratio). */
+export const FEED_MEDIA_RATIO = 4 / 5;
+
+/** The most of either dimension a crop may take before the video is shown whole. */
+const MAX_CROP = 1 / 3;
+
+/**
+ * Whether a video of this shape is cropped to the stage like a photo, rather
+ * than shown whole over an ambient wash of its own first frame.
+ *
+ * Filling the stage costs `1 - ratio / 0.8` of the height when the video is
+ * taller than the stage and `1 - 0.8 / ratio` of the width when it is wider,
+ * so a third buys the band 0.533–1.2: every shape a phone records, 9:16
+ * included at 30%, and nothing as wide as 4:3, which would lose 40%.
+ *
+ * An unknown shape is shown whole: a stored size can be the unrotated
+ * encoding (a portrait video saved as 1920x1080), and a wash costs a guess
+ * nothing, while a wrong crop costs the picture.
+ */
+export function videoCropFits(width?: number | null, height?: number | null): boolean {
+  const ratio = Number(width) > 0 && Number(height) > 0 ? Number(width) / Number(height) : 0;
+  if (!ratio) return false;
+  const loss = ratio < FEED_MEDIA_RATIO ? 1 - ratio / FEED_MEDIA_RATIO : 1 - FEED_MEDIA_RATIO / ratio;
+  return loss <= MAX_CROP + 1e-9;
+}
+
 /** Whether a carousel slide's photo should load: the shown one and its neighbours. */
 export function isSlideNear(index: number, active: number): boolean {
   return Math.abs(index - active) <= 1;

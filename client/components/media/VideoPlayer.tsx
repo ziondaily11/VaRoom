@@ -5,6 +5,7 @@ import {
   type PlayerEntry, type VideoDetails,
 } from '../../lib/media/videoPlayback';
 import { VIDEO_PLAYER_STYLES } from './videoPlayerStyles';
+import { previewPhotoUrl, videoCropFits } from '../../lib/discover/feedMedia';
 import { VerifiedBadge } from '../ui/VerifiedMarks';
 
 // The listing video player, replacing public/js/varoom-video-player.js:
@@ -84,9 +85,16 @@ export interface VideoPlayerProps {
    * of the stage is on screen too.
    */
   playable?: boolean;
+  /**
+   * The stored frame size. It decides whether the video is cropped to its box
+   * or shown whole over an ambient wash (lib/discover/feedMedia.ts); the file
+   * corrects it once it reports its own size.
+   */
+  width?: number | null;
+  height?: number | null;
 }
 
-function PlayerCore({ src, poster = null, details = null, listingId, className = '', duration = null, playable = true, refreshSrc, retainKey, order, viewer, onOpenViewer }: VideoPlayerProps & {
+function PlayerCore({ src, poster = null, details = null, listingId, className = '', duration = null, playable = true, width = null, height = null, refreshSrc, retainKey, order, viewer, onOpenViewer }: VideoPlayerProps & {
   viewer?: ViewerSlideOptions;
   onOpenViewer?: (startAt: number, entryId: number | null) => void;
 }) {
@@ -106,6 +114,10 @@ function PlayerCore({ src, poster = null, details = null, listingId, className =
   const [played, setPlayed] = useState<{ current: number; total: number } | null>(null);
   const [coarse, setCoarse] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(false);
+  // Cropped to its box, or shown whole over an ambient wash. The stored size
+  // is the first answer and the file's own size the last one.
+  const [cover, setCover] = useState(() => videoCropFits(width, height));
+  useEffect(() => { setCover(videoCropFits(width, height)); }, [src, width, height]);
   const inViewer = Boolean(viewer);
   const viewerActive = Boolean(viewer && viewer.active);
   // A mouse cannot tap. Resolved after hydration so both renders agree.
@@ -268,7 +280,11 @@ function PlayerCore({ src, poster = null, details = null, listingId, className =
     state.blocked ? 'is-autoplay-blocked' : '',
     controlsVisible ? 'controls-visible' : '',
     viewerActive ? 'is-fullscreen' : '',
+    cover ? 'is-cover' : '',
   ].filter(Boolean).join(' ');
+  // A video too wide for its box is shown whole, over a wash of its own first
+  // frame rather than a black letterbox. The viewer is black, so it has none.
+  const ambient = !cover && !inViewer && poster ? previewPhotoUrl(poster) : '';
 
   return (
     <div
@@ -283,6 +299,7 @@ function PlayerCore({ src, poster = null, details = null, listingId, className =
         }
       }}
     >
+      {ambient && <div className="varoom-video-ambient" style={{ backgroundImage: `url(${JSON.stringify(ambient)})` }} aria-hidden="true" />}
       <video
         ref={videoRef}
         src={currentSrc}
@@ -306,6 +323,9 @@ function PlayerCore({ src, poster = null, details = null, listingId, className =
           const video = event.currentTarget;
           setProgress(0);
           if (Number.isFinite(video.duration) && video.duration > 0) setPlayed({ current: 0, total: video.duration });
+          // The file's own size, which beats the stored one: a portrait phone
+          // video is sometimes stored as its unrotated 1920x1080 encoding.
+          if (video.videoWidth > 0) setCover(videoCropFits(video.videoWidth, video.videoHeight));
         }}
         onWaiting={() => patch({ buffering: true })}
         onStalled={() => patch({ buffering: true })}
