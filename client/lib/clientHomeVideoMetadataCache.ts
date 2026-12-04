@@ -17,8 +17,6 @@ export interface VideoMetadata {
   height: number | null;
   /** Its place among the listing's photos; 0, the cover, unless the host moved it. */
   position: number;
-  /** Its length in seconds, so the player can show it before the file loads. */
-  duration: number | null;
 }
 
 export interface VideoMetadataInput {
@@ -26,7 +24,6 @@ export interface VideoMetadataInput {
   width?: number | null;
   height?: number | null;
   position?: number | null;
-  duration?: number | null;
 }
 
 export interface VideoPlayback {
@@ -57,7 +54,7 @@ function storageKey(accountId: string): string {
 }
 
 function normaliseMetadata(value: VideoMetadataInput | null | undefined): VideoMetadata | null {
-  if (value === null || value?.mediaId === null) return { mediaId: null, width: null, height: null, position: 0, duration: null };
+  if (value === null || value?.mediaId === null) return { mediaId: null, width: null, height: null, position: 0 };
   if (!value || typeof value.mediaId !== 'string' || value.mediaId.length === 0) return null;
   return {
     mediaId: value.mediaId,
@@ -65,8 +62,6 @@ function normaliseMetadata(value: VideoMetadataInput | null | undefined): VideoM
     height: Number.isFinite(value.height) && (value.height as number) > 0 ? (value.height as number) : null,
     // Entries cached before videos had a place read as the cover, which is where they were shown.
     position: Number.isInteger(value.position) && (value.position as number) >= 0 ? (value.position as number) : 0,
-    // Entries cached before videos carried their length simply show none.
-    duration: Number.isFinite(value.duration) && (value.duration as number) > 0 ? (value.duration as number) : null,
   };
 }
 

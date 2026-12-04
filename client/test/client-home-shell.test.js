@@ -6,8 +6,6 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const pagePath = path.join(root, 'pages', 'client-home.tsx');
 const stylesPath = path.join(root, 'pages', 'ClientHome.module.css');
-const carouselSource = fs.readFileSync(path.join(__dirname, '..', 'components', 'media', 'MediaCarousel.tsx'), 'utf8');
-const carouselStyles = fs.readFileSync(path.join(__dirname, '..', 'components', 'media', 'mediaCarouselStyles.ts'), 'utf8');
 const legacyHomePath = path.join(root, 'legacy-pages', 'client-home.html');
 const catchAllPath = path.join(root, 'pages', '[...slug].js');
 const nextConfigPath = path.join(root, 'next.config.js');
@@ -85,7 +83,7 @@ test('native Client Home preserves the legacy saved, likes, report, lazy media, 
   assert.match(source, /useFeedWindow\(/);
   assert.match(source, /useLoadMore\(/);
   assert.match(feedWindow, /new IntersectionObserver/);
-  assert.match(carouselSource, /onPointerDown/);
+  assert.match(source, /onPointerDown/);
   assert.match(overlays, /ArrowLeft/);
   assert.match(overlays, /document\.body\.style\.overflow = 'hidden'/);
   assert.match(source, /const Lightbox = dynamic\(/);
@@ -97,43 +95,42 @@ test('native Client Home crops photos to one shape, and keeps the skeleton and f
   const styles = fs.readFileSync(stylesPath, 'utf8');
 
   // One ratio for every card, set in one place, with the photo covering it.
-  // 4:5, chosen from production photo shapes: they are portrait, averaging 0.63
-  // (docs/discover/MEDIA_PLAN.md §4). Both feeds read it from the shared
-  // carousel's stylesheet, so the two can no longer drift apart.
-  assert.match(carouselStyles, /\.varoom-media-carousel \{[\s\S]*?--feed-media-ratio: 4 \/ 5;/);
-  assert.match(carouselStyles, /\.varoom-media-slide \{[\s\S]*?aspect-ratio: var\(--feed-media-ratio\)/);
-  assert.match(carouselStyles, /\.varoom-media-slide img \{[\s\S]*?object-fit: cover/);
-  // Desktop caps the photo against the viewport so a listing does not outgrow
-  // the screen; the cap leaves the column part-empty, which is where the peek
-  // goes, so it costs the photo nothing.
-  assert.match(carouselStyles, /--feed-media-max-height: 62vh;/);
-  assert.match(carouselStyles, /@media \(min-width: 861px\) \{[\s\S]*?--feed-slide-width: min\(100%, calc\(var\(--feed-media-max-height\) \* var\(--feed-media-ratio\)\)\)/);
-  assert.match(carouselStyles, /width: min\(100%, calc\(var\(--feed-media-max-height\) \* var\(--feed-media-ratio\) \* \(1 \+ var\(--feed-slide-peek\)\) \+ var\(--feed-slide-gap\)\)\)/);
-  // A sliver, not a second picture: at half a slide the peek read as a broken
-  // two-column layout, so it is a tenth, set back from the slide in hand.
-  assert.match(carouselStyles, /@media \(min-width: 861px\) \{[\s\S]*?--feed-slide-peek: 0\.1;/);
-  assert.match(carouselStyles, /\.varoom-media-slide:not\(\.is-active\) \{\s*opacity: \.55;\s*transform: scale\(\.97\);/);
-  // The counter and the dots sit on the photo, not the stage, which runs past it.
-  assert.match(carouselStyles, /\.varoom-media-count \{[\s\S]*?right: calc\(100% - var\(--feed-slide-width\) \+ \.7rem\)/);
-  assert.match(carouselStyles, /\.varoom-media-dots \{[\s\S]*?left: calc\(var\(--feed-slide-width\) \/ 2\)/);
-  // On a video slide the player owns the bottom edge, so the dots step above it.
-  assert.match(carouselStyles, /\.varoom-media-carousel\.on-video \.varoom-media-dots \{ bottom: 3\.1rem; \}/);
+  // 4:5, chosen from production photo shapes: they are portrait, averaging 0.63 (docs/discover/MEDIA_PLAN.md §4).
+  // The crop sits on the slide, not the stage: the stage is wider than the photo so the next slide can peek.
+  assert.match(styles, /\.carousel \{[\s\S]*?--feed-media-ratio: 4 \/ 5;/);
+  assert.match(styles, /\.slide \{[\s\S]*?aspect-ratio: var\(--feed-media-ratio\)/);
+  // Desktop caps the photo against the viewport so a listing does not outgrow the
+  // screen. That cap leaves the column part-empty, so the gutter and the peek go
+  // beside the photo rather than out of it: the slide keeps the cap exactly.
+  assert.match(styles, /@media \(min-width: 861px\) \{[\s\S]*?--feed-media-max-height: 62vh;[\s\S]*?--feed-slide-width: min\(100%, calc\(var\(--feed-media-max-height\) \* var\(--feed-media-ratio\)\)\)/);
+  // The stage takes the column's spare width, up to half a slide of peek.
+  assert.match(styles, /width: min\(calc\(100% - 8px\), calc\(var\(--feed-media-max-height\) \* var\(--feed-media-ratio\) \* \(1 \+ var\(--feed-slide-peek\)\) \+ var\(--feed-slide-gap\)\)\)/);
+  assert.match(styles, /@media \(min-width: 861px\) \{[\s\S]*?--feed-slide-peek: 0\.5;/);
+  // The counter and the dots sit on the photo, not the stage, which now runs past it.
+  assert.match(styles, /\.mediaIndex \{[\s\S]*?right: calc\(100% - var\(--feed-slide-width\) \+ 0\.7rem\)/);
+  assert.match(styles, /\.mediaDots \{[\s\S]*?left: calc\(var\(--feed-slide-width\) \/ 2\)/);
+  // A window too tall for its width leaves no room to peek; the photo fills the stage rather than being clipped.
+  assert.match(styles, /--feed-slide-width: min\(100%,/);
   // Phones have no spare column, so they keep flush full-width slides and no peek.
-  assert.match(carouselStyles, /\.varoom-media-carousel \{[\s\S]*?--feed-slide-gap: 0px;\s*--feed-slide-peek: 0;\s*--feed-slide-width: 100%;/);
-  // A lone slide has nothing to peek at, so no empty strip is left beside it.
-  assert.match(carouselStyles, /\.varoom-media-carousel\.single-media \{\s*--feed-slide-gap: 0px;\s*--feed-slide-peek: 0;/);
-  // One step is a slide plus the gutter, which stops being the stage's width
-  // once it peeks; the drag rides on top in pixels.
-  assert.match(carouselStyles, /translateX\(calc\(-1 \* var\(--active, 0\) \* \(var\(--feed-slide-width\) \+ var\(--feed-slide-gap\)\) \+ var\(--drag, 0px\)\)\)/);
-  // The last slide has no next slide to peek, so it parks against the right edge
-  // and the one before it peeks on the left instead of ending on empty space.
-  assert.match(carouselStyles, /\.varoom-media-carousel\.at-end \.varoom-media-slide-track \{\s*transform: translateX\(calc\(-1 \* var\(--active, 0\) \* \(var\(--feed-slide-width\) \+ var\(--feed-slide-gap\)\) \+ 100% - var\(--feed-slide-width\) \+ var\(--drag, 0px\)\)\)/);
+  assert.match(styles, /\.carousel \{[\s\S]*?--feed-slide-gap: 0px;[\s\S]*?--feed-slide-peek: 0;\s*--feed-slide-width: 100%;/);
+  // A lone photo has nothing to peek at, so no empty strip is left beside it.
+  assert.match(styles, /\.carousel\.singleMedia \{\s*--feed-slide-gap: 0px;\s*--feed-slide-peek: 0;/);
+  // One step is a slide plus the gutter, which stops being the stage's width once it peeks.
+  assert.match(styles, /translateX\(calc\(-1 \* var\(--active, 0\) \* \(var\(--feed-slide-width\) \+ var\(--feed-slide-gap\)\)\)\)/);
+  // The last slide has no next slide to peek, so it parks against the right edge and the
+  // one before it peeks on the left instead of leaving the stage ending on empty space.
+  // The shift is the stage's spare width, so it is zero wherever nothing peeks.
+  assert.match(styles, /\.carousel\.atEnd \.slideTrack \{\s*transform: translateX\(calc\(-1 \* var\(--active, 0\) \* \(var\(--feed-slide-width\) \+ var\(--feed-slide-gap\)\) \+ 100% - var\(--feed-slide-width\)\)\)/);
   // There the overlays move across with the photo they belong to.
-  assert.match(carouselStyles, /\.varoom-media-carousel\.at-end \.varoom-media-count \{ right: \.7rem; \}/);
-  assert.match(carouselStyles, /\.varoom-media-carousel\.at-end \.varoom-media-dots \{ left: calc\(100% - var\(--feed-slide-width\) \/ 2\); \}/);
+  assert.match(styles, /\.carousel\.atEnd \.mediaIndex \{\s*right: 0\.7rem/);
+  assert.match(styles, /\.carousel\.atEnd \.mediaDots \{\s*left: calc\(100% - var\(--feed-slide-width\) \/ 2\)/);
+  // Each arrow centres in the peek it brings in, and never leaves the stage when there is none.
+  assert.match(styles, /\.carousel\.atEnd \.previous \{\s*left: max\(0\.65rem, calc\(\(100% - var\(--feed-slide-width\) - var\(--feed-slide-gap\) - 34px\) \/ 2\)\)/);
+  assert.match(styles, /\.next \{\s*right: max\(0\.65rem, calc\(\(100% - var\(--feed-slide-width\) - var\(--feed-slide-gap\) - 34px\) \/ 2\)\)/);
   // An arrow pointing past the ends has nothing to show, so it is not rendered there.
-  assert.match(carouselSource, /\{active > 0 && \(/);
-  assert.match(carouselSource, /\{!atEnd && \(/);
+  assert.match(source, /activeIndex > 0 && <button[^>]*aria-label="Previous photo"/);
+  assert.match(source, /!atEnd && <button[^>]*aria-label="Next photo"/);
+  assert.match(styles, /\.listingImage \{[\s\S]*?object-fit: cover/);
   // The blurred backdrop filled the letterbox gaps a per-listing fit left behind; both are gone.
   assert.doesNotMatch(source, /mediaAmbient|calculateMediaFrames|safeCssUrl/);
   assert.doesNotMatch(styles, /mediaAmbient|blur\(24px\)/);
@@ -142,8 +139,8 @@ test('native Client Home crops photos to one shape, and keeps the skeleton and f
   assert.match(source, /function videoFrame\(/);
   assert.match(source, /Math\.min\(560, available \* 1\.6\) : 460/);
 
-  assert.match(carouselSource, /className="varoom-media-skeleton"/);
-  assert.match(carouselSource, /className="varoom-media-unavailable"/);
+  assert.match(source, /className=\{styles\.imageSkeleton\}/);
+  assert.match(source, /className=\{styles\.photoUnavailable\}/);
   assert.match(styles, /\.mediaLoading,[\s\S]*?aspect-ratio: 4 \/ 3/);
   assert.doesNotMatch(source, /document\.head\.appendChild/);
 });

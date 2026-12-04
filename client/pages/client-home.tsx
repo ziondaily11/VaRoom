@@ -56,9 +56,7 @@ import { fetchClientHomeVideoMetadata, resolveClientHomePlayback } from '../lib/
 import { startListingChat } from '../lib/chat/startChat';
 import { useFeedScrollRoot, useFeedWindow, useLoadMore } from '../lib/discover/feedWindow';
 import { pageAfter, postedAt, type FeedCursorRow } from '../lib/discover/feedCursor';
-import MediaCarousel from '../components/media/MediaCarousel';
-import { useVideoPlayer } from '../components/media/lazyVideoPlayer';
-import type { VideoDetails } from '../lib/media/videoPlayback';
+import { FEED_PHOTO_SIZES, feedImageHints, feedPhotoSrcSet, isSlideNear } from '../lib/discover/feedMedia';
 import { afterFeedSettles } from '../lib/discover/deferredWork';
 import { MapLink } from '../components/maps/LocationCard';
 import { VerifiedBadge, VerifiedListingMark } from '../components/ui/VerifiedMarks';
@@ -101,7 +99,7 @@ type Listing = {
   listing_photos?: Photo[];
 };
 type Like = { liked: boolean; count: number; loading?: boolean; unavailable?: boolean; version?: number };
-type Video = { url: string; thumbnailUrl?: string | null; width?: number; height?: number; position: number; duration?: number };
+type Video = { url: string; thumbnailUrl?: string | null; width?: number; height?: number; position: number };
 type Update = { id: string; body: string; image_url?: string | null; image_urls?: string[] | null };
 type News = Pick<PropertyNewsItem, 'id' | 'title' | 'source' | 'published_at'>;
 
@@ -174,7 +172,6 @@ function Gallery({
   video,
   videoLoading,
   videoUnavailable,
-  videoDetails,
   open,
 }: {
   listing: Listing;
@@ -183,25 +180,87 @@ function Gallery({
   video?: Video;
   videoLoading: boolean;
   videoUnavailable: boolean;
-  /** The host and caption the phone viewer repeats beside the video. */
-  videoDetails: VideoDetails;
   open: (urls: string[], index: number) => void;
 }) {
   const media = useMemo(
     () => (listing.listing_photos || []).map((photo) => ({ url: listingPhoto(photo.storage_path) })).filter((photo) => photo.url),
     [listing.listing_photos],
   );
+  const [activeIndex, setActiveIndex] = useState(0);
   const [availableWidth, setAvailableWidth] = useState(406);
   const [mobile, setMobile] = useState(false);
+  const [loaded, setLoaded] = useState<Record<string, boolean>>({});
+  const [failed, setFailed] = useState<Record<string, boolean>>({});
+  const [videoReady, setVideoReady] = useState(false);
+  const [videoFailed, setVideoFailed] = useState(false);
+  const [videoNaturalSize, setVideoNaturalSize] = useState<{
+    url: string;
+    width: number;
+    height: number;
+  } | null>(null);
   const stage = useRef<HTMLDivElement>(null);
-  // The same player Host Home uses, rather than the browser's own controls:
-  // one video everywhere, with VaRoom's chrome, its retry and its viewer.
-  const { Player, failed: playerFailed } = useVideoPlayer();
+  const pointerStart = useRef<number | null>(null);
+  const videoLoadTimeout = useRef<number | null>(null);
 
-  // Only a lone video still needs the stage measured; the carousel is sized by CSS.
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [listing.id]);
+
+  useEffect(() => {
+    setVideoReady(false);
+    setVideoFailed(false);
+    if (videoLoadTimeout.current !== null) {
+      window.clearTimeout(videoLoadTimeout.current);
+      videoLoadTimeout.current = null;
+    }
+    if (!video) return;
+
+    videoLoadTimeout.current = window.setTimeout(() => {
+      videoLoadTimeout.current = null;
+      setVideoFailed(true);
+    }, 20000);
+    return () => {
+      if (videoLoadTimeout.current !== null) {
+        window.clearTimeout(videoLoadTimeout.current);
+        videoLoadTimeout.current = null;
+      }
+    };
+  }, [listing.id, video?.url]);
+
+  useEffect(() => {
+    const photoUrls = new Set(media.map((photo) => photo.url));
+    const images = Array.from(
+      stage.current?.querySelectorAll<HTMLImageElement>('img[data-photo-url]') || [],
+    );
+    const successfulImages = images.filter((image) => image.complete && image.naturalWidth > 0);
+
+    setLoaded((current) => {
+      const next = Object.fromEntries(
+        Object.entries(current).filter(([url]) => photoUrls.has(url)),
+      ) as Record<string, boolean>;
+      let changed = Object.keys(next).length !== Object.keys(current).length;
+      successfulImages.forEach((image) => {
+        const url = image.dataset.photoUrl;
+        if (url && !next[url]) {
+          next[url] = true;
+          changed = true;
+        }
+      });
+      return changed ? next : current;
+    });
+
+    setFailed((current) => {
+      const next = Object.fromEntries(
+        Object.entries(current).filter(([url]) => photoUrls.has(url)),
+      ) as Record<string, boolean>;
+      return Object.keys(next).length === Object.keys(current).length ? current : next;
+    });
+  }, [listing.id, media, video]);
+
+  // Only a video still needs the stage measured; photos are sized by CSS.
   useEffect(() => {
     const parent = stage.current?.parentElement;
-    if (!parent || !video || media.length > 0) return;
+    if (!parent || !video) return;
     const updateSize = () => {
       setAvailableWidth(Math.max(1, parent.clientWidth - 8));
       setMobile(window.matchMedia('(max-width: 860px)').matches);
@@ -214,40 +273,78 @@ function Gallery({
       observer?.disconnect();
       window.removeEventListener('resize', updateSize);
     };
-  }, [video, media.length]);
+  }, [video]);
 
   const urls = media.map((photo) => photo.url);
-
-  /* The file itself loads only once the viewer plays it, or once its slide is
-     the one in hand; the poster stands in until then, and a video with none of
-     its own borrows the listing's first photo rather than showing black. */
-  const videoNode = (playable: boolean) => {
-    if (!video) return null;
-    if (playerFailed) return <div className={styles.photoUnavailable} role="status">Video unavailable</div>;
-    if (!Player) return <span className={styles.videoLoadingOverlay} role="status" aria-label="Loading video" />;
-    return (
-      <Player
-        src={video.url}
-        poster={video.thumbnailUrl || media[0]?.url || null}
-        duration={video.duration}
-        playable={playable}
-        listingId={listing.id}
-        details={videoDetails}
-        retainKey={listing.id}
-      />
-    );
+  // The card's slides: the photos, with the video in the place the host left
+  // it in (the cover unless a photo was dragged in front of it). A listing
+  // whose only media is a video keeps the stage to itself, as before.
+  const videoIndex = video && media.length ? videoSlide(video.position, media.length) : -1;
+  const slides: Array<{ key: string; photo?: typeof media[number]; photoIndex: number }> = media.map((photo, index) => ({ key: photo.url, photo, photoIndex: index }));
+  if (video && videoIndex >= 0) slides.splice(videoIndex, 0, { key: `video:${video.url}`, photoIndex: -1 });
+  const changeIndex = (next: number) => setActiveIndex(Math.max(0, Math.min(slides.length - 1, next)));
+  // On the last slide the peek flips to the left, so the stage never ends on empty space.
+  const atEnd = slides.length > 1 && activeIndex === slides.length - 1;
+  const onPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (pointerStart.current === null) return;
+    const delta = event.clientX - pointerStart.current;
+    if (Math.abs(delta) > 40) changeIndex(activeIndex + (delta < 0 ? 1 : -1));
+    pointerStart.current = null;
   };
 
+  const clearVideoTimeout = () => {
+    if (videoLoadTimeout.current !== null) {
+      window.clearTimeout(videoLoadTimeout.current);
+      videoLoadTimeout.current = null;
+    }
+  };
+  const markVideoReady = () => { clearVideoTimeout(); setVideoReady(true); };
+  const markVideoFailed = () => { clearVideoTimeout(); setVideoFailed(true); };
+  /* Only the size and first frame load until the viewer presses play (the
+     card itself mounts only near the screen); "metadata" also fires the
+     readiness events that clear the loading veil. */
+  const videoElement = (maxHeight?: number) => video && (
+    <video
+      className={styles.video}
+      controls
+      muted
+      playsInline
+      preload="metadata"
+      poster={video.thumbnailUrl || undefined}
+      src={video.url}
+      style={maxHeight ? { maxHeight } : undefined}
+      onLoadedMetadata={(event) => {
+        const element = event.currentTarget;
+        if (element.videoWidth > 0 && element.videoHeight > 0) {
+          setVideoNaturalSize({ url: video.url, width: element.videoWidth, height: element.videoHeight });
+        }
+        // Browsers that stop at metadata (iOS) never report a loaded frame;
+        // the video is playable from here.
+        markVideoReady();
+      }}
+      onLoadedData={markVideoReady}
+      onCanPlay={markVideoReady}
+      onPlaying={markVideoReady}
+      onError={markVideoFailed}
+    />
+  );
+
   if (video && media.length === 0) {
-    const { width: videoWidth, height: videoHeight, hasDimensions } = resolveVideoFrameSize(video, null);
+    if (videoFailed) return <div className={`${styles.mediaStage} ${styles.mediaUnavailable}`} role="status">Video unavailable</div>;
+    const {
+      width: videoWidth,
+      height: videoHeight,
+      hasDimensions: hasVideoDimensions,
+    } = resolveVideoFrameSize(video, videoNaturalSize);
     const frame = videoFrame(videoWidth, videoHeight, availableWidth, mobile);
+    const maxVideoHeight = mobile ? Math.min(560, availableWidth * 1.6) : 460;
     return (
       <div
-        ref={stage}
         className={`${styles.mediaStage} ${styles.videoStage}`}
-        style={{ width: frame.width, height: hasDimensions ? frame.height : undefined }}
+        style={{ width: frame.width, height: hasVideoDimensions ? frame.height : undefined }}
       >
-        {videoNode(true)}
+        {!videoReady && <span className={styles.videoLoadingOverlay} role="status" aria-label="Loading video" />}
+        {videoElement(maxVideoHeight)}
       </div>
     );
   }
@@ -259,15 +356,83 @@ function Gallery({
   }
 
   return (
-    <MediaCarousel
-      className={styles.carouselStage}
-      photos={media}
-      video={video ? { at: videoSlide(video.position, media.length), render: videoNode } : null}
-      alt={listing.title || 'Listing'}
-      priority={priority}
-      listingId={listing.id}
-      onOpenPhoto={(photoIndex) => open(urls, photoIndex)}
-    />
+    <div
+      ref={stage}
+      className={`${styles.mediaStage} ${styles.carousel} ${slides.length === 1 ? styles.singleMedia : ''} ${atEnd ? styles.atEnd : ''}`}
+      onPointerDown={(event) => {
+        if ((event.target as HTMLElement).closest('button')) return;
+        pointerStart.current = event.clientX;
+      }}
+      onPointerUp={onPointerUp}
+      onPointerCancel={() => { pointerStart.current = null; }}
+    >
+      <div
+        className={styles.slideTrack}
+        style={{ '--active': activeIndex } as CSSProperties}
+      >
+        {slides.map((slide, index) => {
+          const photo = slide.photo;
+          if (!photo) {
+            return (
+              <div className={`${styles.slide} ${styles.videoSlide}`} key={slide.key}>
+                {videoFailed
+                  ? <div className={styles.photoUnavailable} role="status">Video unavailable</div>
+                  : <>{!videoReady && <span className={styles.videoLoadingOverlay} role="status" aria-label="Loading video" />}{videoElement()}</>}
+              </div>
+            );
+          }
+          // The shown photo and its neighbours load; the rest wait until swiped towards.
+          const near = isSlideNear(index, activeIndex) || loaded[photo.url];
+          return (
+            <div className={styles.slide} key={slide.key}>
+              {failed[photo.url] ? (
+                <div className={styles.photoUnavailable} role="status">Photo unavailable</div>
+              ) : (
+                <>
+                  {!loaded[photo.url] && <span className={styles.imageSkeleton} aria-label="Loading photo" />}
+                  {near && <img
+                    className={styles.listingImage}
+                    data-photo-url={photo.url}
+                    src={photo.url}
+                    srcSet={feedPhotoSrcSet(photo.url)}
+                    sizes={FEED_PHOTO_SIZES}
+                    alt={listing.title || 'Listing'}
+                    {...feedImageHints(priority && index === 0)}
+                    style={{ opacity: loaded[photo.url] ? 1 : 0 }}
+                    onLoad={() => setLoaded((current) => current[photo.url]
+                      ? current
+                      : { ...current, [photo.url]: true })}
+                    onError={() => setFailed((current) => current[photo.url]
+                      ? current
+                      : { ...current, [photo.url]: true })}
+                    onClick={() => open(urls, slide.photoIndex)}
+                  />}
+                </>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {slides.length > 1 && (
+        <>
+          <span className={styles.mediaIndex}>{activeIndex + 1}/{slides.length}</span>
+          {activeIndex > 0 && <button type="button" className={`${styles.carouselArrow} ${styles.previous}`} aria-label="Previous photo" onClick={() => changeIndex(activeIndex - 1)}>‹</button>}
+          {!atEnd && <button type="button" className={`${styles.carouselArrow} ${styles.next}`} aria-label="Next photo" onClick={() => changeIndex(activeIndex + 1)}>›</button>}
+          <div className={styles.mediaDots} aria-label="Choose photo">
+            {slides.map((slide, index) => (
+              <button
+                key={slide.key}
+                type="button"
+                className={index === activeIndex ? styles.activeDot : ''}
+                aria-label={slide.photo ? `Show photo ${index + 1}` : `Show video`}
+                aria-current={index === activeIndex ? 'true' : undefined}
+                onClick={() => changeIndex(index)}
+              />
+            ))}
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -368,13 +533,6 @@ function ListingCard({
           video={video}
           videoLoading={videoLoading}
           videoUnavailable={videoUnavailable}
-          videoDetails={{
-            hostName,
-            hostVerified: Boolean(host.verified),
-            username: host.username ? `@${host.username}` : '',
-            avatarUrl: hostAvatar,
-            caption: listing.description || listing.title,
-          }}
           open={onOpenLightbox}
         />
         <div className={styles.actions}>

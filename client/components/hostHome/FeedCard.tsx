@@ -6,7 +6,7 @@ import type { ListingPatch, ToastAction } from '../../lib/listings/hostListingAc
 import { useVideoPlayer } from '../media/lazyVideoPlayer';
 import { timeAgo, type FeedListing } from '../../lib/hostHome/hostHome';
 import { MOBILE_QUERY, sizeVideoStage } from '../../lib/hostHome/mediaStage';
-import MediaCarousel from '../media/MediaCarousel';
+import { FEED_PHOTO_SIZES, feedImageHints, feedPhotoSrcSet, isSlideNear } from '../../lib/discover/feedMedia';
 import { videoSlide } from '../../lib/clientHome/video';
 import { postedAt } from '../../lib/discover/feedCursor';
 import type { FeedLikeState } from '../../lib/listings/listingLikes';
@@ -25,8 +25,6 @@ export interface CardVideo {
   url: string; thumbnailUrl: string | null; width?: number | null; height?: number | null;
   /** Its slide among the listing's photos; 0, the cover, unless the host moved it. */
   position: number;
-  /** Its stored length in seconds, shown before the file itself loads. */
-  duration?: number | null;
 }
 export type MediaState = 'unknown' | 'loading' | 'ready' | 'no-media' | 'unavailable';
 
@@ -98,14 +96,107 @@ function useVideoStageSizing(layoutVersion: number, measured: boolean) {
   return { stage, size };
 }
 
-function CardVideoStage({ listing, index, video, hostName, hostVerified, username, avatarUrl, actions, layoutVersion, refreshVideo, inSlide = false, playable = true, posterFallback = null }: {
+function PhotoCarousel({ listing, photos, priority, videoAt }: {
+  listing: FeedListing; photos: Array<{ url: string }>; priority: boolean;
+  /** The video's slide and its place among the photos, when the listing has both. */
+  videoAt: { node: React.ReactNode; at: number } | null;
+}) {
+  // CSS gives the stage its shape and the track its step; the ref is only the drag's target.
+  const stage = useRef<HTMLDivElement>(null);
+  const [active, setActive] = useState(0);
+  const [loaded, setLoaded] = useState<ReadonlySet<number>>(new Set());
+  const [drag, setDrag] = useState<number | null>(null);
+  const start = useRef(0);
+  const current = useRef(0);
+  const dragging = useRef(false);
+  const count = photos.length + (videoAt ? 1 : 0);
+  const goTo = (index: number) => setActive(Math.max(0, Math.min(count - 1, index)));
+  const markLoaded = (index: number) => setLoaded((set) => (set.has(index) ? set : new Set(set).add(index)));
+  const single = count === 1;
+  // On the last slide the peek flips to the left, so the stage never ends on empty space.
+  const atEnd = active === count - 1;
+  // The track steps by a slide plus the gutter (CSS holds both, since the peek
+  // makes them differ from the stage's width); the drag rides on top in pixels.
+  const trackStyle = {
+    '--active': active,
+    '--drag': `${drag !== null && Math.abs(drag) > 6 ? drag : 0}px`,
+    ...(drag !== null ? { transition: 'none' } : {}),
+  } as CSSProperties;
+
+  // Every slide keeps its <img>, but only the shown photo and its neighbours
+  // have a source; the rest load as the carousel moves towards them.
+  const slides: React.ReactNode[] = photos.map((photo, index) => {
+    const slide = videoAt && index >= videoAt.at ? index + 1 : index;
+    const near = isSlideNear(slide, active) || loaded.has(index);
+    return (
+    <div className="media-slide" key={`${photo.url}-${index}`}>
+      {!loaded.has(index) && <div className="media-image-skeleton" aria-hidden="true" />}
+      <img
+        src={near ? photo.url : undefined}
+        srcSet={near ? feedPhotoSrcSet(photo.url) : undefined}
+        sizes={FEED_PHOTO_SIZES}
+        alt={near ? listing.title : ''}
+        {...feedImageHints(priority && index === 0)}
+        data-listing-id={listing.id}
+        data-photo-index={index}
+        ref={(image) => { if (image && image.complete && image.getAttribute('src') && !loaded.has(index)) setTimeout(() => markLoaded(index), 0); }}
+        onLoad={() => markLoaded(index)}
+        onError={() => markLoaded(index)}
+      />
+    </div>
+    );
+  });
+  if (videoAt) slides.splice(videoAt.at, 0, <div className="media-slide is-video" key="video">{videoAt.node}</div>);
+
+  if (single) {
+    return (
+      <div className="media-carousel single-media" data-listing-id={listing.id} data-photo-count="1" ref={stage}>
+        <div className="media-slide-track" style={trackStyle}>{slides}</div>
+      </div>
+    );
+  }
+  return (
+    <div
+      className={`media-carousel${atEnd ? ' at-end' : ''}`}
+      data-listing-id={listing.id}
+      data-photo-count={count}
+      data-discover-active-index={active}
+      ref={stage}
+      style={drag !== null ? { cursor: 'grabbing' } : undefined}
+      onPointerDown={(event) => {
+        if ((event.target as Element).closest('[data-carousel-prev], [data-carousel-next], .media-dot')) return;
+        dragging.current = true;
+        start.current = event.clientX;
+        current.current = event.clientX;
+        setDrag(0);
+        event.currentTarget.setPointerCapture(event.pointerId);
+      }}
+      onPointerMove={(event) => { if (dragging.current) { current.current = event.clientX; setDrag(event.clientX - start.current); } }}
+      onPointerUp={(event) => {
+        if (!dragging.current) return;
+        dragging.current = false;
+        const delta = current.current - start.current;
+        setDrag(null);
+        if (Math.abs(delta) > 40) goTo(active + (delta < 0 ? 1 : -1));
+        try { event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* not captured */ }
+      }}
+      onPointerLeave={() => { if (dragging.current) { dragging.current = false; setDrag(null); } }}
+    >
+      <div className="media-index-pill">{active + 1}/{count}</div>
+      {active > 0 && <button type="button" className="media-carousel-arrow prev" data-carousel-prev="" aria-label="Previous photo" onClick={() => goTo(active - 1)}>‹</button>}
+      {!atEnd && <button type="button" className="media-carousel-arrow next" data-carousel-next="" aria-label="Next photo" onClick={() => goTo(active + 1)}>›</button>}
+      <div className="media-slide-track" style={trackStyle}>{slides}</div>
+      <div className="media-dots">
+        {slides.map((_, index) => <span key={index} className={`media-dot ${index === active ? 'active' : ''}`} data-index={index} onClick={() => goTo(index)} />)}
+      </div>
+    </div>
+  );
+}
+
+function CardVideoStage({ listing, index, video, hostName, hostVerified, username, avatarUrl, actions, layoutVersion, refreshVideo, inSlide = false }: {
   listing: FeedListing; index?: number; video: CardVideo; hostName: string; hostVerified: boolean; username: string; avatarUrl: string | null; actions: React.ReactNode; layoutVersion: number; refreshVideo: () => Promise<string | null>;
   /** In the carousel: the slide gives it its box, so it is not sized or bordered itself. */
   inSlide?: boolean;
-  /** Whether this is the slide in hand, and so may play on its own. */
-  playable?: boolean;
-  /** The listing's first photo, for a video that has no thumbnail of its own. */
-  posterFallback?: string | null;
 }) {
   const { stage, size } = useVideoStageSizing(layoutVersion, !inSlide);
   const [state, setState] = useState<'loading' | 'loaded' | 'failed' | 'blocked'>('loading');
@@ -146,11 +237,7 @@ function CardVideoStage({ listing, index, video, hostName, hostVerified, usernam
       <div className="media-loading-indicator" aria-hidden="true" />
       {Player && <Player
         src={video.url}
-        // A video with no thumbnail of its own borrows the listing's first
-        // photo, so a card that has not played yet is never a black panel.
-        poster={video.thumbnailUrl || posterFallback || null}
-        duration={video.duration}
-        playable={playable}
+        poster={video.thumbnailUrl}
         listingId={listing.id}
         details={{ hostName, hostVerified, username, avatarUrl, caption: listing.description || listing.title, actions }}
         refreshSrc={refreshVideo}
@@ -175,8 +262,8 @@ export default function FeedCard(props: Props) {
   // A video is the listing's cover unless the host dragged a photo in front of
   // it; either way it takes one slide and the photos keep theirs. A video with
   // no photos still has the card to itself.
-  const videoStage = (inSlide: boolean, playable = true) => (
-    <CardVideoStage listing={listing} index={index} video={video as CardVideo} hostName={hostName} hostVerified={Boolean(host.verified)} username={host.username ? `@${host.username}` : ''} avatarUrl={hostAvatar} actions={<ActionRow {...actionProps} extraClass=" varoom-video-viewer-action" />} layoutVersion={layoutVersion} refreshVideo={refreshVideo} inSlide={inSlide} playable={playable} posterFallback={photos[0]?.url || null} />
+  const videoStage = (inSlide: boolean) => (
+    <CardVideoStage listing={listing} index={index} video={video as CardVideo} hostName={hostName} hostVerified={Boolean(host.verified)} username={host.username ? `@${host.username}` : ''} avatarUrl={hostAvatar} actions={<ActionRow {...actionProps} extraClass=" varoom-video-viewer-action" />} layoutVersion={layoutVersion} refreshVideo={refreshVideo} inSlide={inSlide} />
   );
   let media: React.ReactNode;
   if (video && photos.length === 0) {
@@ -188,15 +275,7 @@ export default function FeedCard(props: Props) {
   } else if (photos.length === 0) {
     media = <div className="card-photos card-media-empty" role="img" aria-label="No media available for this listing" />;
   } else {
-    media = (
-      <MediaCarousel
-        photos={photos}
-        video={video ? { at: videoSlide(video.position, photos.length), render: (active) => videoStage(true, active) } : null}
-        alt={listing.title}
-        priority={index === 0}
-        listingId={listing.id}
-      />
-    );
+    media = <PhotoCarousel listing={listing} photos={photos} priority={index === 0} videoAt={video ? { node: videoStage(true), at: videoSlide(video.position, photos.length) } : null} />;
   }
 
   return (
