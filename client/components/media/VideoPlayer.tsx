@@ -63,6 +63,12 @@ export interface VideoPlayerProps {
   details?: VideoDetails | null;
   listingId?: string;
   className?: string;
+  /**
+   * The stored length in seconds. The file itself is not loaded until the
+   * viewer plays, so without this the controls would advertise "0:00 / 0:00"
+   * on a video that is not empty.
+   */
+  duration?: number | null;
   /** A fresh playback URL for Retry (playback URLs expire). */
   refreshSrc?: () => Promise<string | null>;
   /**
@@ -72,9 +78,15 @@ export interface VideoPlayerProps {
   retainKey?: string;
   /** The card's position in that feed (viewer order). */
   order?: number;
+  /**
+   * Whether this video may play on its own. A carousel sets it from the slide
+   * in hand: being on screen is not enough, since a slide peeking at the edge
+   * of the stage is on screen too.
+   */
+  playable?: boolean;
 }
 
-function PlayerCore({ src, poster = null, details = null, listingId, className = '', refreshSrc, retainKey, order, viewer, onOpenViewer }: VideoPlayerProps & {
+function PlayerCore({ src, poster = null, details = null, listingId, className = '', duration = null, playable = true, refreshSrc, retainKey, order, viewer, onOpenViewer }: VideoPlayerProps & {
   viewer?: ViewerSlideOptions;
   onOpenViewer?: (startAt: number, entryId: number | null) => void;
 }) {
@@ -88,19 +100,32 @@ function PlayerCore({ src, poster = null, details = null, listingId, className =
   const [currentSrc, setCurrentSrc] = useState(src);
   const [muted, setMuted] = useState(() => (typeof window === 'undefined' ? true : readMuted(sessionStore())));
   const [state, setState] = useState({ buffering: true, ready: false, error: false, blocked: false, playing: false, ended: false });
-  const [statusText, setStatusText] = useState('');
+  const [retrying, setRetrying] = useState(false);
   const [progress, setProgress] = useState(0);
-  const [time, setTime] = useState('0:00 / 0:00');
+  /** Where the file itself has got to; null until its metadata loads. */
+  const [played, setPlayed] = useState<{ current: number; total: number } | null>(null);
+  const [coarse, setCoarse] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(false);
   const inViewer = Boolean(viewer);
   const viewerActive = Boolean(viewer && viewer.active);
+  // A mouse cannot tap. Resolved after hydration so both renders agree.
+  useEffect(() => { setCoarse(isMobile()); }, []);
+  // One source of truth, so the message can never contradict the state that
+  // produced it: it was previously stored separately and cleared on `canplay`,
+  // which left a blocked video showing an empty prompt.
+  const statusText = state.error
+    ? 'Video unavailable'
+    : (state.blocked ? (coarse ? 'Tap play to start' : 'Click to play') : (retrying ? 'Loading…' : ''));
+  // The stored length stands in until the file reports its own.
+  const total = played?.total || (Number.isFinite(duration) && (duration as number) > 0 ? (duration as number) : 0);
+  const timeLabel = total > 0 ? `${formatTime(played?.current || 0)} / ${formatTime(total)}` : '';
 
   useEffect(() => { setCurrentSrc(src); }, [src]);
   useEffect(() => { if (videoRef.current) videoRef.current.muted = muted; }, [muted]);
 
   // Listed for one-at-a-time playback and (page players) the viewer.
   useEffect(() => {
-    const entry = registerPlayer({ element: wrapperRef.current, video: videoRef.current, src: currentSrc, poster, details, inViewer, retainKey: inViewer ? undefined : retainKey, order });
+    const entry = registerPlayer({ element: wrapperRef.current, video: videoRef.current, src: currentSrc, poster, details, duration, inViewer, retainKey: inViewer ? undefined : retainKey, order });
     entryRef.current = entry;
     return () => {
       if (entry.retainKey) retainPlayer(entry.id); else unregisterPlayer(entry.id);
@@ -110,8 +135,8 @@ function PlayerCore({ src, poster = null, details = null, listingId, className =
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
-    if (entryRef.current) updatePlayer(entryRef.current.id, { src: currentSrc, poster, details, order });
-  }, [currentSrc, poster, details, order]);
+    if (entryRef.current) updatePlayer(entryRef.current.id, { src: currentSrc, poster, details, duration, order });
+  }, [currentSrc, poster, details, duration, order]);
 
   const patch = useCallback((next: Partial<typeof state>) => setState((current) => ({ ...current, ...next })), []);
 
@@ -122,8 +147,8 @@ function PlayerCore({ src, poster = null, details = null, listingId, className =
     video.play().catch((error: Error) => {
       if (error && error.name === 'AbortError') return;
       console.warn('Video playback was blocked or failed:', error);
+      setRetrying(false);
       patch({ buffering: false, error: false, blocked: true });
-      setStatusText('Tap play to start');
       video.dispatchEvent(new CustomEvent('varoomautoplayblocked', { bubbles: true }));
     });
   }, [patch]);
@@ -141,10 +166,16 @@ function PlayerCore({ src, poster = null, details = null, listingId, className =
   }, [viewerActive]);
   useEffect(() => () => { if (controlsTimer.current) window.clearTimeout(controlsTimer.current); }, []);
 
-  // Page players: play while on screen (not while the viewer is open).
+  // Page players: play while on screen (not while the viewer is open), and
+  // only while the page says this video is the one in hand. A carousel slide
+  // that is merely peeking is on screen, and used to play from there.
   useEffect(() => {
     const video = videoRef.current;
     if (inViewer || !video || typeof IntersectionObserver === 'undefined') return undefined;
+    if (!playable) {
+      if (!video.paused) video.pause();
+      return undefined;
+    }
     const observer = new IntersectionObserver((entries) => {
       entries.forEach((entry) => {
         if (isViewerOpen()) return;
@@ -156,7 +187,7 @@ function PlayerCore({ src, poster = null, details = null, listingId, className =
     }, { rootMargin: '160px 0px', threshold: 0.1 });
     observer.observe(video);
     return () => observer.disconnect();
-  }, [inViewer, play]);
+  }, [inViewer, play, playable]);
 
   // Viewer slides: the active one plays from where the page video was.
   useEffect(() => {
@@ -211,7 +242,7 @@ function PlayerCore({ src, poster = null, details = null, listingId, className =
   const retry = async (event: React.MouseEvent) => {
     stop(event);
     patch({ error: false, buffering: true });
-    setStatusText('Loading…');
+    setRetrying(true);
     let next = currentSrc;
     if (refreshSrc) {
       try { next = (await refreshSrc()) || currentSrc; } catch { next = currentSrc; }
@@ -268,33 +299,44 @@ function PlayerCore({ src, poster = null, details = null, listingId, className =
           const video = event.currentTarget;
           if (Number.isFinite(video.duration) && video.duration > 0) {
             setProgress(Math.max(0, Math.min(100, (video.currentTime / video.duration) * 100)));
-            setTime(`${formatTime(video.currentTime)} / ${formatTime(video.duration)}`);
+            setPlayed({ current: video.currentTime, total: video.duration });
           }
         }}
-        onLoadedMetadata={(event) => { setProgress(0); setTime(`0:00 / ${formatTime(event.currentTarget.duration)}`); }}
+        onLoadedMetadata={(event) => {
+          const video = event.currentTarget;
+          setProgress(0);
+          if (Number.isFinite(video.duration) && video.duration > 0) setPlayed({ current: 0, total: video.duration });
+        }}
         onWaiting={() => patch({ buffering: true })}
         onStalled={() => patch({ buffering: true })}
-        onCanPlay={() => { patch({ ready: true, buffering: false, error: false }); setStatusText(''); }}
-        onLoadedData={() => { patch({ ready: true, buffering: false, error: false }); setStatusText(''); }}
-        onEnded={() => { patch({ playing: false, ended: true }); showControls(); }}
+        onCanPlay={() => { setRetrying(false); patch({ ready: true, buffering: false, error: false }); }}
+        onLoadedData={() => { setRetrying(false); patch({ ready: true, buffering: false, error: false }); }}
+        onEnded={(event) => {
+          // Back to the first frame rather than frozen on the last one: in a
+          // feed a spent video should look like a video, not a still.
+          const video = event.currentTarget;
+          try { video.currentTime = 0; } catch { /* not seekable */ }
+          setProgress(0);
+          patch({ playing: false, ended: true });
+          showControls();
+        }}
         onError={(event) => {
           const video = event.currentTarget;
           console.error('Video failed to load:', video.currentSrc || video.src, video.error);
+          setRetrying(false);
           patch({ blocked: false, error: true, buffering: false });
-          setStatusText('Video unavailable');
         }}
         onPlaying={(event) => {
+          setRetrying(false);
           patch({ blocked: false, error: false, buffering: false });
-          setStatusText('');
           event.currentTarget.dispatchEvent(new CustomEvent('varoomvideoplaying', { bubbles: true }));
         }}
       />
-      <div className="varoom-video-status" role="status" aria-label={state.error ? (statusText || 'Video unavailable') : (state.blocked ? 'Tap play to start' : 'Loading video')}>
-        <span className="varoom-video-status-text">{statusText}</span>
+      <div className="varoom-video-status">
+        <span className="varoom-video-status-text" role="status">{statusText}</span>
         <button type="button" className="varoom-video-play-retry" aria-label="Play video" onClick={(event) => { stop(event); play(); }}><Icon name="play" /></button>
         <button type="button" className="varoom-video-error-retry" onClick={(event) => { void retry(event); }}>Retry</button>
       </div>
-      <button type="button" className="varoom-video-control varoom-video-mobile-mute" aria-label={muteLabel} onClick={toggleMute}><Icon name={muted ? 'muted' : 'volume'} /></button>
       <div className="varoom-video-controls" aria-label="Video controls" onClick={stop}>
         <button type="button" className="varoom-video-control" aria-label={label(state.playing, state.ended)} onClick={(event) => { stop(event); togglePlay(); showControls(); }}>
           <Icon name={state.ended ? 'replay' : (state.playing ? 'pause' : 'play')} />
@@ -303,6 +345,8 @@ function PlayerCore({ src, poster = null, details = null, listingId, className =
           className="varoom-video-progress"
           type="range" min="0" max="100" step="0.1"
           value={progress}
+          // Nothing to seek through until the file reports its own length.
+          disabled={!played}
           aria-label="Video progress"
           style={{ ['--video-progress' as string]: `${progress}%` }}
           onPointerDown={(event) => { event.stopPropagation(); dragging.current = true; showControls(); }}
@@ -317,8 +361,11 @@ function PlayerCore({ src, poster = null, details = null, listingId, className =
             }
           }}
         />
-        <span className="varoom-video-time" aria-live="off">{time}</span>
-        <button type="button" className="varoom-video-control" aria-label={muteLabel} onClick={(event) => { toggleMute(event); showControls(); }}><Icon name={muted ? 'muted' : 'volume'} /></button>
+        <span className="varoom-video-time" aria-live="off">{timeLabel}</span>
+        {/* The only mute button: on a coarse pointer CSS moves it to the
+            corner and hides the rest of the row. Two buttons in the markup
+            meant both could show at once. */}
+        <button type="button" className="varoom-video-control varoom-video-mute" aria-label={muteLabel} onClick={(event) => { toggleMute(event); showControls(); }}><Icon name={muted ? 'muted' : 'volume'} /></button>
         <button
           type="button"
           className="varoom-video-control"
@@ -429,6 +476,7 @@ function VideoViewer({ entries, startIndex, startAt, onClosed }: { entries: Play
             <PlayerCore
               src={entry.src}
               poster={entry.poster}
+              duration={entry.duration}
               details={entry.details}
               viewer={{
                 active: index === active,
