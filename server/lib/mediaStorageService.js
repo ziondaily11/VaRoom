@@ -24,6 +24,12 @@ const {
   ListObjectsV2Command,
   DeleteObjectsCommand,
   CopyObjectCommand,
+  CreateMultipartUploadCommand,
+  UploadPartCommand,
+  ListPartsCommand,
+  ListMultipartUploadsCommand,
+  CompleteMultipartUploadCommand,
+  AbortMultipartUploadCommand,
 } = require('@aws-sdk/client-s3');
 const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
 const { stableSigning, variantKeysFor } = require('./photoVariants');
@@ -355,6 +361,100 @@ async function copyR2Object(sourceKey, destinationKey) {
   return metadata;
 }
 
+// ---------- Uploads that can be carried on ----------
+//
+// A video goes up in parts. R2 keeps the parts it has received until the upload
+// is completed or aborted, so the parts it already holds are the one true
+// answer to "how much of this file is there?" — whatever the browser remembers,
+// whichever tab asks, however long later. A dropped connection costs one part
+// rather than the whole file (docs/listing-media/PLAN.md part B).
+
+/** Bytes per part. R2 requires every part but the last to be at least 5 MB. */
+const UPLOAD_PART_SIZE = 8 * 1024 * 1024;
+
+async function createMultipartUpload(objectKey, contentType) {
+  assertConfigured();
+  const created = await s3Client.send(new CreateMultipartUploadCommand({
+    Bucket: R2_BUCKET_NAME,
+    Key: objectKey,
+    ContentType: contentType || 'application/octet-stream',
+  }));
+  if (!created.UploadId) throw new Error('R2 did not start a multipart upload');
+  return created.UploadId;
+}
+
+/** A signed URL for one part. They expire, so a resume asks for fresh ones. */
+async function signUploadPart(objectKey, uploadId, partNumber, expiresInSeconds = 30 * 60) {
+  assertConfigured();
+  return getSignedUrl(s3Client, new UploadPartCommand({
+    Bucket: R2_BUCKET_NAME,
+    Key: objectKey,
+    UploadId: uploadId,
+    PartNumber: partNumber,
+  }), { expiresIn: expiresInSeconds });
+}
+
+/** The parts R2 already holds, in order: where an interrupted upload carries on from. */
+async function listUploadedParts(objectKey, uploadId) {
+  assertConfigured();
+  const parts = [];
+  let marker;
+  do {
+    // eslint-disable-next-line no-await-in-loop
+    const page = await s3Client.send(new ListPartsCommand({
+      Bucket: R2_BUCKET_NAME, Key: objectKey, UploadId: uploadId, PartNumberMarker: marker,
+    }));
+    for (const part of page.Parts || []) parts.push({ partNumber: part.PartNumber, etag: part.ETag, size: part.Size });
+    marker = page.IsTruncated ? page.NextPartNumberMarker : null;
+  } while (marker);
+  return parts.sort((one, other) => one.partNumber - other.partNumber);
+}
+
+/** Joins the parts into the object. The parts R2 holds are what it is made of. */
+async function completeMultipartUpload(objectKey, uploadId, parts) {
+  assertConfigured();
+  if (!parts.length) throw new Error('No uploaded parts to complete');
+  await s3Client.send(new CompleteMultipartUploadCommand({
+    Bucket: R2_BUCKET_NAME,
+    Key: objectKey,
+    UploadId: uploadId,
+    MultipartUpload: { Parts: parts.map((part) => ({ PartNumber: part.partNumber, ETag: part.etag })) },
+  }));
+  return getR2ObjectMetadata(objectKey);
+}
+
+/** Lets go of the parts of an upload nobody will finish; R2 stores them until then. */
+async function abortMultipartUpload(objectKey, uploadId) {
+  assertConfigured();
+  try {
+    await s3Client.send(new AbortMultipartUploadCommand({ Bucket: R2_BUCKET_NAME, Key: objectKey, UploadId: uploadId }));
+    return true;
+  } catch (error) {
+    if (error.name === 'NoSuchUpload') return false;
+    throw error;
+  }
+}
+
+/** Every upload begun and never finished, so the abandoned ones can be let go. */
+async function listIncompleteUploads(prefix) {
+  assertConfigured();
+  const uploads = [];
+  let keyMarker;
+  let uploadIdMarker;
+  do {
+    // eslint-disable-next-line no-await-in-loop
+    const page = await s3Client.send(new ListMultipartUploadsCommand({
+      Bucket: R2_BUCKET_NAME, Prefix: prefix || undefined, KeyMarker: keyMarker, UploadIdMarker: uploadIdMarker,
+    }));
+    for (const upload of page.Uploads || []) {
+      uploads.push({ key: upload.Key, uploadId: upload.UploadId, startedAt: upload.Initiated || null });
+    }
+    keyMarker = page.IsTruncated ? page.NextKeyMarker : null;
+    uploadIdMarker = page.IsTruncated ? page.NextUploadIdMarker : null;
+  } while (keyMarker);
+  return uploads;
+}
+
 /**
  * Store a small image as a Supabase Storage object (for thumbnails, future use)
  */
@@ -427,6 +527,13 @@ module.exports = {
   generateStableR2DownloadUrl,
   verifyR2ObjectExists,
   getR2ObjectMetadata,
+  UPLOAD_PART_SIZE,
+  createMultipartUpload,
+  signUploadPart,
+  listUploadedParts,
+  completeMultipartUpload,
+  abortMultipartUpload,
+  listIncompleteUploads,
   downloadR2Object,
   uploadR2Object,
   deleteR2Object,

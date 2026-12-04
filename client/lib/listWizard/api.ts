@@ -293,7 +293,62 @@ function videoDuration(file: File): Promise<number> {
 }
 
 /** A listing video through R2, up to the length the server allows (VIDEO_RULES). */
-export async function uploadListingVideo(token: string, file: File, listingId: string): Promise<string> {
+/** One piece of a video on its way to storage. */
+interface UploadPart { partNumber: number; url: string }
+interface PartedUpload { partSize: number; parts: UploadPart[]; uploaded?: number[] }
+
+const pause = (ms: number) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+/**
+ * Sends the parts of a video, a few at a time, retrying each one on its own.
+ * A dropped connection costs one part, not the file; and when the signed URLs
+ * have expired (they last half an hour), fresh ones are asked for and the
+ * parts that are left carry on. R2 keeps what it has received, so nothing
+ * already sent is sent again.
+ */
+async function sendParts(file: File, upload: PartedUpload, base: string, mediaId: string,
+  token: string, onProgress?: (done: number, total: number) => void): Promise<void> {
+  const total = Math.max(1, Math.ceil(file.size / upload.partSize));
+  let left = upload.parts.slice();
+  let done = (upload.uploaded || []).length;
+  onProgress?.(done, total);
+
+  for (let round = 0; round < 3 && left.length; round += 1) {
+    const failed: UploadPart[] = [];
+    const queue = left.slice();
+    const send = async (part: UploadPart) => {
+      const start = (part.partNumber - 1) * upload.partSize;
+      const body = file.slice(start, Math.min(start + upload.partSize, file.size));
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        try {
+          const response = await fetch(part.url, { method: 'PUT', body });
+          if (response.ok) { done += 1; onProgress?.(done, total); return; }
+          // A signature that has expired needs a new URL, not another try.
+          if (response.status === 403) break;
+        } catch { /* The connection dropped: wait, then try this part again. */ }
+        await pause(1000 * (attempt + 1) ** 2);
+      }
+      failed.push(part);
+    };
+    const workers = Array.from({ length: Math.min(3, queue.length) }, async () => {
+      for (let next = queue.shift(); next; next = queue.shift()) await send(next);
+    });
+    await Promise.all(workers);
+    if (!failed.length) return;
+    // Ask where the upload really got to, and carry on from there.
+    const carry = await readJson(await fetch(`${base}/${encodeURIComponent(mediaId)}/upload-parts`, { headers: bearer(token) }));
+    if (carry && carry.done) return;
+    const fresh = (carry && carry.multipart) as PartedUpload | undefined;
+    if (!fresh || !fresh.parts || !fresh.parts.length) throw new Error('Your video could not be uploaded. Check your connection and try again.');
+    done = (fresh.uploaded || []).length;
+    onProgress?.(done, total);
+    left = fresh.parts;
+  }
+  if (left.length) throw new Error('Your video could not be uploaded. Check your connection and try again.');
+}
+
+export async function uploadListingVideo(token: string, file: File, listingId: string,
+  onProgress?: (done: number, total: number) => void): Promise<string> {
   const durationSeconds = await videoDuration(file);
   if (durationSeconds > VIDEO_RULES.maxSeconds) {
     throw new Error(`This video is ${minutesAndSeconds(durationSeconds)}. Listings take videos up to ${videoLengthWords()} — trim it and try again.`);
@@ -315,10 +370,16 @@ export async function uploadListingVideo(token: string, file: File, listingId: s
   // The listing already has these bytes, and the server is finishing them or
   // has finished them: there is nothing to send or to finalize.
   if (init.reused) return mediaId;
-  const authorization = (init.uploadAuthorization || {}) as { uploadUrl?: string; contentType?: string };
-  if (!authorization.uploadUrl) throw new Error('Video upload did not return a signed storage URL.');
-  const uploadResponse = await fetch(authorization.uploadUrl, { method: 'PUT', headers: { 'Content-Type': authorization.contentType || file.type }, body: file });
-  if (!uploadResponse.ok) throw new Error('Video upload to Cloudflare R2 failed.');
+  if (init.multipart) {
+    // A video big enough to be worth carrying on goes up in parts.
+    await sendParts(file, init.multipart as PartedUpload, base, mediaId, token, onProgress);
+  } else {
+    const authorization = (init.uploadAuthorization || {}) as { uploadUrl?: string; contentType?: string };
+    if (!authorization.uploadUrl) throw new Error('Video upload did not return a signed storage URL.');
+    const uploadResponse = await fetch(authorization.uploadUrl, { method: 'PUT', headers: { 'Content-Type': authorization.contentType || file.type }, body: file });
+    if (!uploadResponse.ok) throw new Error('Video upload to Cloudflare R2 failed.');
+    onProgress?.(1, 1);
+  }
   // Answers once the file is in storage; the server finishes the video after
   // that, and waitForVideoReady follows it.
   const completeResponse = await fetch(`${base}/${encodeURIComponent(mediaId)}/complete`, {

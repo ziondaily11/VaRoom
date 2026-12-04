@@ -107,6 +107,54 @@ async function authorizeListingMedia(req, res, propertyId, visibility = 'public'
   return access;
 }
 
+/** How many parts a file of this size goes up in. */
+const partCount = (fileSize, partSize) => Math.max(1, Math.ceil(fileSize / partSize));
+
+/** Begins an upload in parts, and signs every part the browser has to send. */
+async function startPartedUpload(objectKey, mimeType, fileSize) {
+  const partSize = mediaStorageService.UPLOAD_PART_SIZE;
+  const uploadId = await mediaStorageService.createMultipartUpload(objectKey, mimeType);
+  const parts = await signParts(objectKey, uploadId, Array.from(
+    { length: partCount(fileSize, partSize) }, (unused, index) => index + 1,
+  ));
+  return { uploadId, partSize, parts };
+}
+
+/**
+ * Where an interrupted upload carries on from: the parts R2 holds, and fresh
+ * signed URLs for the ones it does not. Null when R2 has forgotten the upload,
+ * so the caller starts it again.
+ */
+async function partsToSend(media, fileSize) {
+  const partSize = media.multipart_part_size || mediaStorageService.UPLOAD_PART_SIZE;
+  let held;
+  try {
+    held = await mediaStorageService.listUploadedParts(media.storage_key, media.multipart_upload_id);
+  } catch (error) {
+    if (error.name === 'NoSuchUpload') return null;
+    throw error;
+  }
+  const have = new Set(held.map((part) => part.partNumber));
+  const wanted = Array.from({ length: partCount(fileSize || media.file_size_bytes || partSize, partSize) },
+    (unused, index) => index + 1).filter((partNumber) => !have.has(partNumber));
+  return {
+    multipart: {
+      partSize,
+      uploaded: [...have].sort((one, other) => one - other),
+      parts: await signParts(media.storage_key, media.multipart_upload_id, wanted),
+    },
+    expiresAt: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+  };
+}
+
+/** Fresh signed URLs for these parts: the ones from half an hour ago have expired. */
+async function signParts(objectKey, uploadId, partNumbers) {
+  return Promise.all(partNumbers.map(async (partNumber) => ({
+    partNumber,
+    url: await mediaStorageService.signUploadPart(objectKey, uploadId, partNumber),
+  })));
+}
+
 function processingMediaQuery({ propertyId, mediaId, uploadId, hostId }) {
   return supabaseAdmin.from('property_media')
     .update({ status: 'failed' })
@@ -195,7 +243,7 @@ router.post('/properties/:propertyId/videos/upload-init', async (req, res) => {
     const fingerprint = typeof sourceFingerprint === 'string' ? sourceFingerprint.trim() : '';
     if (fingerprint) {
       const { data: known, error: knownError } = await supabaseAdmin.from('property_media')
-        .select('id,upload_id,status,storage_key,mime_type,processing_error_code')
+        .select('id,upload_id,status,storage_key,mime_type,processing_error_code,multipart_upload_id,multipart_part_size,file_size_bytes')
         .eq('property_id', propertyId).eq('host_id', user.id).eq('media_type', 'video')
         .eq('source_fingerprint', fingerprint).is('deleted_at', null).maybeSingle();
       if (knownError) {
@@ -206,9 +254,14 @@ router.post('/properties/:propertyId/videos/upload-init', async (req, res) => {
       if (known && ['processing', 'ready'].includes(known.status)) {
         return res.status(200).json({ success: true, reused: true, status: known.status, mediaId: known.id, uploadId: known.upload_id });
       }
-      // Reserved but never finished: the same row and the same object key, with
-      // a signed URL that has not expired.
+      // Reserved but never finished: the same row and the same object key. An
+      // upload going up in parts carries on from the parts R2 already holds;
+      // one that went in a single request gets a signed URL that has not expired.
       if (known && ['pending', 'uploading'].includes(known.status)) {
+        if (known.multipart_upload_id) {
+          const carry = await partsToSend(known, fileSize);
+          if (carry) return res.status(200).json({ success: true, resumed: true, mediaId: known.id, uploadId: known.upload_id, ...carry });
+        }
         const uploadAuthorization = await mediaStorageService.generateR2UploadAuthorization(
           known.storage_key, known.mime_type || mimeType, fileSize,
         );
@@ -281,11 +334,16 @@ router.post('/properties/:propertyId/videos/upload-init', async (req, res) => {
 
     // Generate the presigned URL before creating the database record so a
     // missing R2 configuration cannot leave an unusable pending row behind.
-    const uploadAuthorization = await mediaStorageService.generateR2UploadAuthorization(
+    // A file big enough to be worth carrying on goes up in parts: a connection
+    // that drops then costs one part instead of the whole video, and R2 itself
+    // remembers how far it got (lib/mediaStorageService.js).
+    const inParts = fileSize > mediaStorageService.UPLOAD_PART_SIZE;
+    const uploadAuthorization = inParts ? null : await mediaStorageService.generateR2UploadAuthorization(
       objectKey,
       mimeType,
       fileSize
     );
+    const multipart = inParts ? await startPartedUpload(objectKey, mimeType, fileSize) : null;
 
     // Step 8: Create pending media record in database
     const { data: reservation, error: insertError } = await supabaseAdmin.rpc(
@@ -335,6 +393,26 @@ router.post('/properties/:propertyId/videos/upload-init', async (req, res) => {
       });
     }
 
+    // What the upload is going up through, so a reload or a connection that
+    // came back can ask where it got to (GET .../upload-parts).
+    if (multipart) {
+      const { error: partsError } = await supabaseAdmin.from('property_media')
+        .update({ multipart_upload_id: multipart.uploadId, multipart_part_size: multipart.partSize })
+        .eq('id', mediaId).eq('property_id', propertyId).eq('host_id', user.id);
+      if (partsError) {
+        console.error('Error recording the parted upload:', partsError);
+        await mediaStorageService.abortMultipartUpload(objectKey, multipart.uploadId).catch(() => {});
+        return res.status(500).json({ error: 'Failed to initialize upload' });
+      }
+      return res.status(200).json({
+        success: true,
+        mediaId,
+        uploadId,
+        multipart: { partSize: multipart.partSize, parts: multipart.parts },
+        expiresAt: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+      });
+    }
+
     // Step 9: Return only what the frontend needs (never expose secret keys)
     res.status(200).json({
       success: true,
@@ -373,6 +451,77 @@ router.post('/properties/:propertyId/videos/upload-init', async (req, res) => {
  *   status: 'processing'
  * }
  */
+/**
+ * Joins a parted upload into its object. Answers true when the file is there;
+ * otherwise it has already answered the request, saying which parts are missing.
+ */
+async function joinParts(media, res) {
+  const partSize = media.multipart_part_size || mediaStorageService.UPLOAD_PART_SIZE;
+  const expected = partCount(media.file_size_bytes || partSize, partSize);
+  let held = [];
+  try {
+    held = await mediaStorageService.listUploadedParts(media.storage_key, media.multipart_upload_id);
+  } catch (error) {
+    if (error.name !== 'NoSuchUpload') throw error;
+    // Already joined by an earlier call: the object is what matters now.
+    return true;
+  }
+  if (held.length < expected) {
+    res.status(409).json({
+      error: 'This video has not finished uploading.',
+      code: 'PARTS_MISSING',
+      multipart: { partSize, uploaded: held.map((part) => part.partNumber).sort((one, other) => one - other) },
+    });
+    return false;
+  }
+  await mediaStorageService.completeMultipartUpload(media.storage_key, media.multipart_upload_id, held);
+  await supabaseAdmin.from('property_media')
+    .update({ multipart_upload_id: null }).eq('id', media.id);
+  return true;
+}
+
+/**
+ * GET /api/properties/:propertyId/videos/:mediaId/upload-parts
+ *
+ * Where an upload carries on from after a dropped connection, a reload or a
+ * new tab: the parts R2 holds, and fresh signed URLs for the rest. The browser
+ * keeps nothing it has to be right about.
+ */
+router.get('/properties/:propertyId/videos/:mediaId/upload-parts', async (req, res) => {
+  try {
+    const { user, error: authError } = await getAuthenticatedUser(req);
+    if (!user) return res.status(401).json({ error: authError });
+    const { propertyId, mediaId } = req.params;
+    try {
+      uuid(propertyId, 'property id');
+      uuid(mediaId, 'media id');
+    } catch (error) {
+      if (error instanceof ValidationError) return res.status(400).json({ error: 'Invalid input' });
+      throw error;
+    }
+    const { data: media, error } = await supabaseAdmin.from('property_media')
+      .select('id,status,storage_key,file_size_bytes,multipart_upload_id,multipart_part_size')
+      .eq('id', mediaId).eq('property_id', propertyId).eq('host_id', user.id)
+      .eq('media_type', 'video').is('deleted_at', null).maybeSingle();
+    if (error) {
+      console.error('Error reading an upload to carry on:', error);
+      return res.status(500).json({ error: 'Unable to check this upload' });
+    }
+    if (!media) return res.status(404).json({ error: 'Media not found' });
+    if (!['pending', 'uploading'].includes(media.status)) {
+      // Already sent: there is nothing left to upload.
+      return res.status(200).json({ status: media.status, done: true });
+    }
+    if (!media.multipart_upload_id) return res.status(409).json({ error: 'This upload did not go up in parts', code: 'NOT_IN_PARTS' });
+    const carry = await partsToSend(media, media.file_size_bytes);
+    if (!carry) return res.status(410).json({ error: 'This upload can no longer be carried on', code: 'UPLOAD_GONE' });
+    return res.status(200).json({ status: media.status, done: false, ...carry });
+  } catch (error) {
+    console.error('Error in upload-parts:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
 router.post('/properties/:propertyId/videos/:mediaId/complete', async (req, res) => {
   try {
     // Step 1: Authenticate user
@@ -443,6 +592,15 @@ router.post('/properties/:propertyId/videos/:mediaId/complete', async (req, res)
 
     if (!['pending', 'uploading'].includes(mediaRecord.status)) {
       return res.status(409).json({ error: 'This video upload is already being finalized or is no longer active.' });
+    }
+
+    // An upload that went up in parts becomes the object now: R2 joins the
+    // parts it holds. This happens before the row is claimed, so a part that
+    // never arrived leaves the upload where it was — the browser's to finish —
+    // rather than putting a video with no file into the queue.
+    if (mediaRecord.multipart_upload_id) {
+      const joined = await joinParts(mediaRecord, res);
+      if (!joined) return undefined;
     }
 
     // Claim the transition before external storage or media work. The RPC
