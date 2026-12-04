@@ -188,3 +188,43 @@ test('leaves draft references unchanged if an R2 copy cannot be verified', async
   );
   assert.equal(media[0].storage_key, videoSource);
 });
+
+test('a video\'s own draft objects are not mistaken for photos still being uploaded', async () => {
+  // Reserving a video writes two draft_media_upload_sessions rows, for the file
+  // and for its picture, so the retention can clean them up. They are never
+  // attached to listing_photos, and counting them as photos still landing
+  // refused every listing that had a video: "Listing media is not ready to
+  // publish", for the thirty minutes until the rows expired.
+  const soon = new Date(Date.now() + 25 * 60 * 1000).toISOString();
+  const sessions = [
+    { object_key: videoSource, listing_id: listingId, completed_at: new Date().toISOString(), expires_at: soon, created_at: new Date().toISOString() },
+    { object_key: videoSource.replace('original.mp4', 'thumbnail.jpg'), listing_id: listingId, completed_at: new Date().toISOString(), expires_at: soon, created_at: new Date().toISOString() },
+  ];
+  const media = [{ id: 'media-id', host_id: hostId, storage_key: videoSource, status: 'ready' }];
+  const copies = [];
+  const supabaseAdmin = {
+    from(table) {
+      const query = {
+        select() { return query; },
+        eq() { return query; },
+        is() { return query; },
+        upsert() { return Promise.resolve({ error: null }); },
+        update() { return query; },
+        async maybeSingle() { return { data: { id: 'media-id', storage_path: 'x' }, error: null }; },
+        then(resolve, reject) {
+          const data = table === 'draft_media_upload_sessions' ? sessions : table === 'property_media' ? media : [];
+          return Promise.resolve({ data, error: null }).then(resolve, reject);
+        },
+      };
+      return query;
+    },
+  };
+  let asked = 0;
+  const mediaStorageService = {
+    async copyR2Object(source, destination) { copies.push(destination); return { exists: true }; },
+    async verifyR2ObjectExists() { asked += 1; return true; },
+  };
+  await promoteListingMedia(listingId, { supabaseAdmin, mediaStorageService, hostId, scheduleVariants() {} });
+  assert.equal(asked, 0, 'a video in storage is not an upload in progress');
+  assert.equal(copies.length, 1, 'and the video is promoted');
+});
