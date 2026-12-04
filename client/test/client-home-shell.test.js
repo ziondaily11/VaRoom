@@ -132,6 +132,13 @@ test('native Client Home crops photos to one shape, and keeps the skeleton and f
   assert.doesNotMatch(carouselStyles, /arrow\.next \{\s*right: max\(/);
   assert.match(carouselStyles, /\.varoom-media-arrow \{[\s\S]*?font-weight: 800;/);
   assert.match(carouselStyles, /\.varoom-media-arrow \{[\s\S]*?background: #fff;/);
+  // Scoped to the carousel, so a page's own element rule cannot out-rank them:
+  // Host Home sets background:none on every button in the feed, which left the
+  // disc and the unselected dots showing on hover alone.
+  assert.match(carouselStyles, /\.varoom-media-carousel \.varoom-media-arrow \{/);
+  assert.match(carouselStyles, /\.varoom-media-carousel \.varoom-media-arrow:hover \{/);
+  assert.match(carouselStyles, /\.varoom-media-carousel \.varoom-media-dots button \{/);
+  assert.match(carouselStyles, /\.varoom-media-carousel \.varoom-media-dots button\[aria-current="true"\] \{/);
   // Phones have no spare column, so they keep flush full-width slides and no peek.
   assert.match(carouselStyles, /\.varoom-media-carousel \{[\s\S]*?--feed-slide-gap: 0px;\s*--feed-slide-peek: 0;\s*--feed-slide-width: 100%;/);
   // A lone slide has nothing to peek at, so no empty strip is left beside it.

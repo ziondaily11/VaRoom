@@ -9,6 +9,9 @@ export const HOST_SHELL_STYLES = `
     --layout-bg: var(--va-light);
     --layout-ink: #0F1419;
     --layout-muted: #536471;
+    /* The line between columns. Darker than --layout-line, which is a hairline
+       for rules inside a panel and disappears against the page. */
+    --layout-rule: #CFD9DE;
     --layout-line: #EFF3F4;
     --layout-line-soft: #EFF3F4;
     --layout-control-hover: #EFEDE8;
@@ -31,6 +34,7 @@ export const HOST_SHELL_STYLES = `
     --layout-bg: #000000;
     --layout-ink: #FFFFFF;
     --layout-muted: #71767b;
+    --layout-rule: #2f3336;
     --layout-line: #2f3336;
     --layout-line-soft: #202327;
     --layout-control-hover: rgba(239, 243, 244, 0.1);
@@ -56,7 +60,9 @@ export const HOST_SHELL_STYLES = `
     flex-shrink: 0;
     background: var(--paper, var(--layout-bg));
     border: none;
-    border-right: 1px solid var(--line, var(--layout-line));
+    /* A visible edge between the sidebar and the page beside it. --layout-line
+       is near-white on paper, which left the two columns running together. */
+    border-right: 1px solid var(--layout-rule, #CFD9DE);
     border-radius: 0;
     box-shadow: none;
     margin: 0;
