@@ -189,8 +189,8 @@ function Gallery({
      its own borrows the listing's first photo rather than showing black. */
   const videoNode = (playable: boolean) => {
     if (!video) return null;
-    if (playerFailed) return <div className={styles.photoUnavailable} role="status">Video unavailable</div>;
-    if (!Player) return <span className={styles.videoLoadingOverlay} role="status" aria-label="Loading video" />;
+    if (playerFailed) return <div className="varoom-media-unavailable" role="status">Video unavailable</div>;
+    if (!Player) return <div className="varoom-media-skeleton" role="status" aria-label="Loading video" />;
     return (
       <Player
         src={video.url}

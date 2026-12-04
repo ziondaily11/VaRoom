@@ -212,10 +212,12 @@ test('Client Home shows a listing video through the shared player, not the brows
   // A video with no thumbnail borrows the listing's first photo rather than
   // showing a black panel.
   assert.match(gallery, /poster=\{video\.thumbnailUrl \|\| media\[0\]\?\.url \|\| null\}/);
-  // The placeholder follows the theme, as on Host Home: white in light, black in dark.
-  assert.match(styles, /\.videoLoadingOverlay \{[\s\S]*?pointer-events: none/);
-  assert.match(styles, /\.videoLoadingOverlay \{[\s\S]*?background: var\(--va-light\);/);
-  assert.match(styles, /:global\(html\[data-theme="dark"\]\) \.videoLoadingOverlay \{\s*background: #000;/);
+  // The slide's own placeholder, shared by both feeds, follows the theme:
+  // white in light, black in dark. The page no longer keeps a copy.
+  assert.match(gallery, /if \(!Player\) return <div className="varoom-media-skeleton"/);
+  assert.doesNotMatch(styles, /videoLoadingOverlay|photoUnavailable/);
+  assert.match(carouselStyles, /\.varoom-media-skeleton \{[\s\S]*?background: var\(--va-light, #f7f9f9\);/);
+  assert.match(carouselStyles, /html\[data-theme="dark"\] \.varoom-media-skeleton \{ background: #000; \}/);
   assert.match(styles, /:global\(html\[data-theme="dark"\]\) \.mediaLoading \{\s*background: #000;/);
 });
 
@@ -227,7 +229,7 @@ test('a video that fails is the player\'s own state, not a timer on the page', (
   assert.match(player, /patch\(\{ blocked: false, error: true, buffering: false \}\)/);
   assert.match(player, /className="varoom-video-error-retry"/);
   // A player whose code cannot be fetched still says so in the card.
-  assert.match(gallery, /if \(playerFailed\) return <div className=\{styles\.photoUnavailable\} role="status">Video unavailable<\/div>;/);
+  assert.match(gallery, /if \(playerFailed\) return <div className="varoom-media-unavailable" role="status">Video unavailable<\/div>;/);
 });
 
 test('a video takes the slide the host left it in, whether or not photos sit beside it', () => {
@@ -254,7 +256,12 @@ test('a video takes the slide the host left it in, whether or not photos sit bes
   // The fit travels as a variable, so a page's own rule for the video inside
   // its card cannot out-rank it by being more specific.
   assert.match(carouselStyles, /\.varoom-video-player\.is-cover \{ --feed-video-fit: cover; \}/);
-  assert.match(hostStyles, /object-fit:var\(--feed-video-fit, contain\)/);
+  // Host Home no longer wraps a feed video in a box of its own, so the slide
+  // is the only thing that sizes it and the fit has one definition.
+  assert.doesNotMatch(hostStyles, /card-video/);
+  const feedCard = fs.readFileSync(path.join(__dirname, '..', 'components', 'hostHome', 'FeedCard.tsx'), 'utf8');
+  assert.match(feedCard, /return \(\s*<Player/);
+  assert.doesNotMatch(feedCard, /card-video|media-loading-indicator|is-autoplay-blocked/);
 });
 
 test('a lone video renders through the carousel, on the same slide it would take beside photos', () => {

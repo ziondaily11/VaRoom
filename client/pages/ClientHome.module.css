@@ -638,8 +638,7 @@
   pointer-events: none;
 }
 
-.mediaLoading::before,
-.videoLoadingOverlay::after {
+.mediaLoading::before {
   flex: none;
   width: 36px;
   height: 36px;
@@ -653,34 +652,6 @@
 .carouselStage {
   max-width: calc(100% - 8px);
   margin: 0 0 0.55rem 8px;
-}
-
-.photoUnavailable {
-  position: relative;
-  z-index: 2;
-  display: grid;
-  width: 100%;
-  height: 100%;
-  place-items: center;
-  background: var(--media-stage-fill, #f7f9f9);
-  color: var(--muted, #536471);
-  font-size: 0.82rem;
-}
-
-.previous {
-  left: 0.65rem;
-}
-
-.next {
-  right: 0.65rem;
-}
-
-/* Centred in the peek, so it points at the slide it brings in instead of
-   sitting on the photo. Phones have no peek, so it stays inside the slide. */
-@media (min-width: 861px) {
-  .next {
-    right: max(0.65rem, calc((100% - var(--feed-slide-width) - var(--feed-slide-gap) - 34px) / 2));
-  }
 }
 
 .mediaLoading,
@@ -719,21 +690,6 @@
 .mediaUnavailable {
   color: var(--muted, #536471);
   font-size: 0.82rem;
-}
-
-/* Covers the video until it can play: white in light mode, black in dark mode (as on Host Home). */
-.videoLoadingOverlay {
-  position: absolute;
-  z-index: 2;
-  display: grid;
-  place-items: center;
-  background: var(--va-light);
-  inset: 0;
-  pointer-events: none;
-}
-
-:global(html[data-theme="dark"]) .videoLoadingOverlay {
-  background: #000;
 }
 
 .actions {

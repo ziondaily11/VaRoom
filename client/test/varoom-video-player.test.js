@@ -18,15 +18,22 @@ test('the legacy video player is retired; VideoPlayer keeps its blocked-autoplay
   assert.match(playerCss, /\.varoom-video-play-retry\s*\{[\s\S]*?pointer-events:\s*auto;/);
 });
 
-test('both feed loading overlays release on blocked autoplay and clear on playback or media errors', () => {
+test('neither feed keeps an overlay of its own: blocked, failed and loading belong to the player', () => {
   const hostHomeCss = read('components', 'hostHome', 'hostHomeStyles.ts');
   const card = read('components', 'hostHome', 'FeedCard.tsx');
-  const clientHomeCss = read('pages', 'ClientHome.module.css');
-  assert.match(hostHomeCss, /\.card-video\.is-autoplay-blocked \.media-loading-indicator\{ display:none; pointer-events:none; \}/);
-  assert.match(card, /addEventListener\('varoomautoplayblocked', blocked\)/);
-  assert.match(card, /const playing = \(\) => setState\(\(current\) => \(current === 'blocked' \? 'loaded' : current\)\)/);
-  assert.match(card, /state === 'failed' \? 'is-failed' : ''/);
-  assert.match(clientHomeCss, /\.mediaAmbient\s*\{|\.mediaLoading\s*\{|\.photoUnavailable\s*\{/);
+  const player = read('components', 'media', 'VideoPlayer.tsx');
+  const playerCss = read('components', 'media', 'videoPlayerStyles.ts');
+  // Host Home mirrored the player's states onto a wrapper of its own, which is
+  // the drift the one-carousel work set out to end. The wrapper is gone.
+  assert.doesNotMatch(card, /addEventListener\('varoomautoplayblocked'|is-autoplay-blocked|media-loading-indicator|card-video/);
+  assert.doesNotMatch(hostHomeCss, /card-video|media-loading-indicator/);
+  // The player holds them instead, and says so over the picture.
+  assert.match(player, /dispatchEvent\(new CustomEvent\('varoomautoplayblocked'/);
+  assert.match(player, /state\.blocked \? \(coarse \? 'Tap play to start' : 'Click to play'\)/);
+  assert.match(playerCss, /\.varoom-video-player\.is-autoplay-blocked \.varoom-video-status \{/);
+  // Until the player's code arrives, both feeds show the slide's own spinner.
+  assert.match(card, /if \(!Player\) return <div className="varoom-media-skeleton"/);
+  assert.match(read('pages', 'client-home.tsx'), /if \(!Player\) return <div className="varoom-media-skeleton"/);
 });
 
 test('the phone viewer repeats the card\'s actions', () => {
