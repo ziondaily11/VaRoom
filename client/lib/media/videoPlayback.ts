@@ -46,8 +46,6 @@ export interface PlayerEntry {
   src: string;
   poster: string | null;
   details: VideoDetails | null;
-  /** Its stored length in seconds, so a viewer slide shows it before loading. */
-  duration?: number | null;
   /** A slide inside the viewer (not listed as a page video). */
   inViewer: boolean;
   /**

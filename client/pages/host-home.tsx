@@ -353,12 +353,12 @@ export default function HostHomePage() {
     if (!userId) return;
     const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
     const settle = (id: string, entry: VideoEntry) => setVideos((current) => ({ ...current, [id]: entry }));
-    let metadata: Record<string, { mediaId: string | null; width?: number | null; height?: number | null; duration?: number | null; position?: number | null } | null>;
+    let metadata: Record<string, { mediaId: string | null; width?: number | null; height?: number | null; position?: number | null } | null>;
     try {
       metadata = await fetchClientHomeVideoMetadata(sessionStorageSafe(), userId, ids, async (missing) => {
         const response = await fetch(`/api/discover/video-media?listingIds=${encodeURIComponent(missing.join(','))}`, { headers });
         if (!response.ok) throw new Error('media lookup failed');
-        const payload = await response.json() as { videoMedia?: Record<string, string>; videoDimensions?: Record<string, { width?: number; height?: number; duration?: number }>; videoPositions?: Record<string, number> };
+        const payload = await response.json() as { videoMedia?: Record<string, string>; videoDimensions?: Record<string, { width?: number; height?: number }>; videoPositions?: Record<string, number> };
         const found = payload.videoMedia || {};
         const dimensions = payload.videoDimensions || {};
         const positions = payload.videoPositions || {};
@@ -371,7 +371,7 @@ export default function HostHomePage() {
           const response = await fetch(`/api/properties/${encodeURIComponent(id)}/media`, { headers });
           if (!response.ok) return [id, { mediaId: null }];
           const video = ((await response.json()).media || []).find((item: { type?: string; id?: string }) => item && item.type === 'video' && item.id);
-          return [id, video ? { mediaId: video.id, width: video.width, height: video.height, duration: video.durationSeconds, position: video.sortOrder } : { mediaId: null }];
+          return [id, video ? { mediaId: video.id, width: video.width, height: video.height, position: video.sortOrder } : { mediaId: null }];
         } catch { return [id, { mediaId: null }]; }
       })));
     }
@@ -386,7 +386,7 @@ export default function HostHomePage() {
           if (!response.ok) throw new Error(`Video playback lookup returned ${response.status}.`);
           return response.json();
         });
-        settle(id, { state: 'ready', video: { url: playback.url, thumbnailUrl: playback.thumbnailUrl || null, width: entry.width || null, height: entry.height || null, duration: entry.duration || null, position: videoSlide(entry.position, Number.MAX_SAFE_INTEGER) } });
+        settle(id, { state: 'ready', video: { url: playback.url, thumbnailUrl: playback.thumbnailUrl || null, width: entry.width || null, height: entry.height || null, position: videoSlide(entry.position, Number.MAX_SAFE_INTEGER) } });
       } catch {
         settle(id, { state: 'unavailable', video: null });
       }
