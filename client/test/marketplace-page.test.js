@@ -518,3 +518,14 @@ test('a shop listing ranks for the client who asked for shops and offices', () =
   const preferred = mkt.preferredCategories({ role: 'client', looking_timeline: 'soon', interested_categories: ['office'] });
   assert.ok(mkt.isPreferred({ category: 'shop', listing_booking_details: [] }, preferred), 'and so it ranks first');
 });
+
+test('a category tile is short, and its label reads over any photo', () => {
+  const strip = fs.readFileSync(path.join(root, 'components', 'marketplace', 'CategoryStrip.tsx'), 'utf8');
+  // A quarter off the row's height, on every page that draws it.
+  assert.match(strip, /\.mkt-cat\{[\s\S]*?height:39px; min-width:124px;/);
+  assert.match(strip, /@media \(max-width:860px\)\{\s*\.mkt-cat\{ height:35px;/);
+  // The scrim alone left the word washed out on a bright photo.
+  assert.match(strip, /\.mkt-cat-label\{[\s\S]*?text-shadow:0 1px 3px rgba\(0,0,0,\.65\)/);
+  assert.match(strip, /\.mkt-cat\.is-plain \.mkt-cat-label\{ text-shadow:none; \}/);
+  assert.match(strip, /filter:brightness\(\.38\)/);
+});

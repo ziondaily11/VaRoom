@@ -115,9 +115,9 @@ test('the picker is in one place at a time, and the card is the same card', () =
   // Half the tile, by a prop on the same component — not a second strip.
   const strip = read('components', 'marketplace', 'CategoryStrip.tsx');
   assert.match(strip, /compact\?: boolean;/);
-  assert.match(strip, /\.mkt-cats\.is-compact \.mkt-cat\{ height:36px; min-width:88px;/);
+  assert.match(strip, /\.mkt-cats\.is-compact \.mkt-cat\{ height:27px; min-width:88px;/);
   // A tile still has to be hittable on a touch screen, so only its width halves there.
-  assert.match(strip, /@media \(max-width:860px\)\{\s*\.mkt-cats\.is-compact \.mkt-cat\{ height:46px;/);
+  assert.match(strip, /@media \(max-width:860px\)\{\s*\.mkt-cats\.is-compact \.mkt-cat\{ height:35px;/);
   // The strip's styles are unscoped, because both homes draw the row too: a
   // compact rule scoped to the Marketplace would fail silently elsewhere.
   assert.ok(!/\.marketplace-page/.test(strip), 'the strip stays unscoped');

@@ -267,3 +267,11 @@ test('no bottom navigation: its component and rules are gone; legacy pieces stay
   assert.equal(fs.existsSync(path.join(clientDir, 'public', 'js', 'varoom-mobile-nav.js')), false, 'The legacy script nav is retired');
   assert.equal(fs.existsSync(path.join(clientDir, 'pages', '[...slug].js')), false, 'the legacy catch-all is retired (E1)');
 });
+
+test('the host sidebar has a visible edge against the page beside it', () => {
+  // --layout-line is a hairline for rules inside a panel; against the page it
+  // disappeared, so the two columns ran together on Host Home.
+  assert.match(shellCss, /border-right: 1px solid var\(--layout-rule, #CFD9DE\);/);
+  assert.match(shellCss, /\.host-app-layout \{[\s\S]*?--layout-rule: #CFD9DE;/);
+  assert.match(shellCss, /html\[data-theme="dark"\] \.host-app-layout \{[\s\S]*?--layout-rule: #2f3336;/);
+});
