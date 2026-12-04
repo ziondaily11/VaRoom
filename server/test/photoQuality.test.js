@@ -52,9 +52,12 @@ test('the upload refuses a poor listing photo and removes it; listings need 5 ph
   // A video shows the space on its own, so the photo minimum asks for one instead.
   assert.match(listingRoutes, /\.eq\('media_type', 'video'\)\.eq\('status', 'ready'\)\.is\('deleted_at', null\);\s*if \(videoCountError\)[\s\S]{0,140}if \(!videos\) \{/);
   assert.match(listingRoutes, /Add at least \$\{needed\} photos, or a video, before publishing\./);
-  // Publishing waits for media still in flight, never for an upload that failed:
-  // that blocked a listing for ever, and called it "still processing".
-  assert.match(listingRoutes, /\.in\('status', IN_FLIGHT_VIDEO_STATUSES\);/);
+  // Publishing waits for no media at all now: media still in flight is what
+  // tells the route to remember the publication and let the finalizer carry it
+  // out, instead of refusing and calling it "still processing".
+  assert.match(listingRoutes, /\.in\('status', IN_FLIGHT_VIDEO_STATUSES\)\.is\('deleted_at', null\);/);
+  assert.match(listingRoutes, /code: 'PUBLISH_WHEN_READY'/);
+  assert.doesNotMatch(listingRoutes, /LISTING_MEDIA_NOT_READY/);
   assert.doesNotMatch(listingRoutes, /not\('status', 'in', '\("ready","deleted"\)'\)/);
   assert.match(listingRoutes, /\.eq\('property_id', req\.params\.id\)\.eq\('status', 'failed'\)\.is\('deleted_at', null\);/,
     'a failed upload is cleared out of the way at publish');
@@ -66,5 +69,7 @@ test('the upload refuses a poor listing photo and removes it; listings need 5 ph
   assert.match(migration, /and status in \('pending', 'uploading', 'processing'\)/);
   assert.doesNotMatch(migration.split('-- Undo:')[0], /status not in \('ready', 'deleted'\)/);
   // A listing with a video goes online only with a free video place on the plan.
-  assert.match(listingRoutes, /const videoCount = await getPropertyVideoCount\(supabaseAdmin, req\.params\.id\);[\s\S]*if \(allowance\.used >= allowance\.limit\)[\s\S]*code: 'VIDEO_LIMIT_REACHED'/);
+  // Putting a listing online, wherever it is asked for, checks the plan's video places.
+  const activation = fs.readFileSync(path.join(__dirname, '..', 'lib', 'listingActivation.js'), 'utf8');
+  assert.match(activation, /const videoCount = await getPropertyVideoCount\(supabaseAdmin, listingId\);[\s\S]*if \(allowance\.used >= allowance\.limit\)[\s\S]*'VIDEO_LIMIT_REACHED'/);
 });
