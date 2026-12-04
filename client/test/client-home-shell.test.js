@@ -147,9 +147,11 @@ test('native Client Home crops photos to one shape, and keeps the skeleton and f
   assert.doesNotMatch(source, /mediaAmbient|calculateMediaFrames|safeCssUrl/);
   assert.doesNotMatch(styles, /mediaAmbient|blur\(24px\)/);
 
-  // A video still keeps its own shape — cropping a portrait video loses most of it.
-  assert.match(source, /function videoFrame\(/);
-  assert.match(source, /Math\.min\(560, available \* 1\.6\) : 460/);
+  // No feed media is measured any more: photos and videos alike take a slide
+  // of the carousel's 4:5 stage, and a video's own shape decides whether it is
+  // cropped to that slide or shown whole (lib/discover/feedMedia.ts).
+  assert.doesNotMatch(source, /videoFrame|resolveVideoFrameSize|ResizeObserver/);
+  assert.doesNotMatch(styles, /\.videoStage/);
 
   assert.match(carouselSource, /className="varoom-media-skeleton"/);
   assert.match(carouselSource, /className="varoom-media-unavailable"/);

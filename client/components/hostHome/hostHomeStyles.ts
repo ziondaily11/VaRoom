@@ -653,7 +653,6 @@ export const HOST_HOME_STYLES = `
   }
   .host-home-page .card-video{ position:relative; border-radius:12px; border:1px solid var(--line); overflow:hidden; margin-bottom:.65rem; background:#000; }
   .host-home-page .card-video video{ display:block; width:100%; height:clamp(200px, 30vw, 360px); object-fit:cover; background:#000; }
-  .host-home-page .card-video.single video{ height:clamp(240px, 36vw, 440px); }
   .host-home-page .host-video-upload{ margin:0 0 .75rem; }
   .host-home-page .host-video-upload-btn{
     display:inline-flex; align-items:center; gap:.5rem; padding:.5rem .8rem; border-radius:999px;
@@ -672,17 +671,14 @@ export const HOST_HOME_STYLES = `
   .host-home-page .card-media-loading{ background:var(--va-light); }
   @keyframes discover-media-spin{ to{ transform:rotate(360deg); } }
 
-  /* Discover photos are cropped to one shape, so the feed keeps a steady
-     rhythm; a video keeps its own proportions and is sized by sizeVideoStage
-     (lib/hostHome/mediaStage.ts). The crop is set in one place, below. */
+  /* Discover media are cropped to one shape, so the feed keeps a steady
+     rhythm. Photos and videos alike take a slide of that stage, and the crop
+     is set in one place: components/media/mediaCarouselStyles.ts. */
   .host-home-page #feed-list.discover-media-feed .card{ --discover-content-inset:56px; }
   .host-home-page #feed-list.discover-media-feed .card-caption{ margin-left:var(--discover-content-inset); }
   .host-home-page #feed-list.discover-media-feed .card-video{
     max-width:calc(100% - var(--discover-content-inset)); margin-left:var(--discover-content-inset); margin-right:auto;
     position:relative; overflow:hidden; border:0; border-radius:12px; background:#000;
-  }
-  .host-home-page #feed-list.discover-media-feed .card-video{
-    width:var(--discover-media-width, calc(100% - var(--discover-content-inset))); height:var(--discover-media-height, auto);
   }
   .host-home-page #feed-list.discover-media-feed .card-video::after{ content:''; position:absolute; inset:0; z-index:4; border:1px solid var(--line); border-radius:inherit; pointer-events:none; }
   .host-home-page .card-media-loading::before,
@@ -769,7 +765,6 @@ export const HOST_HOME_STYLES = `
   .host-home-page #feed-list.discover-media-feed .card-video{
       max-width:calc(100% - 2 * var(--discover-content-inset));
     }
-    .host-home-page #feed-list.discover-media-feed .card-video{ width:var(--discover-media-width, calc(100% - 2 * var(--discover-content-inset))); }
     .host-home-page #feed-list.discover-media-feed .card-media-loading{ width:min(414px, calc(100% - 2 * var(--discover-content-inset))); max-width:calc(100% - 2 * var(--discover-content-inset)); }
 
     .host-home-page .app-shell{ height:auto; overflow-y:visible; overflow-x:hidden; }
