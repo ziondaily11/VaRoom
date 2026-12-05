@@ -229,6 +229,53 @@ function Gallery({
   );
 }
 
+/* Book, Chat, Like and Save. The card carries them under the gallery and the
+   photo preview carries the same four over its backdrop, so one definition
+   serves both and they can never drift apart. */
+function ListingActions({ listing, ownListing, unavailable, like, saved, onLike, onSave, onChat, preview }: {
+  listing: Listing;
+  ownListing: boolean;
+  unavailable: boolean;
+  like: Like;
+  saved: boolean;
+  onLike: () => void;
+  onSave: () => void;
+  onChat: () => void;
+  /** In the full-screen preview the row floats over the dim backdrop. */
+  preview?: boolean;
+}) {
+  return (
+    <div className={`${styles.actions}${preview ? ` ${styles.lightboxActions}` : ''}`}>
+      {ownListing || unavailable
+        ? <span className={`${styles.action} ${styles.disabledAction}`} title={ownListing ? 'This is your listing' : 'This listing is not available'}><CalendarIcon />{listingAction(listing)}</span>
+        : <Link className={styles.action} href={`/booking?listing=${encodeURIComponent(listing.id)}`}><CalendarIcon />{listingAction(listing)}</Link>}
+      {ownListing
+        ? <span className={`${styles.action} ${styles.disabledAction}`} title="This is your listing"><ChatIcon />Chat</span>
+        : <button type="button" className={styles.action} onClick={onChat}><ChatIcon />Chat</button>}
+      <button
+        type="button"
+        className={`${styles.action} ${styles.likeAction}`}
+        data-listing-id={listing.id}
+        aria-label={like.unavailable ? 'Like status unavailable' : like.liked ? 'Unlike listing' : 'Like listing'}
+        aria-pressed={like.unavailable ? undefined : like.liked}
+        title={like.unavailable ? 'Like information is temporarily unavailable' : undefined}
+        disabled={like.loading || like.unavailable}
+        onClick={onLike}
+      >
+        <HeartIcon filled={like.liked} />{like.unavailable ? '—' : like.count}
+      </button>
+      <button
+        type="button"
+        className={`${styles.action} ${styles.saveAction} ${saved ? styles.saved : ''}`}
+        aria-pressed={saved}
+        onClick={onSave}
+      >
+        <BookmarkIcon filled={saved} />{saved ? 'Saved' : 'Save'}
+      </button>
+    </div>
+  );
+}
+
 function ListingCard({
   listing,
   firstCard,
@@ -338,34 +385,16 @@ function ListingCard({
           refreshVideo={refreshVideo}
           open={onOpenLightbox}
         />
-        <div className={styles.actions}>
-          {ownListing || unavailable
-            ? <span className={`${styles.action} ${styles.disabledAction}`} title={ownListing ? 'This is your listing' : 'This listing is not available'}><CalendarIcon />{listingAction(listing)}</span>
-            : <Link className={styles.action} href={`/booking?listing=${encodeURIComponent(listing.id)}`}><CalendarIcon />{listingAction(listing)}</Link>}
-          {ownListing
-            ? <span className={`${styles.action} ${styles.disabledAction}`} title="This is your listing"><ChatIcon />Chat</span>
-            : <button type="button" className={styles.action} onClick={onChat}><ChatIcon />Chat</button>}
-          <button
-            type="button"
-            className={`${styles.action} ${styles.likeAction}`}
-            data-listing-id={listing.id}
-            aria-label={like.unavailable ? 'Like status unavailable' : like.liked ? 'Unlike listing' : 'Like listing'}
-            aria-pressed={like.unavailable ? undefined : like.liked}
-            title={like.unavailable ? 'Like information is temporarily unavailable' : undefined}
-            disabled={like.loading || like.unavailable}
-            onClick={onLike}
-          >
-            <HeartIcon filled={like.liked} />{like.unavailable ? '—' : like.count}
-          </button>
-          <button
-            type="button"
-            className={`${styles.action} ${styles.saveAction} ${saved ? styles.saved : ''}`}
-            aria-pressed={saved}
-            onClick={onSave}
-          >
-            <BookmarkIcon filled={saved} />{saved ? 'Saved' : 'Save'}
-          </button>
-        </div>
+        <ListingActions
+          listing={listing}
+          ownListing={ownListing}
+          unavailable={Boolean(unavailable)}
+          like={like}
+          saved={saved}
+          onLike={onLike}
+          onSave={onSave}
+          onChat={onChat}
+        />
       </div>
     </article>
   );
@@ -474,7 +503,7 @@ export default function ClientHome() {
   const [reportDetails, setReportDetails] = useState('');
   const [reportMessage, setReportMessage] = useState('');
   const [submittingReport, setSubmittingReport] = useState(false);
-  const [lightbox, setLightbox] = useState<{ urls: string[]; index: number } | null>(null);
+  const [lightbox, setLightbox] = useState<{ urls: string[]; index: number; listingId: string } | null>(null);
   const [toastMessage, setToastMessage] = useState('');
 
   const showToast = (message: string) => {
@@ -706,6 +735,10 @@ export default function ClientHome() {
   const { visibleItems, showSkeleton, showEmpty } = deriveClientHomeFeedView({
     view, ready, feedReady, key, loadedFeedKey, loading, error, items,
   });
+
+  /* The preview's controls read the live listing, so liking or saving inside
+     the preview and on its card are the same act. */
+  const lightboxListing = lightbox ? visibleItems.find((item) => item.id === lightbox.listingId) : undefined;
 
   // Resolves false when the page could not be loaded (the next-page trigger retries).
   const loadFeed = useCallback(async (nextPage = false): Promise<boolean> => {
@@ -1279,7 +1312,7 @@ export default function ClientHome() {
                   setReportDetails('');
                   setReportMessage('');
                 }}
-                onOpenLightbox={(urls, photoIndex) => setLightbox({ urls, index: photoIndex })}
+                onOpenLightbox={(urls, photoIndex) => setLightbox({ urls, index: photoIndex, listingId: listing.id })}
               />
               </>}
             </div>
@@ -1345,7 +1378,25 @@ export default function ClientHome() {
           onSubmit={() => { void submitReport(); }}
         />
       )}
-      {lightbox && <Lightbox value={lightbox} close={() => setLightbox(null)} />}
+      {lightbox && (
+        <Lightbox
+          value={lightbox}
+          close={() => setLightbox(null)}
+          actions={lightboxListing && (
+            <ListingActions
+              listing={lightboxListing}
+              ownListing={lightboxListing.host_id === user?.id}
+              unavailable={Boolean(lightboxListing.availability_status && lightboxListing.availability_status !== 'available')}
+              like={likes[lightboxListing.id] || { liked: false, count: 0 }}
+              saved={saved.has(lightboxListing.id)}
+              onLike={() => { void onLike(lightboxListing.id); }}
+              onSave={() => { void onSave(lightboxListing.id); }}
+              onChat={() => { void onChat(lightboxListing); }}
+              preview
+            />
+          )}
+        />
+      )}
     </>
   );
 }
