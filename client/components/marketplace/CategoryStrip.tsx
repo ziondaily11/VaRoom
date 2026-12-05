@@ -88,9 +88,10 @@ export const CATEGORY_STRIP_STYLES = `
     filter:brightness(.38) saturate(.9); transition:filter var(--motion-quick,200ms) var(--ease-out,ease);
   }
   /* The scrim darkens the photo, but a bright one still washed the word out:
-     the label carries its own shadow so it reads whatever is behind it. */
-  .mkt-cat-label{ position:relative; z-index:1; text-shadow:0 1px 3px rgba(0,0,0,.65), 0 0 10px rgba(0,0,0,.45); }
-  .mkt-cat.is-plain .mkt-cat-label{ text-shadow:none; }
+     the label is white in both themes and carries its own shadow, so it reads
+     whatever is behind it. Only a tile with no photo takes the page's ink. */
+  .mkt-cat-label{ position:relative; z-index:1; color:#FFFFFF; text-shadow:0 1px 3px rgba(0,0,0,.65), 0 0 10px rgba(0,0,0,.45); }
+  .mkt-cat.is-plain .mkt-cat-label{ color:var(--ink, #24211E); text-shadow:none; }
   .mkt-cat[aria-selected="true"]{ background:var(--red, #C41E3A); color:#FFFFFF; box-shadow:0 2px 10px rgba(196,30,58,.28); }
   .mkt-cat[aria-selected="true"] .mkt-cat-photo{ filter:brightness(.34) saturate(0) opacity(.5); }
   .mkt-cat:active{ transform:scale(var(--press-scale,.97)); }
