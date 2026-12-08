@@ -41,6 +41,10 @@ test('actions and reply targets accept every kind of message; replies themselves
   assert.match(routes, /if \(!message \|\| message\.deleted_at\) \{/);
   assert.match(routes, /if \(!repliedMessage \|\| repliedMessage\.deleted_at\) \{/);
   assert.match(routes, /throw new ValidationError\('Replies must be text messages'\)/);
-  assert.match(routes, /await removeChatAttachment\(supabaseAdmin, mediaStorageService, message\.attachment_id\)/);
+  // The file's removal is queued, so a storage failure is retried instead of
+  // leaving the object behind for good (lib/chatJobs.js).
+  assert.match(routes, /jobQueue\.enqueue\(supabaseAdmin, chatJobs\.ATTACHMENT_CLEANUP, \{\s*key: `attachment:\$\{message\.attachment_id\}`/);
+  const jobs = fs.readFileSync(path.join(__dirname, '..', 'lib', 'chatJobs.js'), 'utf8');
+  assert.match(jobs, /registerHandler\(ATTACHMENT_CLEANUP, \(\{ attachmentId \}\) => removeChatAttachment\(admin, storage, attachmentId\)\)/);
   assert.match(routes, /attachment: reply\.deleted_at \? null : quotedAttachment\(attachmentsById\[reply\.attachment_id\]\)/);
 });

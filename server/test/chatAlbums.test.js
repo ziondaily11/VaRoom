@@ -15,7 +15,9 @@ test('albums: photos only, the sender\'s own, at most 4; stored and returned; on
   assert.match(routes, /const ALBUM_MAX = 4;/);
   assert.match(routes, /album_id: albumId \|\| null,/);
   assert.equal((routes.match(/reply_to_message_id,album_id,deleted_at,pinned_at'\)/g) || []).length, 2, 'thread reads return album_id');
-  assert.match(routes, /if \(!albumSoFar\) \{\s*try \{/);
+  // Only the album's first photo queues the notification, so an album of four
+  // still notifies once.
+  assert.match(routes, /albumSoFar \? true : jobQueue\.enqueue\(supabaseAdmin, chatJobs\.NOTIFY,/);
   const migration = fs.readFileSync(path.join(__dirname, '..', 'migrations', '20261104_000056_chat_photo_albums.sql'), 'utf8');
   assert.match(migration, /add column if not exists album_id uuid;/);
 });

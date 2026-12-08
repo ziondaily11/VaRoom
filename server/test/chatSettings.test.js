@@ -77,7 +77,11 @@ test('chat routes: archive endpoint, archived flag, unread count without archive
   assert.match(routes, /if \(typeof req\.body\.archived !== 'boolean'\) throw new ValidationError/);
   assert.match(routes, /archived: archivedIds\.has\(conversation\.id\),/);
   assert.match(routes, /\.filter\(\(id\) => !archivedIds\.has\(id\)\)/);
-  assert.match(routes, /await notifyNewMessage\(\{\s*recipientUserId,/);
+  // The send queues the notification; the recipient's setting is read when the
+  // job runs, not while they wait for their message to appear.
+  assert.match(routes, /jobQueue\.enqueue\(supabaseAdmin, chatJobs\.NOTIFY, \{\s*key: `message:\$\{data\.id\}`/);
+  const jobs = fs.readFileSync(path.join(__dirname, '..', 'lib', 'chatJobs.js'), 'utf8');
+  assert.match(jobs, /await notifyNewMessage\(\{[\s\S]{0,240}?supabase: admin,\s*recipientUserId,/);
   assert.match(routes, /router\.get\('\/chat\/message-previews'/);
   assert.match(routes, /if \(raw\.length > 50\) throw new ValidationError/);
   const migration = fs.readFileSync(path.join(__dirname, '..', 'migrations', '20261104_000053_chat_settings.sql'), 'utf8');

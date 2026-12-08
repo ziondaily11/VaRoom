@@ -10,9 +10,8 @@ const autoReply = require('../lib/autoReply');
 const { readElieDraft, discardElieDraft } = require('../lib/elieDrafts');
 const { ElieHostDenied } = require('../lib/elieHost');
 const { markDelivered, readReceiptsShared, withVisibleReceipts } = require('../lib/chatReceipts');
-const { removeChatAttachment } = require('../lib/chatAttachmentCleanup');
-const mediaStorageService = require('../lib/mediaStorageService');
-const { notifyNewMessage } = require('../lib/chatNotifications');
+const jobQueue = require('../lib/jobQueue');
+const chatJobs = require('../lib/chatJobs');
 const { previewsFor } = require('../lib/chatPreviews');
 const { clearedAtByConversation, visibleAfterClear, clearChat } = require('../lib/chatClears');
 const { existingConversation, createConversation, conversationFor } = require('../lib/chatStart');
@@ -20,7 +19,6 @@ const { BOOKING_COLUMNS, hostCanMessage } = require('../lib/bookingChat');
 const { MESSAGES_OFF, MESSAGES_OFF_ERROR, acceptsNewConversations } = require('../lib/privacySettings');
 const { deactivationState, isDeactivated } = require('../lib/accountDeactivation');
 const { actAsHost } = require('../lib/team');
-const enforcement = require('../lib/enforcement');
 
 const ACCOUNT_DEACTIVATED = 'account_deactivated';
 const ACCOUNT_DEACTIVATED_ERROR = 'This account is deactivated, so it can’t receive messages.';
@@ -123,7 +121,10 @@ router.post('/chat/reports', async (req, res) => {
       details,
     }).select('id,reason,details,status,created_at').single();
     if (error) throw error;
-    void enforcement.checkAccountReports(supabaseAdmin, reportedUserId);
+    await jobQueue.enqueue(supabaseAdmin, chatJobs.ENFORCE_REPORTS, {
+      key: `report:${data.id}`,
+      payload: { reportedUserId },
+    });
     return res.status(201).json({ report: data });
   } catch (error) {
     if (error instanceof ValidationError) return res.status(400).json({ error: error.message });
@@ -286,14 +287,19 @@ router.get('/chat/conversations/:conversationId/messages', async (req, res) => {
 
     // Messages fetched here have reached this person (opening a chat, or a
     // live message arriving in the open chat).
+    // The delivery receipt is not waited for: it changes what the *sender*
+    // sees, never this response, and the next inbox load or thread open sets
+    // any it misses (it only ever fills a null delivered_at). Not queued for
+    // the same reason — it mends itself, and queuing every chat open would be
+    // a job row per read.
+    markDelivered(supabaseAdmin, user.id, [conversationId])
+      .catch((deliveryError) => console.error('Chat delivery receipt update failed:', deliveryError));
     const [{ data, error }, receiptsShared] = await Promise.all([
       query,
       readReceiptsShared(supabaseAdmin, conversation).catch((receiptError) => {
         console.error('Chat read receipts lookup failed:', receiptError);
         return true;
       }),
-      markDelivered(supabaseAdmin, user.id, [conversationId])
-        .catch((deliveryError) => console.error('Chat delivery receipt update failed:', deliveryError)),
     ]);
     if (error) throw error;
     const rawRows = limit && !since ? (data || []).reverse() : (data || []);
@@ -432,9 +438,15 @@ router.post('/chat/conversations/:conversationId/messages/:messageId/actions', a
         .maybeSingle();
       if (error) throw error;
       if (!deletedMessage) return res.status(403).json({ error: 'Only the sender can delete this message for everyone' });
-      // The photo, file or voice note goes too; the message is already deleted if this fails.
-      await removeChatAttachment(supabaseAdmin, mediaStorageService, message.attachment_id)
-        .catch((cleanupError) => console.error('Deleted message attachment cleanup failed:', cleanupError));
+      // The photo, file or voice note goes too. Queued, because nothing else
+      // ever comes back for it: a failure here used to leave the file in
+      // storage for good (lib/chatJobs.js).
+      if (message.attachment_id) {
+        await jobQueue.enqueue(supabaseAdmin, chatJobs.ATTACHMENT_CLEANUP, {
+          key: `attachment:${message.attachment_id}`,
+          payload: { attachmentId: message.attachment_id },
+        });
+      }
     } else {
       const { error } = await supabaseAdmin.rpc('toggle_chat_message_pin', {
         p_conversation_id: conversationId,
@@ -496,7 +508,10 @@ router.post('/chat/conversations/start', async (req, res) => {
     }
 
     const conversationId = await createConversation(supabaseAdmin, { listingId, hostId: listing.host_id, clientId: user.id });
-    void enforcement.noteConversationStarted(supabaseAdmin, user.id, conversationId);
+    await jobQueue.enqueue(supabaseAdmin, chatJobs.ENFORCE_CONVERSATION, {
+      key: `conversation:${conversationId}`,
+      payload: { userId: user.id, conversationId },
+    });
     return res.status(201).json({ conversationId, created: true });
   } catch (error) {
     if (error instanceof ValidationError) return res.status(400).json({ error: error.message });
@@ -790,7 +805,6 @@ router.post('/chat/conversations/:conversationId/messages', async (req, res) => 
         .select('id,conversation_id,sender_id,ciphertext,iv,key_version,created_at,message_type,attachment_id,listing_id,reply_to_message_id,album_id')
         .single();
       if (error) throw error;
-      if (messageType === 'text') void enforcement.checkMessage(supabaseAdmin, user.id, data.id, content);
       console.info('Chat message persisted:', {
         conversationId,
         messageId: data.id,
@@ -804,38 +818,29 @@ router.post('/chat/conversations/:conversationId/messages', async (req, res) => 
       recipientIsSender: recipientUserId === user.id,
     });
     const listingTitle = listing ? listing.title : null;
-    let notificationPersisted = true;
+    // What the send owes, queued rather than done here: the notification was
+    // the sender's name, the recipient's setting and an insert — three round
+    // trips the person waited through before their own message appeared — and
+    // the moderation check was dropped on any failure (lib/chatJobs.js). Both
+    // go at once, so what is left on the critical path is one round trip.
     // An album notifies once, for its first photo (the client saves them in order).
-    if (!albumSoFar) {
-      try {
-        const { data: senderProfile } = await supabaseAdmin.from('profiles').select('full_name').eq('id', user.id).maybeSingle();
-        const notificationMessage = listingTitle ? `${senderProfile?.full_name || 'Someone'} sent you a message about ${listingTitle}.` : `${senderProfile?.full_name || 'Someone'} sent you a message.`;
-        // Skipped when the recipient turned Message notifications off.
-        await notifyNewMessage({
-          recipientUserId,
-          actorUserId: user.id,
-          message: notificationMessage,
-          relatedEntityType: 'conversation',
-          relatedEntityId: conversationId,
-          metadata: {
-            conversation_id: conversationId,
-            sender_id: user.id,
-            message_id: data.id,
-            listing_id: listingId || conversation.listing_id || null,
-            listing_title: listingTitle,
-          },
-          eventKey: `message:${conversationId}:${data.id}`,
-        });
-      } catch (notificationError) {
-        notificationPersisted = false;
-        console.error('Notification persistence failed after chat message persisted:', {
+    const [notificationQueued] = await Promise.all([
+      albumSoFar ? true : jobQueue.enqueue(supabaseAdmin, chatJobs.NOTIFY, {
+        key: `message:${data.id}`,
+        payload: {
           conversationId,
           messageId: data.id,
-          code: notificationError.code,
-          message: notificationError.message,
-        });
-      }
-    }
+          senderId: user.id,
+          recipientUserId,
+          listingId: listingId || conversation.listing_id || null,
+          listingTitle,
+        },
+      }).then(Boolean),
+      messageType === 'text' && jobQueue.enqueue(supabaseAdmin, chatJobs.ENFORCE_MESSAGE, {
+        key: `message:${data.id}`,
+        payload: { senderId: user.id, messageId: data.id },
+      }),
+    ]);
 
     // Away mode: Elie may answer for the host in the background.
     if (conversation.client_id === user.id && messageType === 'text' && content) {
@@ -843,7 +848,7 @@ router.post('/chat/conversations/:conversationId/messages', async (req, res) => 
     }
     return res.status(201).json({
       message: { ...withDecryptedBody(data), attachment, listing },
-      notification: { persisted: notificationPersisted },
+      notification: { queued: notificationQueued },
     });
   } catch (error) {
     if (error instanceof ValidationError) return res.status(400).json({ error: error.message });

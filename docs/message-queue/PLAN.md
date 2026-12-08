@@ -75,26 +75,56 @@ ever.
 Dead jobs are counted on the admin Overview, so queued work that gave up is
 visible rather than silent.
 
-## Stage 2 — the chat send path onto it (next PR)
+## Stage 2 — the chat path onto it (done)
 
-Scope is deliberately the send path and nothing else: the clearest win, the
+Scope is deliberately the chat path and nothing else: the clearest win, the
 smallest regression surface, and it proves the queue on real traffic before
-anything else depends on it.
+anything else depends on it. Five kinds, registered in `server/lib/chatJobs.js`:
 
-- `POST /chats/:id/messages` stops awaiting the `profiles` lookup and
-  `notifyNewMessage` before its 201, and enqueues them instead. Two round trips
-  leave the critical path.
-- The enforcement check, the delivery receipts and the deleted-attachment
-  cleanup stop being `void` / `.catch(console.error)` and become jobs.
-- Keys come from the message: `chat:notify` / `message:<id>`. The job is owed
-  once however many times the request runs.
+| Kind | Key | Was |
+|---|---|---|
+| `chat:notify` | `message:<id>` | three round trips **awaited** before the 201 |
+| `chat:enforce-message` | `message:<id>` | `void enforcement.checkMessage(…)` |
+| `chat:enforce-reports` | `report:<id>` | `void enforcement.checkAccountReports(…)` |
+| `chat:enforce-conversation` | `conversation:<id>` | `void enforcement.noteConversationStarted(…)` |
+| `chat:attachment-cleanup` | `attachment:<id>` | `.catch(console.error)` |
 
-Left alone for now, with reasons: `autoReply`'s away state (the Elie path is
-fragile — see the Elie production-readiness notes) and `photoVariants`'
-`queueTail` (CPU-bound, and its fallback of building a variant on first view is
-already correct). Both are worth moving later, each on its own.
+**The notification was three round trips, not two.** The route looked up
+`profiles.full_name`, then `notifyNewMessage` looked up
+`profiles.message_notifications`, then inserted. All three sat between the
+message being saved and the person seeing it. The job does all three now.
 
-## Stage 3 — the chat send outbox (PR after that)
+**Two things this plan had wrong, found while reading the code.**
+
+*Enforcement needed more than queuing.* Every rule is wrapped in `guard`, which
+logs a failure and returns normally. Queued as it stood, a failed rule would be
+marked completed and never retried — the queue would have bought nothing. So
+`guard` now also exposes `.raw`, the same check without that guard, and the job
+handlers call that. Existing callers are untouched and still never break their
+request.
+
+*The delivery receipts should not be queued.* `markDelivered` is one bulk
+update that only ever fills a null `delivered_at`, so the next inbox load or
+chat open sets anything it misses — it mends itself, and a lost one costs
+nothing. Queuing it would mean a job row for every chat read, and a key held for
+a week would block the next real receipt. What it *was* doing wrong was sitting
+inside the thread route's `Promise.all`, so opening a chat waited for it. It is
+now started and not awaited, as the inbox route already did.
+
+**No message text in a payload.** `checkMessage` takes the message body, so the
+payload carries the id and the handler reads the row back and decrypts it. A row
+it cannot decrypt ends the job rather than retrying to death.
+
+The send response's `notification: { persisted }` became
+`notification: { queued }`. Nothing read either field.
+
+Still fired and forgotten, each worth its own change: `autoReply`'s away state
+(the Elie path is fragile — see the Elie production-readiness notes),
+`photoVariants`' `queueTail` (CPU-bound, and building a variant on first view is
+already a correct fallback), and the admin, verification and support notices
+outside chat.
+
+## Stage 3 — the chat send outbox (next)
 
 **The migration must land before the outbox ever drains**, or a retry of a send
 that actually succeeded posts the message twice.
