@@ -37,6 +37,7 @@ interface Thenable {
 export interface ProfileStore {
   get(userId: string, options?: { force?: boolean }): Promise<ProfileResult>;
   peek(userId: string): Profile | null;
+  prime(profile: Profile | null | undefined): void;
   invalidate(userId?: string): void;
   clear(userId?: string): void;
   subscribe(listener: Listener): () => void;
@@ -147,6 +148,15 @@ export function createProfileStore({ getClient, getStorage = () => null, now = (
       return (userId && read(userId)?.profile) || null;
     },
 
+    // A row somebody else has just read (a sign-in settling an account, which
+    // must read it to know where to go). Cached here, the first page after it
+    // needs no request of its own and never has to guess at the account.
+    prime(profile) {
+      if (!profile || typeof profile.id !== 'string' || !profile.id) return;
+      write(profile.id, { profile, fetchedAt: now() });
+      notify(profile.id, profile);
+    },
+
     invalidate(userId) {
       for (const id of userId ? [userId] : knownUserIds()) {
         const entry = read(id);
@@ -213,6 +223,7 @@ let sharedStore: ProfileStore | null = null;
 export interface LegacyProfileStoreApi {
   get(userId: string, options?: { force?: boolean }): Promise<ProfileResult>;
   peek(userId: string): Profile | null;
+  prime(profile: Profile | null | undefined): void;
   invalidate(userId?: string): void;
 }
 
@@ -232,6 +243,9 @@ export function getProfileStore(getClient: () => SupabaseClient | null): Profile
       window.VaRoomProfileStore = {
         get: (userId, options) => store.get(userId, options),
         peek: (userId) => store.peek(userId),
+        // public/js/google-sign-in.js: the window that opened the sign-in popup
+        // keeps the row the popup read, so the page it opens next needs none.
+        prime: (profile) => store.prime(profile),
         invalidate: (userId) => store.invalidate(userId),
       };
     }

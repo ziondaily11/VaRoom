@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import Router, { useRouter } from 'next/router';
 import { googleSignupPath } from '../../lib/auth/authCallback';
 import { cancelOneTap, showOneTap, signInWithOneTap } from '../../lib/auth/googleOneTap';
+import { profileStore } from '../../lib/auth/session';
 import { getSupabaseClient } from '../../lib/supabase/client';
 
 // Google One Tap on the pages a signed-out visitor can open. An account that
@@ -33,7 +34,11 @@ export default function GoogleOneTap({ wanted }: { wanted: boolean }) {
         if (!client) return;
         const page = hereRef.current;
         const result = await signInWithOneTap(client, credential, nonce, page);
-        if (result.kind === 'ready') { if (result.destination !== page) void Router.push(result.destination); }
+        if (result.kind === 'ready') {
+          // The row the sign-in read: the next page needs no request of its own.
+          if (result.profile) profileStore().prime(result.profile);
+          if (result.destination !== page) void Router.push(result.destination);
+        }
         else setNotice(result.kind === 'no-account' ? 'no-account' : result.message);
       }).catch((error: unknown) => console.warn('Google One Tap is unavailable:', error));
     }, 1500);

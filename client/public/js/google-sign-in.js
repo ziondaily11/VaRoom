@@ -98,6 +98,16 @@
       cleanupPopup();
       isAuthenticating = false;
       if (options.onLoading) options.onLoading(false);
+      // The popup read this account's profile row to work out where to go, and
+      // its own cache goes with it when it closes. Keep the row here, in the
+      // window that navigates, so the page it opens asks for nothing.
+      try {
+        if (data.profile && root.VaRoomProfileStore && root.VaRoomProfileStore.prime) {
+          root.VaRoomProfileStore.prime(data.profile);
+        }
+      } catch (error) {
+        // The page it opens reads the row itself.
+      }
       root.location.assign(destination.href);
     }
     function handlePopupMessage(event) {

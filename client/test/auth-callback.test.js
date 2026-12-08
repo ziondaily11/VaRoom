@@ -170,9 +170,12 @@ test('failures go to sign-in (keeping a safe redirect); no session, profile or s
 });
 
 test('popup sign-in returns the destination (or the error) to the opener with the request id, then closes', async () => {
-  let r = await run('?auth_popup=1&auth_popup_id=req1', { opener: {}, client: fakeClient({ profile: { role: 'client', onboarding_completed: true } }) });
-  assert.deepEqual(r.log.broadcast, [{ requestId: 'req1', type: 'varoom:google-auth-complete', destination: '/marketplace' }]);
-  assert.deepEqual(r.log.posted, [{ message: { requestId: 'req1', type: 'varoom:google-auth-complete', destination: '/marketplace' }, origin: ORIGIN }], 'only to this origin');
+  // The row the popup read travels with the destination: its own cache dies
+  // when it closes, so the opener keeps it for the page it is about to open.
+  const clientRow = { role: 'client', onboarding_completed: true };
+  let r = await run('?auth_popup=1&auth_popup_id=req1', { opener: {}, client: fakeClient({ profile: clientRow }) });
+  assert.deepEqual(r.log.broadcast, [{ requestId: 'req1', type: 'varoom:google-auth-complete', destination: '/marketplace', profile: clientRow }]);
+  assert.deepEqual(r.log.posted, [{ message: { requestId: 'req1', type: 'varoom:google-auth-complete', destination: '/marketplace', profile: clientRow }, origin: ORIGIN }], 'only to this origin');
   assert.equal(r.log.closed, 1);
   assert.deepEqual(r.log.replaced, []);
   r = await run('?auth_popup=1&auth_popup_id=req2', { broadcast: true, client: fakeClient({ sessionResult: { data: { session: null }, error: null } }) });
