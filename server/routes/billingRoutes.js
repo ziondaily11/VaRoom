@@ -16,13 +16,18 @@ const { isComp } = require('../lib/adminMoney');
 // A checkout this old that never finished is asked about at Paystack before another can start.
 const UNFINISHED_CHECKOUT_MS = 15 * 60 * 1000;
 
-// Monthly plans still sold. Property and Shops & Offices sell Silver and Gold
-// per listing instead (/billing/listing-checkout).
+// Monthly plans a host can buy here. Property and Shops & Offices also sell
+// Silver and Gold per listing (/billing/listing-checkout); their Agent
+// packages are monthly. The two Enterprise plans of those niches are
+// deliberately absent: they are invoiced and granted by an admin, so a
+// checkout for them is refused as an unknown plan.
 const VALID_PLAN_IDS = new Set([
   'basic', 'growth', 'pro',
   'airbnb_starter', 'airbnb_pro', 'airbnb_business',
   'hotel_dining', 'hotel_boutique', 'hotel_standard', 'hotel_plus',
   'venue_basic', 'venue_pro', 'venue_premium',
+  'property_agent_starter', 'property_agent', 'property_agent_elite',
+  'shops_agent_starter', 'shops_agent', 'shops_agent_elite',
 ]);
 
 // Airbnb, Hotel and Venue: monthly plans; Airbnb and Venue plans cap the listings online.
@@ -30,7 +35,7 @@ const FEATURE_PLAN_NICHES = new Set(['airbnb', 'hotel', 'venue']);
 
 
 function normalizeRequestedPlan(value) {
-  const planId = text(value, 'plan', { max: 20 });
+  const planId = text(value, 'plan', { max: 32 });
   if (!VALID_PLAN_IDS.has(planId)) throw new ValidationError('Unknown plan');
   return planId;
 }
@@ -155,9 +160,11 @@ function createBillingRoutes({ supabaseAdmin = supabaseDefault, paystack = creat
     const { data: profile } = await supabaseAdmin.from('profiles').select('listing_categories').eq('id', user.id).maybeSingle();
     const hostNiche = Array.isArray(profile?.listing_categories) ? profile.listing_categories[0] : null;
     const niche = billingNicheFor(hostNiche);
-    if (LISTING_TIER_NICHES.has(niche)) return res.json({ plans: listingTierPlans(niche) });
     const { data, error } = await supabaseAdmin.from('billing_plans').select('id,display_name,currency,monthly_amount_minor,billing_interval,features,niche').eq('active', true).eq('niche', niche).order('monthly_amount_minor');
     if (error) return res.status(500).json({ error: 'Unable to load billing plans' });
+    // Property and Shops & Offices: Silver and Gold first (paid per listing),
+    // then that niche's Agent and Enterprise packages, cheapest first.
+    if (LISTING_TIER_NICHES.has(niche)) return res.json({ plans: [...listingTierPlans(niche), ...(data || [])] });
     return res.json({ plans: data || [] });
   });
   router.get('/billing/subscription', async (req, res) => {
@@ -180,14 +187,20 @@ function createBillingRoutes({ supabaseAdmin = supabaseDefault, paystack = creat
       entitlements.listingTiers = LISTING_TIER_NICHES.has(billingNicheFor(Array.isArray(profile?.listing_categories) ? profile.listing_categories[0] : null));
       entitlements.listingCredits = { silver: 0, gold: 0 };
       (credits || []).forEach((credit) => { if (credit.listing_tier in entitlements.listingCredits) entitlements.listingCredits[credit.listing_tier] += 1; });
-      // Video: how many listings the plan allows a video on, and how many have one (server/lib/videoEntitlement.js).
-      entitlements.videoListings = entitlements.listingTiers ? { limit: 0, used: 0 } : await videoListingAllowance(supabaseAdmin, user.id);
+      const hostCategory = Array.isArray(profile?.listing_categories) ? profile.listing_categories[0] : null;
+      // Video: how many of this host's listings the plan allows a video on, and
+      // how many have one (server/lib/videoEntitlement.js). Silver and Gold
+      // include none, so this is 0 for a host paying per listing; an Agent or
+      // Enterprise package of their own niche includes video, and the allowance
+      // says how much.
+      entitlements.videoListings = await videoListingAllowance(supabaseAdmin, user.id, null, { category: hostCategory });
       // The length a video is held to, so the wizard refuses and describes
       // exactly what the server would (server/lib/videoEntitlement.js) instead
       // of keeping a second copy of the number.
       entitlements.videoLimits = { maxSeconds: VIDEO_MAX_DURATION_SECONDS };
-      const limit = Number(entitlements.listingLimit);
-      const hostCategory = Array.isArray(profile?.listing_categories) ? profile.listing_categories[0] : null;
+      // The cap the plan sets (getHostEntitlements works it out from
+      // host_subscriptions.listing_allowance_limit, else features.max_active_listings).
+      const limit = Number(entitlements.canCreateAnotherListing && entitlements.canCreateAnotherListing.limit);
       const plan = entitlements.active && PLAN_CATEGORIES.has(hostCategory) ? await planAllowance(supabaseAdmin, user.id, hostCategory) : null;
       if (plan && plan.limit) {
         // Airbnb and Venue: the plan's listings online now against its cap.
@@ -208,9 +221,14 @@ function createBillingRoutes({ supabaseAdmin = supabaseDefault, paystack = creat
         const { count, error } = await query;
         if (error) throw new Error('Unable to verify listing allowance');
         const activeCount = count || 0;
+        // planId is what the listing wizard needs to offer the upgrades above
+        // this plan (client/lib/listWizard/api.ts reads it as limitReached);
+        // without it a host at the cap of an Agent or Enterprise package would
+        // reach a dead end instead of the upgrade choice.
+        const planName = (entitlements.subscription.billing_plans && entitlements.subscription.billing_plans.display_name) || 'current';
         entitlements.canCreateAnotherListing = {
-          allowed: activeCount < limit, limit, activeCount,
-          reason: activeCount < limit ? null : `Your plan allows up to ${limit} active listings.`,
+          allowed: activeCount < limit, limit, activeCount, planId: entitlements.subscription.plan_id,
+          reason: activeCount < limit ? null : `Your ${planName} plan includes ${limit} listings online.`,
         };
       }
       return res.json({ entitlements });
