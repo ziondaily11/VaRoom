@@ -1,11 +1,12 @@
 /**
  * Who may add a video, and how many.
  *
- * Videos come with Airbnb, Hotel and Venue plans: each plan allows video on
- * a number of listings (billing_plans.features.video_listing_limit), with at
- * most VIDEO_MAX_COUNT_PER_PROPERTY videos on each. Property and Shops &
- * Offices (Silver / Gold) are photos only; videos already on their listings
- * stay until the listing goes offline.
+ * Videos come with a plan: it allows video on a number of listings
+ * (billing_plans.features.video_listing_limit), with at most
+ * VIDEO_MAX_COUNT_PER_PROPERTY videos on each. Paying per listing (Silver /
+ * Gold) includes no video places, so those listings are photos only, while the
+ * Agent and Enterprise packages of the same niches do include video. Videos
+ * already on a listing stay until the listing goes offline.
  *
  * A listing counts towards the limit while it has a video and is either
  * still a draft or published, set to available and online. Pausing a listing
@@ -24,12 +25,21 @@ const IN_FLIGHT_VIDEO_STATUSES = ['pending', 'uploading', 'processing'];
 const ACTIVE_VIDEO_STATUSES = [...IN_FLIGHT_VIDEO_STATUSES, 'ready'];
 const PHOTO_ONLY_CATEGORIES = new Set(['property', 'shop', 'office']);
 const { getHostEntitlements } = require('./billingEntitlement');
+const { plansCovering } = require('./listingLive');
 
-/** The host's video allowance: how many listings may have video, and how many (other than `exceptListingId`) do. */
-async function videoListingAllowance(supabaseAdmin, hostId, exceptListingId = null, now = new Date()) {
+/**
+ * The host's video allowance: how many listings may have video, and how many
+ * (other than `exceptListingId`) do. With a `category`, a photo-only category
+ * counts only a plan of its own niche: Silver and Gold include no video, so
+ * only the Agent and Enterprise packages of Property and Shops & Offices give
+ * video there, never a plan bought for another niche.
+ */
+async function videoListingAllowance(supabaseAdmin, hostId, exceptListingId = null, { category = null, now = new Date() } = {}) {
   const entitlements = await getHostEntitlements(supabaseAdmin, hostId);
   const features = (entitlements.subscription && entitlements.subscription.billing_plans && entitlements.subscription.billing_plans.features) || {};
-  const limit = entitlements.active ? Math.max(0, Number(features.video_listing_limit) || 0) : 0;
+  const covered = !category || !PHOTO_ONLY_CATEGORIES.has(category)
+    || plansCovering(category).includes(entitlements.subscription && entitlements.subscription.niche);
+  const limit = entitlements.active && covered ? Math.max(0, Number(features.video_listing_limit) || 0) : 0;
   const { data: listings, error } = await supabaseAdmin.from('listings').select('id,publication_state,availability_status,live_until')
     .eq('host_id', hostId).in('publication_state', ['draft', 'payment_pending', 'failed', 'published']);
   if (error) throw new Error('Unable to count video listings');
@@ -51,18 +61,25 @@ const listingsWord = (n) => `${n} listing${n === 1 ? '' : 's'}`;
  */
 async function canUploadPropertyVideo(supabaseAdmin, user, property, currentVideoCount = 0) {
   if (!VIDEO_UPLOADS_ENABLED) return { allowed: false, reason: 'Video uploads are currently disabled.' };
-  if (PHOTO_ONLY_CATEGORIES.has(property.category)) {
-    return { allowed: false, reason: 'Silver and Gold listings use photos. Video tours come with Airbnb, Hotel and Venue plans.' };
-  }
   if (currentVideoCount >= VIDEO_MAX_COUNT_PER_PROPERTY) {
     return { allowed: false, reason: `A listing can have up to ${VIDEO_MAX_COUNT_PER_PROPERTY} videos.` };
   }
   let allowance;
-  try { allowance = await videoListingAllowance(supabaseAdmin, user.id, property.id || null); } catch (error) {
+  try { allowance = await videoListingAllowance(supabaseAdmin, user.id, property.id || null, { category: property.category }); } catch (error) {
     console.error('Video allowance check failed:', error.message || error);
     return { allowed: false, reason: 'Could not verify your plan.' };
   }
-  if (!allowance.limit) return { allowed: false, reason: 'Your plan does not include video. Upgrade to add video tours.' };
+  // Paying per listing gives no video places, so Silver and Gold stay photos
+  // only; the Agent and Enterprise packages of the same niches include video,
+  // and then the allowance below is what decides.
+  if (!allowance.limit) {
+    return {
+      allowed: false,
+      reason: PHOTO_ONLY_CATEGORIES.has(property.category)
+        ? 'Silver and Gold listings use photos. Video tours come with Airbnb, Hotel and Venue plans.'
+        : 'Your plan does not include video. Upgrade to add video tours.',
+    };
+  }
   // A listing that already has a video keeps its place.
   if (currentVideoCount === 0 && allowance.used >= allowance.limit) {
     return {

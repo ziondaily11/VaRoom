@@ -16,7 +16,7 @@ const LATER = '2026-12-27T12:00:00Z';
 const EARLIER = '2026-11-01T12:00:00Z';
 
 /** A fake database: the host's plan, their listings, and which of those have a video. */
-function database({ limit = 2, plan = true, listings = [], withVideo = [] } = {}) {
+function database({ limit = 2, plan = true, niche = 'airbnb', listings = [], withVideo = [] } = {}) {
   const calls = [];
   return {
     calls,
@@ -28,7 +28,7 @@ function database({ limit = 2, plan = true, listings = [], withVideo = [] } = {}
         in(column, values) { query.filters[column] = values; return query; },
         is(column, value) { query.filters[column] = value; return query; },
         maybeSingle: async () => ({ data: plan ? {
-          id: 'sub-1', plan_id: 'airbnb_pro', status: 'active', niche: 'airbnb', current_period_end: '2099-01-01T00:00:00Z',
+          id: 'sub-1', plan_id: 'airbnb_pro', status: 'active', niche, current_period_end: '2099-01-01T00:00:00Z',
           billing_plans: { features: { video_listings: limit > 0, video_listing_limit: limit } },
         } : null, error: null }),
         then(resolve) {
@@ -45,12 +45,37 @@ function database({ limit = 2, plan = true, listings = [], withVideo = [] } = {}
 const listing = (id, publication_state = 'published', availability_status = 'available', live_until = LATER) => ({ id, publication_state, availability_status, live_until });
 const host = { id: 'host-1' };
 
-test('Silver / Gold listings are photos only', async () => {
+test('Silver / Gold listings are photos only: paying per listing gives no video place', async () => {
   for (const category of ['property', 'shop', 'office']) {
-    const result = await canUploadPropertyVideo(database(), host, { id: 'l1', category }, 0);
-    assert.equal(result.allowed, false, category);
+    for (const db of [database({ limit: 0 }), database({ plan: false })]) {
+      const result = await canUploadPropertyVideo(db, host, { id: 'l1', category }, 0);
+      assert.equal(result.allowed, false, category);
+      assert.match(result.reason, /Silver and Gold listings use photos/);
+    }
+  }
+});
+
+test('an Agent or Enterprise package includes video on a Property or Shop listing', async () => {
+  for (const [category, niche] of [['property', 'property'], ['shop', 'shops_offices'], ['office', 'shops_offices']]) {
+    const db = database({ limit: 3, niche, listings: [listing('l1')] });
+    assert.deepEqual(await canUploadPropertyVideo(db, host, { id: 'l1', category }, 0), { allowed: true }, category);
+  }
+});
+
+test('a plan bought for another niche gives no video on a Property or Shop listing', async () => {
+  for (const [category, niche] of [['property', 'airbnb'], ['property', 'legacy'], ['shop', 'property'], ['office', 'venue']]) {
+    const db = database({ limit: 5, niche, listings: [listing('l1')] });
+    const result = await canUploadPropertyVideo(db, host, { id: 'l1', category }, 0);
+    assert.equal(result.allowed, false, `${category} with a ${niche} plan`);
     assert.match(result.reason, /Silver and Gold listings use photos/);
   }
+});
+
+test('a package\'s video places run out like any other plan\'s', async () => {
+  const db = database({ limit: 1, niche: 'property', listings: [listing('l1'), listing('l2')], withVideo: ['l2'] });
+  const result = await canUploadPropertyVideo(db, host, { id: 'l1', category: 'property' }, 0);
+  assert.equal(result.allowed, false);
+  assert.match(result.reason, /includes video on 1 listing/);
 });
 
 test('a plan without video, or no plan, cannot add video', async () => {
@@ -90,7 +115,7 @@ test('what counts: drafts and online listings with a video; paused, offline and 
     ],
     withVideo: ['draft', 'online', 'paused', 'offline', 'self'],
   });
-  assert.deepEqual(await videoListingAllowance(db, 'host-1', 'self', NOW), { limit: 5, used: 2 });
+  assert.deepEqual(await videoListingAllowance(db, 'host-1', 'self', { now: NOW }), { limit: 5, used: 2 });
   const [, mediaQuery] = db.calls.find(([table]) => table === 'property_media');
   assert.deepEqual(mediaQuery.property_id, ['draft', 'online']);
   assert.deepEqual(mediaQuery.status, ['pending', 'uploading', 'processing', 'ready']);

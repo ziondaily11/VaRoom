@@ -109,6 +109,10 @@ async function liveSubscription(admin, userId) {
  * Gives a host a plan free for `days`, or extends (and may change) the free
  * plan they have. A plan they pay for through Paystack is left alone:
  * Paystack's next renewal would overwrite any change made here.
+ *
+ * This is also how an invoiced plan is activated: the Enterprise packages of
+ * Property and Shops & Offices are paid against an invoice rather than through
+ * Paystack, so an admin grants them here for the period invoiced.
  */
 async function giveFreePlan(admin, { userId, planId, days, reason, adminId }) {
   const plan = (await plansFor(admin, userId)).find((p) => p.id === planId);
@@ -128,7 +132,10 @@ async function giveFreePlan(admin, { userId, planId, days, reason, adminId }) {
   await audit(admin, adminId, current ? 'free_plan_extended' : 'free_plan_given', userId, reason, { plan_id: plan.id, until });
   await createNotification({
     supabase: admin, recipientUserId: userId, type: 'plan_granted', title: `${plan.name} from VaRoom`,
-    message: `VaRoom has given you the ${plan.name} plan free until ${new Date(until).toDateString()}.`,
+    // Not "free": the same grant activates an invoiced plan (Enterprise is paid
+    // against an invoice, not through Paystack), and telling that host their
+    // plan is free would be wrong.
+    message: `VaRoom has activated your ${plan.name} plan until ${new Date(until).toDateString()}.`,
     relatedEntityType: 'subscription', eventKey: `plan-granted:${userId}:${until}`,
   }).catch((notifyError) => console.error('Free plan notice failed:', notifyError.message));
   return { plan_id: plan.id, until };

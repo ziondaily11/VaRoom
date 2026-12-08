@@ -77,7 +77,7 @@ async function putListingOnline(listing, hostId, {
   try {
     const videoCount = await getPropertyVideoCount(supabaseAdmin, listingId);
     if (videoCount > 0) {
-      const allowance = await videoListingAllowance(supabaseAdmin, hostId, listingId);
+      const allowance = await videoListingAllowance(supabaseAdmin, hostId, listingId, { category: listing.category });
       if (allowance.used >= allowance.limit) {
         return refuse(409, allowance.limit
           ? `Your plan includes video on ${allowance.limit} listing${allowance.limit === 1 ? '' : 's'}, and all are in use. Upgrade, pause a listing that has a video, or remove this listing's video.`
