@@ -32,6 +32,8 @@ export interface PlanCard {
   featured: boolean;
   /** Paid once per listing (Silver, Gold) rather than monthly. */
   perListing?: boolean;
+  /** Invoiced, never charged to a card: the button asks the VaRoom team instead of opening checkout (Enterprise). */
+  quoted?: boolean;
 }
 
 /** The original plans, for hosts without a niche plan set (filled in order from the server's legacy plans). */
@@ -66,9 +68,39 @@ const nicheCard = (id: string, name: string, monthly: number, description: strin
   { id, name, description, features: [...features, CALENDAR_FEATURE], cta, monthly, featured }
 );
 
+// Agent and Enterprise packages: Property and Shops & Offices hosts who list
+// many spaces pay monthly instead of per listing. Their listings publish as
+// Silver and each package includes Gold listings the host picks, so a package
+// cannot flood the landing page. Enterprise is invoiced ("Talk to us"), and
+// Enterprise Max (from KSh 90,000) is quoted with the host, so neither of those
+// two has a card of its own beyond the Enterprise one. The server owns the
+// prices; these are the wording and the order.
+/** Where "Talk to us" goes: Help & Support with the Enterprise enquiry open. */
+export const ENTERPRISE_HELP = '/support?ask=enterprise';
+
+const packageCards = (prefix: 'property' | 'shops'): PlanCard[] => [
+  nicheCard(`${prefix}_agent_starter`, 'Agent Starter', 6000, 'For agents listing a handful of spaces at a time.',
+    ['10 listings online', '3 Gold listings to place as you like', 'Video on up to 3 listings', 'Analytics included'], 'Choose Agent Starter'),
+  nicheCard(`${prefix}_agent`, 'Agent', 12000, 'For busy agents with a full book of spaces.',
+    ['20 listings online', '6 Gold listings to place as you like', 'Video on up to 8 listings', ELIE_FEATURE, 'Showcased to clients searching your niche'], 'Choose Agent', true),
+  nicheCard(`${prefix}_agent_elite`, 'Agent Elite', 32000, 'For agencies that want their listings seen first.',
+    ['60 listings online', '20 Gold listings to place as you like', 'Video on up to 25 listings', ELIE_FEATURE, 'Showcased in Marketplace and Discover',
+      'Eligible for landing-page promotion; featuring is not guaranteed'], 'Choose Agent Elite'),
+  { ...nicheCard(`${prefix}_enterprise`, 'Enterprise', 50000, 'For companies putting a whole portfolio online.',
+    ['150 listings online', '40 Gold listings to place as you like', 'Video on up to 150 listings', ELIE_FEATURE, 'Showcased in Marketplace and Discover',
+      'More than 150? Enterprise Max, from KSh 90,000 a month', 'Invoiced by VaRoom, not charged to a card'], 'Talk to us'), quoted: true },
+];
+
+export const PACKAGE_CARDS: Record<string, PlanCard[]> = { property: packageCards('property'), shops_offices: packageCards('shops') };
+
+/** The packages sold for a host's posting category; none outside Property and Shops & Offices. */
+export const packageCardsFor = (category: string | null | undefined): PlanCard[] => (
+  category === 'property' ? PACKAGE_CARDS.property : category === 'shop' || category === 'office' ? PACKAGE_CARDS.shops_offices : []
+);
+
 export const NICHE_PLAN_CARDS: Record<string, PlanCard[]> = {
-  property: LISTING_TIER_CARDS,
-  shops_offices: LISTING_TIER_CARDS,
+  property: [...LISTING_TIER_CARDS, ...PACKAGE_CARDS.property],
+  shops_offices: [...LISTING_TIER_CARDS, ...PACKAGE_CARDS.shops_offices],
   airbnb: [
     nicheCard('airbnb_starter', 'Starter', 1500, 'For hosts with one or two short-stay units.',
       ['Up to 2 active listings', 'Core host tools', 'Photos only', 'Analytics included'], 'Get Started'),
@@ -98,6 +130,16 @@ export const NICHE_PLAN_CARDS: Record<string, PlanCard[]> = {
 };
 
 export const formatPrice = (value: number) => Number(value).toLocaleString('en-KE');
+
+/**
+ * The two ways Property and Shops & Offices sell: paid once per listing
+ * (Silver, Gold) and the monthly packages. /pricing shows one group at a
+ * time; the other niches have packages only, and no choice to make.
+ */
+export const splitPlanCards = (cards: PlanCard[] | null) => ({
+  perListing: (cards || []).filter((card) => card.perListing),
+  packages: (cards || []).filter((card) => !card.perListing),
+});
 
 const PROPERTY_SHOP_NICHES = new Set(['property', 'shop', 'office']);
 const copyCards = (cards: PlanCard[]) => cards.map((card) => ({ ...card, features: [...card.features] }));

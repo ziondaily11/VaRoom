@@ -34,7 +34,8 @@ test('Property and Shops & Offices show Silver and Gold, priced per listing by t
 
   const page = read('pages', 'pricing.tsx');
   assert.match(planCards(), /card\.perListing \? '\/listing'/, 'priced per listing, not per month');
-  assert.match(page, /\{perListing && \(\s*<div className="pricing-msgs">/, 'the per-listing note shows only for Silver and Gold');
+  assert.match(page, /\{note && \(\s*<div className="pricing-msgs">\s*<p className="pricing-note">\{note\}<\/p>/, 'one line under the cards, and none where there is nothing to say');
+  assert.match(page, /const note = perListing\s*\? 'You pay once per listing\./, 'Silver and Gold keep their own line');
   assert.doesNotMatch(page + planCards(), /yearly|Yearly|billing-label|className="switch"|badge-soon|'\/year'/);
   assert.ok(page.includes('the 30 days start when you publish it'));
   assert.match(planCards(), /cards && cards\.length === 2 \? ' plans--two'/, 'two plans get their own layout');
@@ -207,7 +208,7 @@ test('page: hosts only, legacy wording, checkout in VaRoom\'s window, polling st
   assert.match(page, /router\.replace\(loginUrl\('\/pricing'\)\)/);
   assert.match(page, /router\.replace\('\/client-home'\)/);
   assert.doesNotMatch(page, /window\.location\.assign/, 'checkout no longer replaces the page');
-  assert.match(page, /onChoose=\{\(card\) => \{ setNotice\(null\); setCheckoutCard\(card\); \}\}/);
+  assert.match(page, /onChoose=\{\(card\) => \{ setNotice\(null\); if \(card\.quoted\) \{ void router\.push\(ENTERPRISE_HELP\); return; \} setCheckoutCard\(card\); \}\}/);
   assert.match(page, /<CheckoutWindow open allowMpesa=\{Boolean\(checkoutCard\.perListing\)\}/, 'M-Pesa for Silver / Gold; monthly plans renew on cards only');
   assert.match(page, /if \(card\.perListing\) \{ void router\.push\(`\/list\?payment=verified&reference=\$\{encodeURIComponent\(reference\)\}`\); return; \}/, 'paid Silver / Gold goes on to list the space');
   assert.match(page, /return result\.kind === 'active' \? 'paid' : result\.kind === 'failed' \? 'failed' : 'pending';/, 'a monthly plan counts only once the server reports it active');

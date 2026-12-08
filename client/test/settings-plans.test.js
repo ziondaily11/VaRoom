@@ -67,16 +67,21 @@ test('plan summary: Silver & Gold, no plan, a retired monthly plan, payment due 
   assert.equal(active.name, 'Basic');
   assert.match(active.line, /^Renews on /);
   assert.equal(active.price, 'KES 3,000 / month');
-  assert.deepEqual([active.canUpgrade, active.canCancel, active.canUpdateCard], [false, true, true], 'monthly Property plans are no longer sold, so no upgrade');
+  assert.deepEqual([active.canUpgrade, active.canCancel, active.canUpdateCard], [true, true, true], 'a Property plan can move to an Agent or Enterprise package');
   const top = hb.planSummary({ entitlements: entitled(subscription('active', { billing_plans: { id: 'property_premium', display_name: 'Premium', features: { max_active_listings: 20 } } })), payments: [], paymentMethod: null });
-  assert.equal(top.canUpgrade, false);
+  assert.equal(top.canUpgrade, true);
   assert.equal(top.price, null, 'no payment for this plan yet');
+  // The biggest package has nothing above it, and the other niches change plan by paying for another on /pricing.
+  const biggest = hb.planSummary({ entitlements: entitled(subscription('active', { plan_id: 'property_enterprise_max' })), payments: [], paymentMethod: null });
+  assert.equal(biggest.canUpgrade, false);
+  const airbnb = hb.planSummary({ entitlements: entitled(subscription('active', { plan_id: 'airbnb_pro', niche: 'airbnb' })), payments: [], paymentMethod: null });
+  assert.equal(airbnb.canUpgrade, false);
   const due = hb.planSummary({ entitlements: entitled(subscription('past_due')), payments: [], paymentMethod: null });
   assert.match(due.line, /didn’t go through/);
-  assert.deepEqual([due.canUpgrade, due.canCancel, due.canUpdateCard], [false, true, true]);
+  assert.deepEqual([due.canUpgrade, due.canCancel, due.canUpdateCard], [true, true, true]);
   const cancelled = hb.planSummary({ entitlements: entitled(subscription('cancel_requested')), payments: [], paymentMethod: null });
   assert.match(cancelled.line, /^Cancelled\. Your plan stays active until /);
-  assert.deepEqual([cancelled.canUpgrade, cancelled.canCancel, cancelled.canUpdateCard], [false, false, false]);
+  assert.deepEqual([cancelled.canUpgrade, cancelled.canCancel, cancelled.canUpdateCard], [true, false, false]);
   const expired = hb.planSummary({ entitlements: { ...perListing, subscription: subscription() }, payments: [], paymentMethod: null });
   assert.equal(expired.kind, 'listing-tiers', 'a plan past its period is no longer the current plan');
 });

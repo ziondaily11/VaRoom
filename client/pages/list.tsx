@@ -30,7 +30,8 @@ import { differenceHash, judgePhoto, measurePhoto, minPhotosFor } from '../lib/l
 import { createMediaUploads, type MediaState, type MediaUploads } from '../lib/listWizard/mediaUploads';
 import { mediaNote } from '../lib/listWizard/mediaStatus';
 import {
-  checkListingPayment, checkReturnedPayment, LISTING_TIER_CARDS, NICHE_PLAN_CARDS, startCheckout, startListingTierCheckout, upgradeCards,
+  checkListingPayment, checkReturnedPayment, ENTERPRISE_HELP, LISTING_TIER_CARDS, NICHE_PLAN_CARDS, packageCardsFor,
+  startCheckout, startListingTierCheckout, upgradeCards,
   type ListingPayment, type ListingTier, type PaymentState, type PlanCard,
 } from '../lib/billing/pricing';
 import { CheckoutWindow } from '../components/billing/CheckoutWindow';
@@ -278,11 +279,13 @@ export default function ListPage() {
   const paymentNeeded = needsListingPayment(publication);
   // Why videos can't be added to this listing, or null when they can (the server checks the same: lib/videoEntitlement.js).
   const videoAllowance = flags.videoListings;
-  const videoNote = isPaidNiche(category) ? 'Silver and Gold listings use photos. Video tours come with Airbnb, Hotel and Venue plans.'
-    : !videoAllowance.limit ? 'Your plan does not include video. Upgrade to add video tours.'
-      : !mediaFiles.some(isVideoFile) && videoAllowance.used >= videoAllowance.limit
-        ? `Your plan includes video on ${videoAllowance.limit} listing${videoAllowance.limit === 1 ? '' : 's'}, and all are in use. Upgrade for more, or pause a listing that has a video.`
-        : null;
+  const videoNote = !videoAllowance.limit
+    ? (isPaidNiche(category)
+      ? 'Silver and Gold listings use photos. Video comes with the Agent and Enterprise packages.'
+      : 'Your plan does not include video. Upgrade to add video tours.')
+    : !mediaFiles.some(isVideoFile) && videoAllowance.used >= videoAllowance.limit
+      ? `Your plan includes video on ${videoAllowance.limit} listing${videoAllowance.limit === 1 ? '' : 's'}, and all are in use. Upgrade for more, or pause a listing that has a video.`
+      : null;
   const amount = text(form.fields, 'price-amount');
   const saleAmount = text(form.fields, 'property-sale-price');
   const preview = pricePreview(category, form.propertyPurpose, form.propertySalePriceMode, amount, saleAmount, priceUnit);
@@ -1023,10 +1026,20 @@ export default function ListPage() {
   // Over whichever step is showing (the first, for a new listing) until a paid listing is there to use.
   // Silver / Gold for Property and Shops & Offices; the niche's monthly plans for Airbnb, Hotel and Venue,
   // or, when all the listings a plan includes are online, that plan and the ones above it.
-  const choiceCards = isPaidNiche(category) ? LISTING_TIER_CARDS
-    : flags.planLimit ? upgradeCards(NICHE_PLAN_CARDS[category] || [], flags.planLimit.planId) : (NICHE_PLAN_CARDS[category] || []);
+  // Every listing an Agent or Enterprise package includes is online: that package and the ones above it.
+  const packageUpgrades = isPaidNiche(category) && flags.planLimit ? upgradeCards(packageCardsFor(category), flags.planLimit.planId) : [];
+  const choiceCards = packageUpgrades.length ? packageUpgrades
+    : isPaidNiche(category) ? LISTING_TIER_CARDS
+      : flags.planLimit ? upgradeCards(NICHE_PLAN_CARDS[category] || [], flags.planLimit.planId) : (NICHE_PLAN_CARDS[category] || []);
+  // Enterprise is invoiced: it asks the VaRoom team instead of opening a checkout.
+  const chooseCard = (card: PlanCard) => { if (card.quoted) void router.push(ENTERPRISE_HELP); else setCheckoutCard(card); };
   const tierChoice = showTierChoice && !flags.publishBlocked && choiceCards.length
-    ? <ListingTierChoice cards={choiceCards} limit={isPlanNiche(category) ? flags.planLimit : null} onChoose={setCheckoutCard} /> : null;
+    ? (
+      <ListingTierChoice cards={choiceCards} limit={packageUpgrades.length || isPlanNiche(category) ? flags.planLimit : null} onChoose={chooseCard}
+        note={isPaidNiche(category) && !packageUpgrades.length
+          ? <>Listing many spaces? The <Link href="/pricing">Agent and Enterprise packages</Link> put 10 to 150 listings online for a monthly price.</>
+          : undefined} />
+    ) : null;
   const overlayFor = (n: number) => (step === n ? tierChoice : null);
   // Publishing uses the oldest paid Silver / Gold listing (activate_listing_with_entitlement).
   const { silver, gold } = flags.listingCredits;

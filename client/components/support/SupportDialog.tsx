@@ -19,9 +19,11 @@ import { maskEmail } from '../../lib/support/handoff';
 // sign-in panel) is shown masked, "zi*****ly@gmail.com", and sent as is;
 // "Use a different email" swaps it for an empty field.
 
-export default function SupportDialog({ flow, user, getAccessToken, onClose }: {
+export default function SupportDialog({ flow, user, initialSubject = '', getAccessToken, onClose }: {
   flow: SupportFlow;
   user: { name: string; email: string };
+  /** A subject the page already knows (an Enterprise enquiry from /pricing); the host can change it. */
+  initialSubject?: string;
   getAccessToken: () => Promise<string | null>;
   onClose: () => void;
 }) {
@@ -30,7 +32,7 @@ export default function SupportDialog({ flow, user, getAccessToken, onClose }: {
   const openerRef = useRef<HTMLElement | null>(typeof document === 'undefined' ? null : document.activeElement as HTMLElement | null);
   const [replyEmail, setReplyEmail] = useState(user.email);
   const [editingEmail, setEditingEmail] = useState(!user.email);
-  const [subject, setSubject] = useState('');
+  const [subject, setSubject] = useState(initialSubject);
   const [topic, setTopic] = useState('');
   const [message, setMessage] = useState('');
   const [problem, setProblem] = useState('');
@@ -41,7 +43,7 @@ export default function SupportDialog({ flow, user, getAccessToken, onClose }: {
   useEffect(() => {
     setReplyEmail(user.email);
     setEditingEmail(!user.email);
-    setSubject('');
+    setSubject(initialSubject);
     setTopic('');
     setMessage('');
     setProblem('');
@@ -49,7 +51,7 @@ export default function SupportDialog({ flow, user, getAccessToken, onClose }: {
     const first = dialogRef.current?.querySelector<HTMLElement>('select, input:not([type=hidden]), textarea');
     (first || dialogRef.current)?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [flow]);
+  }, [flow, initialSubject]);
 
   useEffect(() => {
     const opener = openerRef.current;

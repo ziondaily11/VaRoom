@@ -16,7 +16,7 @@ export interface BillingSubscription {
   cancel_at_period_end: boolean;
   listing_allowance_limit: number | null;
   niche: string | null;
-  billing_plans: { id: string; display_name: string; features: { max_active_listings?: number } | null } | null;
+  billing_plans: { id: string; display_name: string; features: { max_active_listings?: number; gold_listings?: number } | null } | null;
 }
 
 export interface HostEntitlements {
@@ -60,6 +60,10 @@ export interface HostBilling {
   payments: BillingPayment[] | null;
   paymentMethod: PaymentMethod | null;
 }
+
+/** The niches whose packages (Agent, Enterprise) a host can move up through; the top one has nothing above it. */
+const PACKAGE_NICHES = new Set(['property', 'shops_offices']);
+const TOP_PACKAGE = /_enterprise_max$/;
 
 export const BILLING_TTL_MS = 2 * 60 * 1000;
 export const SILVER_LISTING_MINOR = 100000;
@@ -205,18 +209,25 @@ export function planSummary(billing: HostBilling): PlanSummary {
   }
   const name = subscription.billing_plans?.display_name || 'Your plan';
   const end = formatDate(subscription.current_period_end);
+  // An Agent or Enterprise package publishes its listings as Silver and
+  // includes Gold listings the host places; the rest of a plan's wording is
+  // the same in every niche.
+  const gold = Number(subscription.billing_plans?.features?.gold_listings) || 0;
+  const goldLine = gold ? ` Includes ${gold} Gold listing${gold === 1 ? '' : 's'} to place as you like.` : '';
   const line = subscription.status === 'cancel_requested'
     ? `Cancelled. Your plan stays active until ${end}.`
     : subscription.status === 'past_due'
       ? 'Your last payment didn’t go through. Paystack will try again; update your card to keep your plan.'
-      : `Renews on ${end}.`;
+      : `Renews on ${end}.${goldLine}`;
   const lastCharge = (payments || []).find((payment) => payment.kind === 'subscription' && payment.status === 'succeeded' && payment.plan_name === name);
   return {
     kind: 'plan', name, status: subscription.status, line,
     price: lastCharge ? `${formatKes(lastCharge.amount_minor)} / month` : null,
-    // Upgrading was offered only to Property / Shops & Offices monthly plans,
-    // which are no longer sold (Silver and Gold replaced them); they run to the end of their period.
-    canUpgrade: false,
+    // Property and Shops & Offices have the Agent and Enterprise packages to
+    // move up through (and the older monthly plans of those niches, no longer
+    // sold, can move to one). The other niches' plans are changed on /pricing
+    // by paying for another, so no Upgrade button is offered here.
+    canUpgrade: PACKAGE_NICHES.has(subscription.niche || '') && !TOP_PACKAGE.test(subscription.plan_id || ''),
     canCancel: subscription.status === 'active' || subscription.status === 'past_due',
     canUpdateCard: subscription.status === 'active' || subscription.status === 'past_due',
   };
