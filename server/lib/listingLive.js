@@ -1,15 +1,18 @@
 'use strict';
 
 // How long a listing stays online (listings.live_until; the public read
-// policies hide it after that). Property, Shops & Offices: Silver / Gold's 30
-// days, set by activate_listing_with_entitlement. Airbnb, Hotel, Venue: until
-// the host's plan period ends; a confirmed plan payment moves the host's
-// listings to the new period end. live_since is when the listing's current
+// policies hide it after that). Paid per listing (Silver / Gold): 30 days,
+// set by activate_listing_with_entitlement. On a plan — Airbnb, Hotel and
+// Venue, and the Agent and Enterprise packages of Property and Shops &
+// Offices: until the host's plan period ends; a confirmed plan payment moves
+// the host's listings to the new period end. live_since is when the listing's current
 // paid stretch began: Discover shows it as posted then and sorts by it, and
 // no listing online looks older than 30 days (refreshPostedDates).
 
 const PLAN_CATEGORIES = new Set(['airbnb', 'hotel', 'venue']);
 const LIVE_STATUSES = ['active', 'past_due', 'cancel_requested'];
+/** The billing niches sold per listing as well as by package: their listings carry a Silver / Gold tier. */
+const TIER_NICHES = new Set(['property', 'shops_offices']);
 
 /** The billing niches whose plans keep a listing of this category online. */
 function plansCovering(category) {
@@ -66,13 +69,22 @@ async function planAllowance(supabaseAdmin, hostId, category, { exceptId = null,
  * A confirmed plan payment (paid at `since`): the host's published listings
  * the plan covers stay online until `until` and count as posted on `since`
  * on Discover (each paid month starts the count again). With a cap, only that
- * many: the ones online now first, then the newest. Listings on their own
- * Silver / Gold term keep it.
+ * many: the ones online now first, then the newest.
+ *
+ * Listings on a Silver / Gold term still running keep it. In Property and
+ * Shops & Offices a term already over is taken on by the plan instead, as
+ * Silver, so an Agent or Enterprise package brings the host's expired listings
+ * back online without each one being published again.
  */
 async function extendPlanListings(supabaseAdmin, { hostId, niche, until, since, limit = null }) {
   const categories = categoriesCovered(niche);
   if (!hostId || !categories.length || !until) return;
-  const covered = (query) => query.eq('host_id', hostId).in('category', categories).eq('publication_state', 'published').is('paid_listing_until', null);
+  const tiered = TIER_NICHES.has(niche);
+  const adoptedFrom = since || new Date().toISOString();
+  const covered = (query) => {
+    const scoped = query.eq('host_id', hostId).in('category', categories).eq('publication_state', 'published');
+    return tiered ? scoped.or(`paid_listing_until.is.null,paid_listing_until.lte."${adoptedFrom}"`) : scoped.is('paid_listing_until', null);
+  };
   let kept = null;
   if (Number.isInteger(limit) && limit > 0) {
     const { data, error: pickError } = await covered(supabaseAdmin.from('listings').select('id')).eq('availability_status', 'available')
@@ -80,7 +92,10 @@ async function extendPlanListings(supabaseAdmin, { hostId, niche, until, since, 
     if (pickError) throw new Error('Unable to keep the plan listings online');
     kept = (data || []).map((row) => row.id);
   }
-  const update = covered(supabaseAdmin.from('listings').update({ live_until: until, live_since: since }));
+  const changes = { live_until: until, live_since: since };
+  // What the plan takes on is its own, at the tier a package includes.
+  if (tiered) Object.assign(changes, { paid_listing_until: null, listing_tier: 'silver' });
+  const update = covered(supabaseAdmin.from('listings').update(changes));
   const { error } = await (kept ? update.in('id', kept) : update);
   if (error) throw new Error('Unable to keep the plan listings online');
 }
