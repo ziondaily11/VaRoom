@@ -117,7 +117,7 @@ test('the plan choice is the pricing page over the step card: no eyebrow or Pric
   const source = fs.readFileSync(path.join(root, 'components', 'listWizard', 'ListingTierChoice.tsx'), 'utf8');
   assert.match(source, /import \{ PlanCards \} from '\.\.\/pricing\/PlanCards'/);
   assert.match(source, /__html: PRICING_STYLES/);
-  assert.match(fs.readFileSync(path.join(root, 'pages', 'pricing.tsx'), 'utf8'), /<PlanCards cards=\{cards\}/);
+  assert.match(fs.readFileSync(path.join(root, 'pages', 'pricing.tsx'), 'utf8'), /<PlanCards cards=\{shown\}/);
 });
 
 const { CheckoutWindow, CHECKOUT_STYLES } = loadTsx('components/billing/CheckoutWindow.tsx');
@@ -250,18 +250,21 @@ test('the review has only Publish; Pay to list and Go Pro are gone', () => {
 });
 
 test('the Silver / Gold choice covers the showing step until a paid listing is there to use', () => {
-  assert.match(page, /const tierChoice = showTierChoice && !flags\.publishBlocked && choiceCards\.length\s*\? <ListingTierChoice /);
+  assert.match(page, /const tierChoice = showTierChoice && !flags\.publishBlocked && choiceCards\.length\s*\? \(\s*<ListingTierChoice /);
   for (let step = 1; step <= 6; step += 1) assert.ok(page.includes(`<StepFrame step={${step}} active={step === ${step}} overlay={overlayFor(${step})}`), `step ${step}`);
   assert.match(page, /hasListingCredit: hasListingCredit\(flags\)/, 'a paid listing counts as covered');
   assert.match(page, /'Choose Silver or Gold before publishing this listing\.'/);
   assert.match(page, /state\.flags\.planLimit \? 'Upgrade your plan, or pause a listing, before publishing this one\.' : 'Choose a plan before publishing this listing\.'/);
   // Silver / Gold for Property and Shops & Offices; the niche's monthly plans otherwise.
-  // At an Airbnb or Venue plan's listing cap: that plan and the ones above it.
-  assert.match(page, /const choiceCards = isPaidNiche\(category\) \? LISTING_TIER_CARDS\s*: flags\.planLimit \? upgradeCards\(NICHE_PLAN_CARDS\[category\] \|\| \[\], flags\.planLimit\.planId\) : \(NICHE_PLAN_CARDS\[category\] \|\| \[\]\);/);
+  // At a plan's listing cap: that plan and the ones above it, which for Property and
+  // Shops & Offices are the Agent and Enterprise packages.
+  assert.match(page, /const packageUpgrades = isPaidNiche\(category\) && flags\.planLimit \? upgradeCards\(packageCardsFor\(category\), flags\.planLimit\.planId\) : \[\];/);
+  assert.match(page, /const choiceCards = packageUpgrades\.length \? packageUpgrades\s*: isPaidNiche\(category\) \? LISTING_TIER_CARDS\s*: flags\.planLimit \? upgradeCards\(NICHE_PLAN_CARDS\[category\] \|\| \[\], flags\.planLimit\.planId\) : \(NICHE_PLAN_CARDS\[category\] \|\| \[\]\);/);
 });
 
 test('paying for Silver / Gold happens in the VaRoom window over the wizard; the draft carries on', () => {
-  assert.match(page, /<ListingTierChoice cards=\{choiceCards\} limit=\{isPlanNiche\(category\) \? flags\.planLimit : null\} onChoose=\{setCheckoutCard\} \/>/);
+  assert.match(page, /<ListingTierChoice cards=\{choiceCards\} limit=\{packageUpgrades\.length \|\| isPlanNiche\(category\) \? flags\.planLimit : null\} onChoose=\{chooseCard\}/);
+  assert.match(page, /if \(card\.quoted\) void router\.push\(ENTERPRISE_HELP\); else setCheckoutCard\(card\);/, 'Enterprise is invoiced, so it never opens a checkout');
   // M-Pesa for Silver / Gold; monthly plans renew on cards only.
   assert.match(page, /<CheckoutWindow open allowMpesa=\{Boolean\(checkoutCard\.perListing\)\}/);
   assert.match(tierPayment, /if \(!checkoutCard\.perListing\) return startCheckout\(accessToken, checkoutCard\.id\);/);
@@ -459,4 +462,22 @@ test('at a plan\'s listing cap the choice becomes an upgrade: the host\'s plan m
   assert.match(business, /class="plans plans--one"/);
   const styles = fs.readFileSync(path.join(root, 'components', 'pricing', 'pricingStyles.ts'), 'utf8');
   assert.match(styles, /\.pricing-page \.plans\.plans--one\{ grid-template-columns:calc\(\(100% - 3\.2em\) \/ 3\); justify-content:center; \}/, 'a single card sits centred');
+
+  // Property and Shops & Offices: at an Agent or Enterprise package's cap, the packages above it.
+  const agent = renderToStaticMarkup(React.createElement(ListingTierChoice, {
+    cards: pricingCards.upgradeCards(pricingCards.packageCardsFor('property'), 'property_agent'), limit: { planId: 'property_agent', limit: 20 }, onChoose: noop,
+  }));
+  assert.match(agent, /Your Agent plan includes 20 listings online, and all are in use\. Upgrade for more, or pause a listing to publish this one\./);
+  assert.deepEqual([...agent.matchAll(/class="plan-name" id="[\w-]+">([\w ]+)</g)].map((match) => match[1]), ['Agent', 'Agent Elite', 'Enterprise']);
+  assert.match(agent, /data-plan="property_agent"[\s\S]*?aria-current="true" disabled="">Current Plan<\/button>/);
+  assert.match(agent, /Talk to us<\/button>/, 'Enterprise asks the team instead of charging a card');
+  assert.equal((agent.match(/\/month</g) || []).length, 3, 'a package is monthly, never per listing');
+
+  // A host paying per listing is pointed at the packages, without leaving the wizard.
+  const tiers = renderToStaticMarkup(React.createElement(ListingTierChoice, {
+    cards: pricingCards.LISTING_TIER_CARDS, onChoose: noop,
+    note: React.createElement('span', null, 'Listing many spaces?'),
+  }));
+  assert.match(tiers, /<p class="tier-choice-note"><span>Listing many spaces\?<\/span><\/p>/);
+  assert.match(fs.readFileSync(path.join(root, 'components', 'listWizard', 'ListingTierChoice.tsx'), 'utf8'), /\.tier-choice-note a\{ font-weight:600;/);
 });

@@ -94,6 +94,20 @@ export const PRICING_STYLES = `
     }
   }
   
+  /* ---------- Pay per listing | Packages (Property, Shops & Offices only) ---------- */
+
+  .pricing-page .pricing-switch{
+    position:relative; z-index:2; align-self:center; display:inline-flex; gap:.2em; padding:.28em;
+    border-radius:100px; border:1px solid var(--pc-line); background:var(--pc-glass);
+    -webkit-backdrop-filter:blur(18px) saturate(140%); backdrop-filter:blur(18px) saturate(140%);
+  }
+  .pricing-page .pricing-switch button{
+    padding:.55em 1.25em; border-radius:100px; font-size:.95em; font-weight:600; color:var(--muted); white-space:nowrap;
+    transition:background .2s ease, color .2s ease;
+  }
+  .pricing-page .pricing-switch button:hover{ color:var(--ink); }
+  .pricing-page .pricing-switch button[aria-selected="true"]{ background:var(--ink); color:var(--paper); }
+
   /* ---------- Cards ---------- */
   
   .pricing-page .plans{ position:relative; z-index:1; display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:1.6em; align-items:stretch; padding-top:1em; }

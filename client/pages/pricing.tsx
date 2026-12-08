@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Head from 'next/head';
 import BrandFont from '../components/BrandFont';
 import Link from 'next/link';
@@ -6,8 +6,8 @@ import { useRouter } from 'next/router';
 import { useAuth } from '../lib/auth/AuthProvider';
 import { loginUrl } from '../lib/safeRedirect';
 import {
-  applyPlans, cardsForNiche, checkReturnedPayment, currentPlanId, DEFAULT_PLAN_CARDS, fetchEntitlements, fetchPlans,
-  RETURN_MAX_ATTEMPTS, RETURN_MESSAGES, RETURN_POLL_MS, startCheckout, startListingTierCheckout, checkListingPayment,
+  applyPlans, cardsForNiche, checkReturnedPayment, currentPlanId, DEFAULT_PLAN_CARDS, ENTERPRISE_HELP, fetchEntitlements, fetchPlans,
+  RETURN_MAX_ATTEMPTS, RETURN_MESSAGES, RETURN_POLL_MS, splitPlanCards, startCheckout, startListingTierCheckout, checkListingPayment,
   readCachedPlans, writeCachedPlans, type ListingPayment, type ListingTier, type PaymentState, type PlanCard,
 } from '../lib/billing/pricing';
 import { CheckoutWindow } from '../components/billing/CheckoutWindow';
@@ -47,7 +47,19 @@ export default function PricingPage() {
   const isHost = profile?.role === 'host';
   const userId = user?.id || null;
   const hostNiche = Array.isArray(profile?.listing_categories) ? profile.listing_categories[0] || null : null;
-  const perListing = Boolean(cards && cards.length && cards.every((card) => card.perListing));
+  // Property and Shops & Offices sell both ways, so the two groups are shown
+  // one at a time; the other niches have only their monthly plans and no switch.
+  const groups = useMemo(() => splitPlanCards(cards), [cards]);
+  const bothWays = groups.perListing.length > 0 && groups.packages.length > 0;
+  const [view, setView] = useState<'per-listing' | 'packages'>('per-listing');
+  const shown = bothWays ? (view === 'per-listing' ? groups.perListing : groups.packages) : cards;
+  const perListing = Boolean(shown && shown.length && shown.every((card) => card.perListing));
+  // One line under the cards, for the two niches that sell both ways.
+  const note = perListing
+    ? 'You pay once per listing. After paying you go straight to listing your space, and the 30 days start when you publish it.'
+    : bothWays
+      ? 'A package is monthly. Your listings stay online while it is paid, and you choose which of them use the package’s Gold listings.'
+      : '';
 
   // Hosts only: signed out → login, clients → their home.
   useEffect(() => {
@@ -82,6 +94,11 @@ export default function PricingPage() {
     })();
     return () => { cancelled = true; };
   }, [isHost, userId, hostNiche, plansAttempt]);
+
+  // A host already on a package opens on it, not on Silver and Gold.
+  useEffect(() => {
+    if (currentId && splitPlanCards(cards).packages.some((card) => card.id === currentId)) setView('packages');
+  }, [currentId, cards]);
 
   // Back from Paystack: poll until the server confirms or rejects the payment.
   useEffect(() => {
@@ -174,11 +191,19 @@ export default function PricingPage() {
               )}
             </div>
           )}
-          <PlanCards cards={cards} currentId={currentId} busy={checkoutCard !== null} onChoose={(card) => { setNotice(null); setCheckoutCard(card); }} />
+          {bothWays && (
+            <div className="pricing-switch" role="tablist" aria-label="How you want to pay">
+              {([['per-listing', 'Pay per listing'], ['packages', 'Packages']] as const).map(([value, label]) => (
+                <button key={value} type="button" role="tab" aria-selected={view === value} onClick={() => setView(value)}>{label}</button>
+              ))}
+            </div>
+          )}
+          <PlanCards cards={shown} currentId={currentId} busy={checkoutCard !== null}
+            onChoose={(card) => { setNotice(null); if (card.quoted) { void router.push(ENTERPRISE_HELP); return; } setCheckoutCard(card); }} />
 
-          {perListing && (
+          {note && (
             <div className="pricing-msgs">
-              <p className="pricing-note">You pay once per listing. After paying you go straight to listing your space, and the 30 days start when you publish it.</p>
+              <p className="pricing-note">{note}</p>
             </div>
           )}
         </div>

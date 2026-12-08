@@ -87,6 +87,9 @@ export default function SupportPage() {
   useEffect(() => {
     if (router.isReady && router.query.topic === 'account') setFlow('account');
   }, [router.isReady, router.query.topic]);
+  // "Talk to us" on an Enterprise package (/pricing): the ticket form, already titled.
+  const enterprise = router.isReady && router.query.ask === 'enterprise';
+  useEffect(() => { if (enterprise) setFlow('ticket'); }, [enterprise]);
 
   /** Open an article and bring it into view (it may first need its topic shown). */
   const openArticle = useCallback((id: string) => {
@@ -232,6 +235,7 @@ export default function SupportPage() {
             <SupportDialog
               flow={flow}
               user={{ name, email: user?.email || handoffEmail }}
+              initialSubject={enterprise && flow === 'ticket' ? 'Enterprise package enquiry' : ''}
               getAccessToken={getAccessToken}
               onClose={closeDialog}
             />

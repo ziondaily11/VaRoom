@@ -77,7 +77,7 @@ test('the wizard: checks on picking, the minimum on the Photos step, videos only
   // without one; photos are welcome alongside it, up to the eight places.
   assert.match(page, /const videos = state\.media\.mediaFiles\.filter\(isVideoFile\)\.length;/);
   assert.match(page, /const missing = !editMode && photos < needed && !videos\s*\? `Add at least \$\{needed\} photos \(\$\{photos\} so far\), or one video\.`/);
-  assert.match(page, /const videoNote = isPaidNiche\(category\) \? 'Silver and Gold listings use photos\./);
+  assert.match(page, /const videoNote = !videoAllowance\.limit\s*\? \(isPaidNiche\(category\)\s*\? 'Silver and Gold listings use photos\./);
   // Picked photos go up while the host carries on, so publishing has only their rows left.
   assert.match(page, /void startMediaUploads\(kept\.filter\(\(file\) => accepted\.includes\(file\)\)\);/, 'videos go up early too');
   assert.match(page, /if \(files\[index\]\) uploadStore\(\)\?\.drop\(files\[index\]\);/, 'a photo taken out does not stay in storage');
@@ -93,12 +93,18 @@ test('the wizard: checks on picking, the minimum on the Photos step, videos only
 test('every plan card says how many listings can have video, matching the server', () => {
   const pricing = loadTs(path.join(root, 'lib', 'billing', 'pricing.ts'));
   const sql = fs.readFileSync(path.join(root, '..', 'server', 'migrations', '20261127_000083_plan_video_listing_limits.sql'), 'utf8');
-  const limits = Object.fromEntries([...sql.matchAll(/\('(\w+)', (\d+)\)/g)].map(([, id, n]) => [id, Number(n)]));
+  // The Agent and Enterprise packages carry their own limit in features.video_listing_limit.
+  const packages = fs.readFileSync(path.join(root, '..', 'server', 'migrations', '20261208_000118_agent_enterprise_plans.sql'), 'utf8');
+  const limits = Object.fromEntries([
+    ...[...sql.matchAll(/\('(\w+)', (\d+)\)/g)].map(([, id, n]) => [id, Number(n)]),
+    ...[...packages.matchAll(/\('(\w+)', '[^']+', 'KES'[\s\S]*?"video_listing_limit":(\d+)/g)].map(([, id, n]) => [id, Number(n)]),
+  ]);
   const cards = [...Object.values(pricing.NICHE_PLAN_CARDS).flat(), ...pricing.DEFAULT_PLAN_CARDS];
   for (const card of cards) {
     const limit = card.perListing ? 0 : limits[card.id];
     const line = card.features.find((feature) => /^Video on |Photos only|photos only/.test(feature));
     assert.ok(line, `${card.id} says what it allows`);
+    assert.ok(limit !== undefined, `${card.id} has a video limit in a migration`);
     const expected = limit === 0 ? /Photos only|photos only/ : limit === 1 ? /^Video on 1 listing$/ : new RegExp(`^Video on up to ${limit} listings$`);
     assert.match(line, expected, card.id);
   }
