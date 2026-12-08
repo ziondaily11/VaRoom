@@ -1,4 +1,4 @@
-import { accountRole, type Profile } from '../types/profile';
+import { accountRole, profileLoaded, type Profile } from '../types/profile';
 import { onboardingPath, signInHome } from '../navigation/startPage';
 import { BECOME_HOST_HREF } from '../becomeHost/becomeHost';
 
@@ -14,11 +14,14 @@ export interface AccountCta {
 }
 
 /** Null until a signed-in account's role is known (signed-out visitors keep Sign in / Get started). */
-export function accountCta(profile: Pick<Profile, 'role' | 'onboarding_completed' | 'start_page'> | null | undefined): AccountCta | null {
+export function accountCta(profile: Pick<Profile, 'role' | 'onboarding_completed' | 'start_page' | 'partial'> | null | undefined): AccountCta | null {
   const role = accountRole(profile);
   if (!profile || !role) return null;
-  // Not finished (or not known yet): the setup step, which sends a finished account on to its start page.
-  const href = profile.onboarding_completed === true ? signInHome(profile) : onboardingPath(role, null);
-  const listHref = profile.onboarding_completed !== true ? href : role === 'host' ? '/list' : BECOME_HOST_HREF;
+  // Not finished: the setup step. Not known yet (the cached stub): the start
+  // page, which sends an unfinished account on to onboarding itself; aiming
+  // there on a guess sends every finished account through onboarding instead.
+  const finished = profile.onboarding_completed === true || !profileLoaded(profile);
+  const href = finished ? signInHome(profile) : onboardingPath(role, null);
+  const listHref = !finished ? href : role === 'host' ? '/list' : BECOME_HOST_HREF;
   return { label: role === 'host' ? 'Go to dashboard' : 'Go to Marketplace', href, listHref };
 }

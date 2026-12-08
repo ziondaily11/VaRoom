@@ -10,6 +10,7 @@ import {
 } from '../../lib/settings/settings';
 import { atLeast, BECOME_HOST_HREF, convertToHost, PHASE_MIN_MS, PHASES, setConverting } from '../../lib/becomeHost/becomeHost';
 import { CheckIcon, OnboardingLayout, type PhotoState, type StepDirection } from '../onboarding/OnboardingParts';
+import { profileLoaded } from '../../lib/types/profile';
 import { HostListingStep, HostProfileStep, type ProfileDraft } from '../onboarding/OnboardingSteps';
 import { ONBOARDING_STYLES } from '../onboarding/onboardingStyles';
 import { BECOME_HOST_STYLES } from './becomeHostStyles';
@@ -56,7 +57,9 @@ export default function BecomeHostOverlay() {
   // Only a client who finished onboarding (a host arriving here has nothing to set up).
   const eligible = profile && profile.role === 'client' && profile.onboarding_completed;
   useEffect(() => {
-    if (stage !== 'converting' && profile && !eligible) close();
+    // The cached stub cannot answer this: closing on it shut the card on an
+    // eligible client as it opened.
+    if (stage !== 'converting' && profileLoaded(profile) && !eligible) close();
   }, [stage, profile, eligible, close]);
 
   // The page behind stays still; Escape closes until converting starts.

@@ -27,6 +27,7 @@ import { NichePrompt, ReportDialog } from '../components/hostHome/HostHomeDialog
 import { ICONS, Svg } from '../components/hostHome/hostHomeIcons';
 import { HOST_HOME_STYLES } from '../components/hostHome/hostHomeStyles';
 import { profileWithNiche } from '../lib/auth/session';
+import { needsOnboarding } from '../lib/types/profile';
 import { useCounts } from '../lib/counts/countsStore';
 import MenuButton from '../components/shell/MenuButton';
 import { loadPlanActive, peekPlanActive } from '../lib/billing/hostBilling';
@@ -146,7 +147,10 @@ export default function HostHomePage() {
     if (status === 'signed-out') { void router.replace(loginUrl('/host-home')); return; }
     if (!profile) return;
     if (profile.role === 'client') void router.replace('/client-home');
-    else if (!profile.onboarding_completed) void router.replace('/onboarding');
+    // Only once the row has been read: the cached stub knows the role but not
+    // whether onboarding is done, and /onboarding is a forced-light route, so
+    // guessing here sent the page to onboarding and back, flashing both modes.
+    else if (needsOnboarding(profile)) void router.replace('/onboarding');
   }, [status, profile, router]);
 
   // Saved moved to Profile → Saved; old links and bookmarks still arrive here.

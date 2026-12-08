@@ -70,10 +70,15 @@ test('a visitor signed in on this browser gets one button into the app, named by
   assert.deepEqual(accountCta({ role: 'client', onboarding_completed: true, start_page: null }), { label: 'Go to Marketplace', href: '/marketplace', listHref: '/client-home?setup=host' });
   assert.deepEqual(accountCta({ role: 'host', onboarding_completed: true, start_page: null }), { label: 'Go to dashboard', href: '/host-home', listHref: '/list' });
   assert.equal(accountCta({ role: 'host', onboarding_completed: true, start_page: '/bookings' }).href, '/bookings', "a host's pinned start page");
-  // Not finished, or not known yet (a cached profile): the setup step, which sends a finished account on.
+  // Not finished: the setup step, which sends a finished account on.
   assert.equal(accountCta({ role: 'client', onboarding_completed: false }).href, '/marketplace?setup=interests');
   assert.equal(accountCta({ role: 'client', onboarding_completed: null }).listHref, '/marketplace?setup=interests');
   assert.equal(accountCta({ role: 'host', onboarding_completed: false }).href, '/onboarding');
+  // Not known yet (the cached stub): the start page. Aiming at onboarding on a
+  // guess sent every finished account through it and straight back.
+  assert.equal(accountCta({ role: 'host', onboarding_completed: null, partial: true, start_page: null }).href, '/host-home');
+  assert.equal(accountCta({ role: 'host', onboarding_completed: null, partial: true, start_page: null }).listHref, '/list');
+  assert.equal(accountCta({ role: 'client', onboarding_completed: null, partial: true }).href, '/marketplace');
 
   const page = read('pages', 'index.tsx');
   assert.match(page, /const account = useMemo\(\(\) => \(status === 'signed-in' \? accountCta\(profile\) : null\), \[status, profile\]\);/, 'from the session this browser keeps; no server call');
