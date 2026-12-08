@@ -10,6 +10,8 @@ export type SectionKey =
 export interface Attention {
   failedEmails: number | null; appeals: number | null; pendingReports: number | null;
   stuckPlans: number | null; adminsWithoutTwoStep: number | null; shadowRules: number | null; pendingVerifications?: number | null;
+  /** Queued background work that used up its attempts (server/lib/jobQueue.js). */
+  deadJobs?: number | null;
 }
 
 export interface Overview {

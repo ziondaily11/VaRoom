@@ -26,6 +26,7 @@ function attentionItems(overview: OverviewData, hideTwoStep: boolean): Attention
     Boolean(a.stuckPlans) && { title: `${plural(a.stuckPlans as number, "Paystack plan")} missed renewal`, detail: "Live, but their paid period ended over a day ago", section: "health", where: "Health", icon: RefreshCw, tone: "warn" },
     Boolean(a.adminsWithoutTwoStep) && !hideTwoStep && { title: `${plural(a.adminsWithoutTwoStep as number, "admin")} without two-step sign-in`, detail: "A stolen password alone could open this page", section: "admins", where: "Admins", icon: Shield, tone: "warn", later: true },
     Boolean(a.shadowRules) && { title: `${plural(a.shadowRules as number, "rule")} recording in shadow mode`, detail: "Check what they flagged, then enforce", section: "rules", where: "Rules", icon: Gavel, tone: "info" },
+    Boolean(a.deadJobs) && { title: `${plural(a.deadJobs as number, "background job")} gave up`, detail: "Queued work that used up its attempts. Health shows why.", section: "health", where: "Health", icon: AlertTriangle, tone: "bad" },
   ];
   return items.filter((item): item is AttentionItem => Boolean(item));
 }

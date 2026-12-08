@@ -1,0 +1,124 @@
+# Message queues
+
+Two queues, for two different losses.
+
+1. **The server loses work it promised to do.** A chat send hands its
+   notification, its email alert and its enforcement check to
+   `void handler(...)` or `.catch(console.error)`. A failure or a deploy drops
+   that work and nothing records that it was owed.
+2. **The browser loses a message the person typed.** A send on a poor
+   connection fails, says "Message not sent", and that is the end of it. A
+   reload loses anything still in flight.
+
+Stage 1 and 2 fix the first. Stage 3 fixes the second.
+
+## What was already here
+
+Worth knowing before adding anything, because most of the pattern existed:
+
+| Thing | Where | Shape |
+|---|---|---|
+| Interval jobs | `server/lib/jobHealth.js` | 13 timers, never overlapping, last run and last error in process memory for `GET /admin/health` |
+| Durable queue, draft media | `claim_draft_media_cleanup` + `finish_…` + `retry_…` (migration `20261018_000040`) | `status`/`attempts`/`available_at`/`locked_until`/`last_error`, backoff `30s → 1h`, `for update skip locked` |
+| Durable queue, video | `claim_due_video_finalization` (migration `20261203_000113`) | lease on the media row, attempts counted on the claim |
+| In-memory queue | `server/lib/photoVariants.js` | `queueTail` promise chain; a deploy drops the tail |
+| In-memory queue | `server/lib/autoReply.js` | away state in a `Map` with `setTimeout`; a deploy loses the host's reply |
+| Optimistic rows | `client/lib/chat/optimisticMessages.ts` | attachments only, `_failed` with no retry |
+| Chat cache | `client/lib/chatCache.ts` | already IndexedDB, so the outbox has a home |
+
+The two durable queues are keyed on a **domain row** — one media row is one
+job. That is what makes them idempotent, and a generic key cannot express it,
+so they stay as they are. The new queue serves work with no row of its own to
+hang on, and borrows their columns, their backoff and their locking so this
+codebase has one pattern for durable work rather than three.
+
+## Stage 1 — the queue (this PR)
+
+`server/migrations/20261207_000116_job_queue.sql`
+
+- `job_queue`: `kind`, `job_key`, `payload`, `status`, `attempts`,
+  `max_attempts`, `available_at`, `locked_until`, `last_error`, `completed_at`.
+- `claim_jobs(kinds, batch, lease)` — oldest due first, leased,
+  `for update skip locked`, so a second instance is safe. A job whose lease ran
+  out is claimed again, which is how work lost to a deploy comes back.
+- `finish_job(id)`, `retry_job(id, error)` — backoff `30s` doubling to an hour,
+  then `dead`.
+- RLS on, `service_role` only, every function with a pinned `search_path`.
+
+`server/lib/jobQueue.js`
+
+- `enqueue(supabase, kind, { key, payload, runAt, maxAttempts })`. Never
+  throws: queuing work is not worth failing the request it came from.
+- `registerHandler(kind, fn)`; the worker claims registered kinds only, so a
+  half-deployed instance does not eat jobs it cannot run.
+- `runDueJobs(supabase)` on `scheduleJob('Queued jobs', …)`, every 15s. A
+  handler's failure is that job's failure, never the run's.
+- Completed rows are pruned after a week. Dead rows stay — they are the record.
+
+**Two properties to hold on to.**
+
+*At-least-once.* A handler that finished but whose `finish_job` did not land
+runs again when its lease expires. Every handler must therefore be idempotent.
+The guards downstream already are: `notifications.event_key` is described in
+`server/lib/notifications.js` as exactly this boundary, and
+`support_ticket_replies.idempotency_key` does the same job.
+
+*No plaintext in payloads.* Messages are encrypted at rest
+(`server/lib/messageEncryptionService.js`). A payload carries a message **id**;
+the handler re-reads and decrypts. A payload holding the body would make
+`job_queue` a plaintext copy of every chat.
+
+`attempts` counts up on the **claim**, not on the failure, so a job that takes
+the process down with it still runs out of attempts instead of looping for
+ever.
+
+Dead jobs are counted on the admin Overview, so queued work that gave up is
+visible rather than silent.
+
+## Stage 2 — the chat send path onto it (next PR)
+
+Scope is deliberately the send path and nothing else: the clearest win, the
+smallest regression surface, and it proves the queue on real traffic before
+anything else depends on it.
+
+- `POST /chats/:id/messages` stops awaiting the `profiles` lookup and
+  `notifyNewMessage` before its 201, and enqueues them instead. Two round trips
+  leave the critical path.
+- The enforcement check, the delivery receipts and the deleted-attachment
+  cleanup stop being `void` / `.catch(console.error)` and become jobs.
+- Keys come from the message: `chat:notify` / `message:<id>`. The job is owed
+  once however many times the request runs.
+
+Left alone for now, with reasons: `autoReply`'s away state (the Elie path is
+fragile — see the Elie production-readiness notes) and `photoVariants`'
+`queueTail` (CPU-bound, and its fallback of building a variant on first view is
+already correct). Both are worth moving later, each on its own.
+
+## Stage 3 — the chat send outbox (PR after that)
+
+**The migration must land before the outbox ever drains**, or a retry of a send
+that actually succeeded posts the message twice.
+
+- `20261207_000117`: `messages.client_key` + a partial unique index. The send
+  route takes it, and on `23505` returns the existing row — the same move
+  `createNotification` already makes.
+- `client/lib/chat/outbox.ts`, on the IndexedDB already open in `chatCache.ts`:
+  ordered per conversation, backoff, drains on `online` and on load.
+- Text messages get optimistic rows through the existing
+  `optimisticMessages.ts` merge, which already keeps a row's React key and
+  local image when the server's copy arrives.
+- A failed row gets a retry tap. The composer's existing sending and failed
+  states carry it; nothing new appears in the UI.
+
+## Risks
+
+- **Double-send.** Stage 3's unique index is the only thing standing between a
+  retry and a duplicate message. It ships first, in its own migration.
+- **Poison jobs.** Bounded by `max_attempts`, then dead and counted on the
+  Overview, rather than retried forever.
+- **More than one instance.** Correctness comes from the claim, not the timer:
+  `scheduleJob`'s non-overlap guard is per process, `for update skip locked` is
+  not.
+- **Table growth.** Pruned weekly by the worker.
+- **A queue that is down.** `enqueue` never throws, so a broken queue degrades
+  to today's behaviour (the work is not done) instead of failing sends.
