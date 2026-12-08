@@ -32,7 +32,11 @@ import { usePresentValue } from '../lib/motion/usePresence';
 import { createEntranceTracker } from '../lib/chat/messageEntrance';
 import { prefersReducedMotion } from '../lib/motion/reducedMotion';
 import { messageCopyText, messageSummary, pastedImage, photoCaption } from '../lib/chat/messageActions';
-import { localUrls, mergeServerMessages, messageKey, reconcileThread, type OptimisticChatMessage } from '../lib/chat/optimisticMessages';
+import {
+  adoptOutboxMessage, localUrls, markOutboxFailed, mergeServerMessages, messageKey, reconcileThread,
+  type OptimisticChatMessage,
+} from '../lib/chat/optimisticMessages';
+import { addToOutbox, drainOutbox, outboxMessage, type OutboxEntry } from '../lib/chat/outbox';
 import { AttachmentThumb, ImagePreview, ListingCard, ListingEnquiryCard, PhotoAlbum, PhotoBubble, ReplyThumb, VoiceCard, type ViewerImage } from '../components/chat/MessageMedia';
 import { loadEnquiryListing } from '../lib/chat/listingEnquiry';
 import { ALBUM_MAX, addToSelection, albumAt, albumCaption, albumStatus } from '../lib/chat/photoAlbums';
@@ -58,8 +62,8 @@ import {
 } from '../lib/chat/thread';
 import {
   clearActiveFormatting, composerKeyAction, copyText, fileDestination, newAlbumId, optimisticUpload, pendingFileLabel,
-  postListingMessage, previewUrlFor, releasePreviewUrls, REPLY_COMMAND, saveAttachmentMessages, sendComposerMessage, uploadAttachment,
-  uploadContent,
+  postListingMessage, previewUrlFor, releasePreviewUrls, replyQuote, REPLY_COMMAND, saveAttachmentMessages,
+  sendComposerMessage, uploadAttachment, uploadContent,
 } from '../lib/chat/composer';
 import { awaitStylesheet, releaseStylesheet, stylesheetApplied } from '../lib/chat/chatsStylesheet';
 import { readStored, resolveSettings, writeStored } from '../lib/chat/chatSettings';
@@ -763,6 +767,46 @@ function ChatsView({ initialConversationId }: { initialConversationId?: string }
     setMessageMenu(null);
   }, [activeId]);
 
+  // Sends what the outbox is holding and keeps the thread, the cache and the
+  // inbox in step with it (lib/chat/outbox.ts). Runs after a send, when the
+  // browser comes back online, and once on open for anything a closed tab left.
+  const drainSends = useCallback(async () => {
+    const sender = userIdRef.current;
+    if (!sender) return;
+    await drainOutbox({
+      api,
+      userId: sender,
+      isOnline: typeof navigator === 'undefined' || navigator.onLine !== false,
+      onSent: (waiting, messages) => {
+        if (!messages.length) return;
+        if (mountedRef.current && activeIdRef.current === waiting.conversationId) {
+          setMessagesState((prev) => adoptOutboxMessage(prev, waiting.clientKey, messages));
+        }
+        messages.forEach((message) => { appendMessage(sender, waiting.conversationId, message).catch(() => {}); });
+        updateInboxConversation(sender, waiting.conversationId, { lastMessage: messages[messages.length - 1] }).catch(() => {});
+        bumpConversation(waiting.conversationId, messages[messages.length - 1]);
+      },
+      onFailed: (waiting) => {
+        if (!mountedRef.current) return;
+        setMessagesState((prev) => markOutboxFailed(prev, waiting.clientKey));
+        showStatusNote(waiting.lastError || 'Message not sent. Please try again.', 3500);
+      },
+    });
+    // `showStatusNote` is left out on purpose: it is rebuilt every render, and
+    // depending on it would re-arm the `online` listener below each time. It
+    // only sets state and timer refs, so the captured one behaves the same.
+  }, [api, bumpConversation]);
+
+  // Anything a previous visit could not send goes as soon as there is a
+  // connection, so a message typed offline is not lost to closing the tab.
+  useEffect(() => {
+    if (!userId) return;
+    void drainSends();
+    const onOnline = () => { void drainSends(); };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, [userId, drainSends]);
+
   // Send message handler
   const handleSendMessage = async (textToSend?: string) => {
     const content = (textToSend !== undefined ? textToSend : (desktopEditorRef.current?.innerHTML || composerText)).trim();
@@ -785,6 +829,37 @@ function ChatsView({ initialConversationId }: { initialConversationId?: string }
     const currentEnquiry = enquiry && enquiry.conversationId === activeId ? enquiry : null;
     const fileToSend = pendingFile;
     const textareaHadFocus = document.activeElement === mobileTextareaRef.current;
+
+    // A plain text message goes to the outbox first: it shows and the composer
+    // clears at once, and a poor connection or a closed tab no longer loses it
+    // (lib/chat/outbox.ts). Files keep their own upload path, and `@reply` is a
+    // command to Elie rather than a message to send.
+    const isReplyCommand = !currentReply && plainText.toLowerCase() === REPLY_COMMAND;
+    if (!fileToSend && !isReplyCommand && userId) {
+      const waiting: OutboxEntry = {
+        clientKey: crypto.randomUUID(),
+        userId,
+        conversationId,
+        content,
+        replyToMessageId: currentReply ? currentReply.id : undefined,
+        listingId: currentEnquiry ? currentEnquiry.listing.id : undefined,
+        createdAt: Date.now(),
+        attempts: 0,
+      };
+      const row = { ...outboxMessage(waiting, plainText), _optimistic: true, _clientKey: waiting.clientKey } as OptimisticChatMessage;
+      if (currentReply) row.reply_to_message = replyQuote(currentReply);
+      setMessagesState((prev) => [...prev, row]);
+      if (currentEnquiry) dropEnquiry();
+      setComposerText('');
+      resetDesktopComposer();
+      if (currentReply) setReplyTo(null);
+      if (textareaHadFocus) mobileTextareaRef.current?.focus();
+      setTimeout(() => scrollToBottom(true), 50);
+      await addToOutbox(waiting);
+      void drainSends();
+      return;
+    }
+
     try {
       const sent = await sendComposerMessage({
         conversationId,

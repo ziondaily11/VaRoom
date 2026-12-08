@@ -55,6 +55,9 @@ function readLegacyCachedProfile(userId: string): Profile | null {
       interested_categories: null,
       looking_timeline: null,
       verified: null,
+      // The legacy copy holds the identity only: everything above is unread
+      // here, so no page may read these nulls as a settled answer.
+      partial: true,
     };
   } catch {
     return null;

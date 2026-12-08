@@ -125,8 +125,20 @@ test('native Client Home crops photos to one shape, and keeps the skeleton and f
   assert.match(carouselStyles, /\.varoom-media-count \{[\s\S]*?right: calc\(100% - var\(--feed-slide-width\) \+ \.7rem\)/);
   assert.match(carouselStyles, /\.varoom-media-dots \{[\s\S]*?left: calc\(var\(--feed-slide-width\) \/ 2\)/);
   // The arrow that brings the next slide in is centred in the peek it points at.
-  assert.match(carouselStyles, /\.varoom-media-arrow\.next \{\s*right: max\(\.65rem, calc\(\(100% - var\(--feed-slide-width\) - var\(--feed-slide-gap\) - 34px\) \/ 2\)\)/);
-  assert.match(carouselStyles, /\.at-end \.varoom-media-arrow\.prev \{\s*left: max\(\.65rem,/);
+  // Each arrow sits at a margin of the stage, not centred in the peek: the
+  // control was easy to miss, so it moved out to the edge and got a bold glyph.
+  assert.match(carouselStyles, /\.varoom-media-arrow\.prev \{ left: \.65rem; \}/);
+  assert.match(carouselStyles, /\.varoom-media-arrow\.next \{ right: \.65rem; \}/);
+  assert.doesNotMatch(carouselStyles, /arrow\.next \{\s*right: max\(/);
+  assert.match(carouselStyles, /\.varoom-media-arrow \{[\s\S]*?font-weight: 800;/);
+  assert.match(carouselStyles, /\.varoom-media-arrow \{[\s\S]*?background: #fff;/);
+  // Scoped to the carousel, so a page's own element rule cannot out-rank them:
+  // Host Home sets background:none on every button in the feed, which left the
+  // disc and the unselected dots showing on hover alone.
+  assert.match(carouselStyles, /\.varoom-media-carousel \.varoom-media-arrow \{/);
+  assert.match(carouselStyles, /\.varoom-media-carousel \.varoom-media-arrow:hover \{/);
+  assert.match(carouselStyles, /\.varoom-media-carousel \.varoom-media-dots button \{/);
+  assert.match(carouselStyles, /\.varoom-media-carousel \.varoom-media-dots button\[aria-current="true"\] \{/);
   // Phones have no spare column, so they keep flush full-width slides and no peek.
   assert.match(carouselStyles, /\.varoom-media-carousel \{[\s\S]*?--feed-slide-gap: 0px;\s*--feed-slide-peek: 0;\s*--feed-slide-width: 100%;/);
   // A lone slide has nothing to peek at, so no empty strip is left beside it.
@@ -147,9 +159,11 @@ test('native Client Home crops photos to one shape, and keeps the skeleton and f
   assert.doesNotMatch(source, /mediaAmbient|calculateMediaFrames|safeCssUrl/);
   assert.doesNotMatch(styles, /mediaAmbient|blur\(24px\)/);
 
-  // A video still keeps its own shape — cropping a portrait video loses most of it.
-  assert.match(source, /function videoFrame\(/);
-  assert.match(source, /Math\.min\(560, available \* 1\.6\) : 460/);
+  // No feed media is measured any more: photos and videos alike take a slide
+  // of the carousel's 4:5 stage, and a video's own shape decides whether it is
+  // cropped to that slide or shown whole (lib/discover/feedMedia.ts).
+  assert.doesNotMatch(source, /videoFrame|resolveVideoFrameSize|ResizeObserver/);
+  assert.doesNotMatch(styles, /\.videoStage/);
 
   assert.match(carouselSource, /className="varoom-media-skeleton"/);
   assert.match(carouselSource, /className="varoom-media-unavailable"/);
@@ -164,7 +178,8 @@ test('native Client Home cards retain the approved middle-feed composition', () 
   assert.match(source, /function ListingCard\(/);
   assert.match(source, /className=\{styles\.cardBody\}/);
   assert.match(source, /className=\{styles\.caption\}/);
-  assert.match(source, /className=\{styles\.actions\}/);
+  // The row is a component now, so the card and the preview share one copy.
+  assert.match(source, /className=\{`\$\{styles\.actions\}\$\{preview \? ` \$\{styles\.lightboxActions\}` : ''\}`\}/);
   assert.match(styles, /\.card \{[\s\S]*?gap: 0\.65rem;[\s\S]*?padding: 0\.7rem 0/);
   assert.match(styles, /\.avatar \{[\s\S]*?width: 34px;[\s\S]*?height: 34px/);
   assert.match(styles, /\.caption \{[\s\S]*?font-size: 0\.87rem;[\s\S]*?-webkit-line-clamp: 2/);

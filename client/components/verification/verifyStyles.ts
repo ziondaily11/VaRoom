@@ -6,7 +6,7 @@ export const VERIFY_STYLES = `
     --red:#C41E3A; --red-deep:#8F1229; --ink:#0F1419; --muted:#536471; --line:#CFD9DE; --line-soft:#E1E8ED;
     --surface:#F7F9F9; --field:#FFFFFF; --soft-red:rgba(196,30,58,.08);
     max-width:680px; margin:0 auto; padding:2.5rem 1.25rem 4rem; color:var(--ink);
-    font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-family:var(--font-body);
   }
   html[data-theme="dark"] .verify-page{
     --ink:#E7E9EA; --muted:#71767b; --line:#2f3336; --line-soft:#202327; --surface:#0d0d0d; --field:#000000; --soft-red:rgba(237,35,71,.12);

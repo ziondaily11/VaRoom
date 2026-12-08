@@ -5,7 +5,6 @@
 export const MAP_STYLES = `
   .map-page {
     --red:#C41E3A; --ink:#24211E; --paper:var(--va-light); --line:#E4E1DA;
-    --font-brand:'Fraunces', serif;
     display:flex; flex-direction:column; height:100vh; height:100dvh; background:var(--paper); color:var(--ink);
   }
   [data-theme="dark"] .map-page { --paper:#000000; --ink:#E7E9EA; --line:rgba(255,255,255,.12); }

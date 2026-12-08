@@ -30,6 +30,8 @@ const createSupportInboundRoutes = require('./routes/supportInboundRoutes');
 const supportInbox = require('./lib/supportInbox');
 const adminMoney = require('./lib/adminMoney');
 const { scheduleJob } = require('./lib/jobHealth');
+const jobQueue = require('./lib/jobQueue');
+const { registerChatJobs } = require('./lib/chatJobs');
 const { refreshPostedDates } = require('./lib/listingLive');
 const { runFullCleanup } = require('./lib/videoCleanup');
 const { drainVideoQueue } = require('./lib/videoFinalization');
@@ -892,6 +894,13 @@ scheduleJob('Video finalization', { first: 15 * 1000, every: 30 * 1000 },
 
 // Unused video and media cleanup: once at start, then every VIDEO_CLEANUP_INTERVAL_HOURS.
 scheduleJob('Media cleanup', { first: 0, every: VIDEO_CLEANUP_INTERVAL_MS }, () => runFullCleanup());
+
+// Queued work a request handed over instead of waiting for it or losing it
+// (lib/jobQueue.js): claimed with a lease, retried with a backoff, and dead
+// after its attempts, where GET /admin/health counts it.
+registerChatJobs(jobQueue, supabaseAdmin, require('./lib/mediaStorageService'));
+scheduleJob('Queued jobs', { first: 20 * 1000, every: 15 * 1000 },
+  () => jobQueue.runDueJobs(supabaseAdmin), jobQueue.describeRun);
 
 app.listen(PORT, () => {
   console.log(`VaRoom server listening on port ${PORT}`);

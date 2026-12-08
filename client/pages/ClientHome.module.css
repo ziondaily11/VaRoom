@@ -7,7 +7,7 @@
   min-height: 0;
   overflow: hidden;
   color: var(--ink, #0f1419);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-family: var(--font-body);
   -webkit-font-smoothing: antialiased;
   /* Apple-style surface tokens for this page (dark values at the end of the file). */
   --home-fill: rgba(118, 118, 128, 0.12);
@@ -638,8 +638,7 @@
   pointer-events: none;
 }
 
-.mediaLoading::before,
-.videoLoadingOverlay::after {
+.mediaLoading::before {
   flex: none;
   width: 36px;
   height: 36px;
@@ -653,34 +652,6 @@
 .carouselStage {
   max-width: calc(100% - 8px);
   margin: 0 0 0.55rem 8px;
-}
-
-.photoUnavailable {
-  position: relative;
-  z-index: 2;
-  display: grid;
-  width: 100%;
-  height: 100%;
-  place-items: center;
-  background: var(--media-stage-fill, #f7f9f9);
-  color: var(--muted, #536471);
-  font-size: 0.82rem;
-}
-
-.previous {
-  left: 0.65rem;
-}
-
-.next {
-  right: 0.65rem;
-}
-
-/* Centred in the peek, so it points at the slide it brings in instead of
-   sitting on the photo. Phones have no peek, so it stays inside the slide. */
-@media (min-width: 861px) {
-  .next {
-    right: max(0.65rem, calc((100% - var(--feed-slide-width) - var(--feed-slide-gap) - 34px) / 2));
-  }
 }
 
 .mediaLoading,
@@ -719,46 +690,6 @@
 .mediaUnavailable {
   color: var(--muted, #536471);
   font-size: 0.82rem;
-}
-
-.videoStage {
-  display: flex;
-  justify-content: center;
-  background: #000;
-}
-
-/* A listing whose only media is a video keeps the video's own shape: the stage
-   is sized to it and the shared player fills the stage. (A video alongside
-   photos takes a carousel slide instead, which the carousel's own stylesheet
-   sizes.) */
-.videoStage :global(.varoom-video-player) {
-  width: 100%;
-  height: 100%;
-}
-
-.videoStage :global(.varoom-video-player) video {
-  position: relative;
-  z-index: 1;
-  display: block;
-  width: 100%;
-  height: 100%;
-  background: transparent;
-  object-fit: contain;
-}
-
-/* Covers the video until it can play: white in light mode, black in dark mode (as on Host Home). */
-.videoLoadingOverlay {
-  position: absolute;
-  z-index: 2;
-  display: grid;
-  place-items: center;
-  background: var(--va-light);
-  inset: 0;
-  pointer-events: none;
-}
-
-:global(html[data-theme="dark"]) .videoLoadingOverlay {
-  background: #000;
 }
 
 .actions {
@@ -1176,15 +1107,48 @@
 
 .lightboxCounter {
   position: absolute;
-  bottom: 1.4rem;
-  left: 50%;
+  top: 1.35rem;
+  left: 1.2rem;
   padding: 0.35rem 0.9rem;
-  transform: translateX(-50%);
   border-radius: 100px;
   background: rgba(255, 255, 255, 0.12);
   color: #fff;
   font-size: 0.82rem;
   font-weight: 600;
+}
+
+/* The preview carries the card's own Book, Chat, Like and Save (the same
+   .action children), floated over the backdrop as one glass bar. The counter
+   sits top left so the two never meet. */
+.lightboxActions {
+  position: absolute;
+  bottom: 1.1rem;
+  left: 50%;
+  display: flex;
+  max-width: calc(100vw - 1.6rem);
+  padding: 0.25rem 0.4rem;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.lightboxActions .action {
+  padding: 0.45rem 0.7rem;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 0.8rem;
+}
+
+.lightboxActions .action:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+}
+
+.lightboxActions .likeAction,
+.lightboxActions .saved {
+  margin-left: 0;
+  color: #fff;
 }
 
 @media (max-width: 1360px) {

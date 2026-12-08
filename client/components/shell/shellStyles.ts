@@ -9,10 +9,17 @@ export const HOST_SHELL_STYLES = `
     --layout-bg: var(--va-light);
     --layout-ink: #0F1419;
     --layout-muted: #536471;
+    /* The line between columns. Darker than --layout-line, which is a hairline
+       for rules inside a panel and disappears against the page. */
+    --layout-rule: #CFD9DE;
     --layout-line: #EFF3F4;
     --layout-line-soft: #EFF3F4;
     --layout-control-hover: #EFEDE8;
     --layout-control-active: #E9E7E2;
+    /* The solid button: ink on paper, paper on ink -- the same pair as the
+       "List a new space" button in Host Home's top bar. */
+    --layout-strong: #0F1419;
+    --layout-strong-text: #FFFFFF;
     --layout-popover-bg: var(--va-light);
     --layout-popover-border: rgba(0, 0, 0, 0.08);
     --layout-popover-shadow: 0 16px 48px -8px rgba(0, 0, 0, 0.15);
@@ -24,17 +31,20 @@ export const HOST_SHELL_STYLES = `
     overflow: hidden;
     background: var(--paper, var(--layout-bg));
     color: var(--ink, var(--layout-ink));
-    font-family: var(--font-body, 'Helvetica Neue', Arial, sans-serif);
+    font-family: var(--font-body);
   }
 
   html[data-theme="dark"] .host-app-layout {
     --layout-bg: #000000;
     --layout-ink: #FFFFFF;
     --layout-muted: #71767b;
+    --layout-rule: #2f3336;
     --layout-line: #2f3336;
     --layout-line-soft: #202327;
     --layout-control-hover: rgba(239, 243, 244, 0.1);
     --layout-control-active: rgba(239, 243, 244, 0.15);
+    --layout-strong: #EFF3F4;
+    --layout-strong-text: #0F1419;
     --layout-popover-bg: #000000;
     --layout-popover-border: #2f3336;
     --layout-popover-shadow: 0 16px 48px -8px rgba(0, 0, 0, 0.85);
@@ -56,7 +66,9 @@ export const HOST_SHELL_STYLES = `
     flex-shrink: 0;
     background: var(--paper, var(--layout-bg));
     border: none;
-    border-right: 1px solid var(--line, var(--layout-line));
+    /* A visible edge between the sidebar and the page beside it. --layout-line
+       is near-white on paper, which left the two columns running together. */
+    border-right: 1px solid var(--layout-rule, #CFD9DE);
     border-radius: 0;
     box-shadow: none;
     margin: 0;
@@ -91,7 +103,7 @@ export const HOST_SHELL_STYLES = `
 
   .host-app-layout .nav-item {
     position: relative; display: flex; align-items: center; gap: 1rem;
-    padding: .65rem .95rem; border-radius: 9999px;
+    padding: .65rem .95rem; border-radius: 12px;
     font-size: 1rem; font-weight: 500; color: var(--ink, var(--layout-ink));
     cursor: pointer; transition: background .15s ease, color .15s ease;
     text-decoration: none; border: none; background: transparent; width: 100%; box-sizing: border-box; text-align: left;
@@ -122,15 +134,14 @@ export const HOST_SHELL_STYLES = `
 
   .host-app-layout .list-space-btn {
     display: flex; align-items: center; justify-content: center; gap: .5rem;
-    background: var(--red, #C41E3A) !important; color: #ffffff !important;
-    border: none !important; border-radius: 9999px !important;
+    background: var(--layout-strong, #0F1419) !important; color: var(--layout-strong-text, #FFFFFF) !important;
+    border: none !important; border-radius: 12px !important;
     padding: .75rem 1rem !important; font-size: .95rem !important; font-weight: 700 !important;
     width: 100%; box-sizing: border-box; text-decoration: none;
-    box-shadow: 0 4px 14px rgba(196, 30, 58, .25);
     margin: .35rem 0;
-    transition: background .18s ease, transform .15s ease;
+    transition: opacity .18s ease, transform .15s ease;
   }
-  .host-app-layout .list-space-btn:hover { background: var(--red-deep, #8F1229) !important; color: #ffffff !important; }
+  .host-app-layout .list-space-btn:hover { opacity: .9; transform: translateY(-1px); }
   /* On the listing wizard: a ring shows where you are. */
   .host-app-layout .list-space-btn.active { box-shadow: 0 0 0 2px var(--shell-bg, #fff), 0 0 0 4px var(--red, #C41E3A); }
 
@@ -347,7 +358,7 @@ export const CLIENT_SHELL_STYLES = `
     overflow: hidden;
     background: var(--paper, var(--layout-bg));
     color: var(--ink, var(--layout-ink));
-    font-family: var(--font-body, 'Helvetica Neue', Arial, sans-serif);
+    font-family: var(--font-body);
   }
 
   .client-app-layout.client-home-layout {
@@ -373,7 +384,7 @@ export const CLIENT_SHELL_STYLES = `
     --client-rail-outline: #C9C5BD;
     --media-stage-fill: #F7F9F9;
     --font-brand: 'Fraunces', serif;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-family: var(--font-body);
   }
 
   html[data-theme="light"] .client-app-layout.client-home-layout {

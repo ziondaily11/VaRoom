@@ -213,14 +213,6 @@ export const VIDEO_PLAYER_STYLES = `
   opacity: 0;
 }
 
-.card-video .varoom-video-player {
-  height: clamp(220px, 30vw, 420px);
-}
-
-.card-video.single .varoom-video-player {
-  height: clamp(260px, 42vw, 540px);
-}
-
 .listing-thumb .varoom-video-player {
   height: 100%;
 }

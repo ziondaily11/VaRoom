@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import Head from 'next/head';
+import BrandFont from '../BrandFont';
 import { useAuth } from '../../lib/auth/AuthProvider';
 import { getSupabaseClient } from '../../lib/supabase/client';
 import HostSidebar from './HostSidebar';
@@ -8,7 +8,6 @@ import AddAccountNotice from './AddAccountNotice';
 import WorkspaceBanner from './WorkspaceBanner';
 import { isShellSettled, shellFrame, shellState, type ShellVariant } from '../../lib/shell/appShell';
 import { CLIENT_SHELL_STYLES, HOST_SHELL_STYLES, PENDING_SHELL_STYLES, RAIL_STYLES, SIDEBAR_EXTRA_STYLES } from './shellStyles';
-import { BRAND_FONT_HREF } from '../../lib/brandFont';
 
 export type { ShellVariant };
 
@@ -73,11 +72,7 @@ export default function AppShell({ variant, className = '', rail = false, childr
 
   return (
     <div className={shellClass} data-app-shell={key} data-shell-state={shellState(variant, settled)}>
-      <Head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" key="brand-font-preconnect" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" key="brand-font-preconnect-static" />
-        <link rel="stylesheet" href={BRAND_FONT_HREF} key="brand-font" />
-      </Head>
+      <BrandFont />
       <style dangerouslySetInnerHTML={{ __html: styles }} />
       {variant === 'host' ? <HostSidebar rail={isRail} /> : variant === 'client' ? <ClientSidebar rail={isRail} /> : null}
       <main className={content.className} id={content.id}>

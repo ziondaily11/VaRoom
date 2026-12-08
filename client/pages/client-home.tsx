@@ -45,14 +45,13 @@ import {
   discoverVideoMetadata,
   loadCompatibilityVideoMetadata,
   markVideoStates,
-  resolveVideoFrameSize,
   settleVideoBatches,
   toListingVideo,
   videoSlide,
 } from '../lib/clientHome/video';
 
 interface LikeSummary { listing_id: string; like_count: number | string | null; liked_by_current_user: boolean | null }
-import { fetchClientHomeVideoMetadata, resolveClientHomePlayback } from '../lib/clientHomeVideoMetadataCache';
+import { fetchClientHomeVideoMetadata, readClientHomeVideoMetadata, resolveClientHomePlayback } from '../lib/clientHomeVideoMetadataCache';
 import { startListingChat } from '../lib/chat/startChat';
 import { useFeedScrollRoot, useFeedWindow, useLoadMore } from '../lib/discover/feedWindow';
 import { pageAfter, postedAt, type FeedCursorRow } from '../lib/discover/feedCursor';
@@ -127,21 +126,6 @@ function avatarPhoto(path?: string | null) {
   return /^https?:\/\//i.test(path) ? path : photoUrl('avatars', path, 192);
 }
 
-/**
- * The video stage's frame. Photos are cropped to one ratio by CSS, but a
- * video keeps its own shape: a portrait phone video cropped to a landscape
- * frame loses most of itself. Capped at 460px tall (560px, or 1.6x the
- * width, on phones); an unknown size falls back to 4:3.
- */
-function videoFrame(width: number, height: number, availableWidth: number, mobile: boolean) {
-  const available = Math.max(1, availableWidth);
-  const known = width > 0 && height > 0;
-  const ratio = known ? width / height : 4 / 3;
-  const maxHeight = mobile ? Math.min(560, available * 1.6) : 460;
-  const fitted = Math.min(maxHeight, (known ? available : Math.min(available, 414)) / ratio);
-  return { width: Math.round(Math.min(available, fitted * ratio)), height: Math.round(fitted) };
-}
-
 function timeAgo(value?: string) {
   const diff = value ? Date.now() - new Date(value).getTime() : 0;
   const minutes = Math.floor(diff / 60000);
@@ -175,6 +159,7 @@ function Gallery({
   videoLoading,
   videoUnavailable,
   videoDetails,
+  refreshVideo,
   open,
 }: {
   listing: Listing;
@@ -185,36 +170,17 @@ function Gallery({
   videoUnavailable: boolean;
   /** The host and caption the phone viewer repeats beside the video. */
   videoDetails: VideoDetails;
+  /** A fresh playback URL for the player's Retry (playback URLs expire). */
+  refreshVideo: () => Promise<string | null>;
   open: (urls: string[], index: number) => void;
 }) {
   const media = useMemo(
     () => (listing.listing_photos || []).map((photo) => ({ url: listingPhoto(photo.storage_path) })).filter((photo) => photo.url),
     [listing.listing_photos],
   );
-  const [availableWidth, setAvailableWidth] = useState(406);
-  const [mobile, setMobile] = useState(false);
-  const stage = useRef<HTMLDivElement>(null);
   // The same player Host Home uses, rather than the browser's own controls:
   // one video everywhere, with VaRoom's chrome, its retry and its viewer.
   const { Player, failed: playerFailed } = useVideoPlayer();
-
-  // Only a lone video still needs the stage measured; the carousel is sized by CSS.
-  useEffect(() => {
-    const parent = stage.current?.parentElement;
-    if (!parent || !video || media.length > 0) return;
-    const updateSize = () => {
-      setAvailableWidth(Math.max(1, parent.clientWidth - 8));
-      setMobile(window.matchMedia('(max-width: 860px)').matches);
-    };
-    updateSize();
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(updateSize);
-    observer?.observe(parent);
-    window.addEventListener('resize', updateSize, { passive: true });
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener('resize', updateSize);
-    };
-  }, [video, media.length]);
 
   const urls = media.map((photo) => photo.url);
 
@@ -223,8 +189,8 @@ function Gallery({
      its own borrows the listing's first photo rather than showing black. */
   const videoNode = (playable: boolean) => {
     if (!video) return null;
-    if (playerFailed) return <div className={styles.photoUnavailable} role="status">Video unavailable</div>;
-    if (!Player) return <span className={styles.videoLoadingOverlay} role="status" aria-label="Loading video" />;
+    if (playerFailed) return <div className="varoom-media-unavailable" role="status">Video unavailable</div>;
+    if (!Player) return <div className="varoom-media-skeleton" role="status" aria-label="Loading video" />;
     return (
       <Player
         src={video.url}
@@ -235,26 +201,16 @@ function Gallery({
         playable={playable}
         listingId={listing.id}
         details={videoDetails}
+        refreshSrc={refreshVideo}
         retainKey={listing.id}
       />
     );
   };
 
-  if (video && media.length === 0) {
-    const { width: videoWidth, height: videoHeight, hasDimensions } = resolveVideoFrameSize(video, null);
-    const frame = videoFrame(videoWidth, videoHeight, availableWidth, mobile);
-    return (
-      <div
-        ref={stage}
-        className={`${styles.mediaStage} ${styles.videoStage}`}
-        style={{ width: frame.width, height: hasDimensions ? frame.height : undefined }}
-      >
-        {videoNode(true)}
-      </div>
-    );
-  }
-
-  if (media.length === 0) {
+  // A listing whose only media is a video still renders through the carousel,
+  // on the same 4:5 slide: one video is cropped or shown whole by its shape
+  // alone (videoCropFits), never by how many photos happen to sit beside it.
+  if (media.length === 0 && !video) {
     if (videoLoading) return <div className={`${styles.mediaStage} ${styles.mediaLoading}`} role="status" aria-label="Loading listing media" />;
     if (videoUnavailable) return <div className={`${styles.mediaStage} ${styles.mediaUnavailable}`} role="status">Video unavailable</div>;
     return <div className={`${styles.mediaStage} ${styles.mediaEmpty}`} role="img" aria-label="No media available for this listing" />;
@@ -268,8 +224,55 @@ function Gallery({
       alt={listing.title || 'Listing'}
       priority={priority}
       listingId={listing.id}
-      onOpenPhoto={(photoIndex) => open(urls, photoIndex)}
+      onOpenPhoto={media.length > 0 ? (photoIndex) => open(urls, photoIndex) : undefined}
     />
+  );
+}
+
+/* Book, Chat, Like and Save. The card carries them under the gallery and the
+   photo preview carries the same four over its backdrop, so one definition
+   serves both and they can never drift apart. */
+function ListingActions({ listing, ownListing, unavailable, like, saved, onLike, onSave, onChat, preview }: {
+  listing: Listing;
+  ownListing: boolean;
+  unavailable: boolean;
+  like: Like;
+  saved: boolean;
+  onLike: () => void;
+  onSave: () => void;
+  onChat: () => void;
+  /** In the full-screen preview the row floats over the dim backdrop. */
+  preview?: boolean;
+}) {
+  return (
+    <div className={`${styles.actions}${preview ? ` ${styles.lightboxActions}` : ''}`}>
+      {ownListing || unavailable
+        ? <span className={`${styles.action} ${styles.disabledAction}`} title={ownListing ? 'This is your listing' : 'This listing is not available'}><CalendarIcon />{listingAction(listing)}</span>
+        : <Link className={styles.action} href={`/booking?listing=${encodeURIComponent(listing.id)}`}><CalendarIcon />{listingAction(listing)}</Link>}
+      {ownListing
+        ? <span className={`${styles.action} ${styles.disabledAction}`} title="This is your listing"><ChatIcon />Chat</span>
+        : <button type="button" className={styles.action} onClick={onChat}><ChatIcon />Chat</button>}
+      <button
+        type="button"
+        className={`${styles.action} ${styles.likeAction}`}
+        data-listing-id={listing.id}
+        aria-label={like.unavailable ? 'Like status unavailable' : like.liked ? 'Unlike listing' : 'Like listing'}
+        aria-pressed={like.unavailable ? undefined : like.liked}
+        title={like.unavailable ? 'Like information is temporarily unavailable' : undefined}
+        disabled={like.loading || like.unavailable}
+        onClick={onLike}
+      >
+        <HeartIcon filled={like.liked} />{like.unavailable ? '—' : like.count}
+      </button>
+      <button
+        type="button"
+        className={`${styles.action} ${styles.saveAction} ${saved ? styles.saved : ''}`}
+        aria-pressed={saved}
+        onClick={onSave}
+      >
+        <BookmarkIcon filled={saved} />{saved ? 'Saved' : 'Save'}
+      </button>
+    </div>
   );
 }
 
@@ -282,6 +285,7 @@ function ListingCard({
   video,
   videoLoading,
   videoUnavailable,
+  refreshVideo,
   onSave,
   onLike,
   onChat,
@@ -296,6 +300,7 @@ function ListingCard({
   video?: Video;
   videoLoading: boolean;
   videoUnavailable: boolean;
+  refreshVideo: () => Promise<string | null>;
   onSave: () => void;
   onLike: () => void;
   onChat: () => void;
@@ -377,36 +382,19 @@ function ListingCard({
             avatarUrl: hostAvatar,
             caption: listing.description || listing.title,
           }}
+          refreshVideo={refreshVideo}
           open={onOpenLightbox}
         />
-        <div className={styles.actions}>
-          {ownListing || unavailable
-            ? <span className={`${styles.action} ${styles.disabledAction}`} title={ownListing ? 'This is your listing' : 'This listing is not available'}><CalendarIcon />{listingAction(listing)}</span>
-            : <Link className={styles.action} href={`/booking?listing=${encodeURIComponent(listing.id)}`}><CalendarIcon />{listingAction(listing)}</Link>}
-          {ownListing
-            ? <span className={`${styles.action} ${styles.disabledAction}`} title="This is your listing"><ChatIcon />Chat</span>
-            : <button type="button" className={styles.action} onClick={onChat}><ChatIcon />Chat</button>}
-          <button
-            type="button"
-            className={`${styles.action} ${styles.likeAction}`}
-            data-listing-id={listing.id}
-            aria-label={like.unavailable ? 'Like status unavailable' : like.liked ? 'Unlike listing' : 'Like listing'}
-            aria-pressed={like.unavailable ? undefined : like.liked}
-            title={like.unavailable ? 'Like information is temporarily unavailable' : undefined}
-            disabled={like.loading || like.unavailable}
-            onClick={onLike}
-          >
-            <HeartIcon filled={like.liked} />{like.unavailable ? '—' : like.count}
-          </button>
-          <button
-            type="button"
-            className={`${styles.action} ${styles.saveAction} ${saved ? styles.saved : ''}`}
-            aria-pressed={saved}
-            onClick={onSave}
-          >
-            <BookmarkIcon filled={saved} />{saved ? 'Saved' : 'Save'}
-          </button>
-        </div>
+        <ListingActions
+          listing={listing}
+          ownListing={ownListing}
+          unavailable={Boolean(unavailable)}
+          like={like}
+          saved={saved}
+          onLike={onLike}
+          onSave={onSave}
+          onChat={onChat}
+        />
       </div>
     </article>
   );
@@ -515,7 +503,7 @@ export default function ClientHome() {
   const [reportDetails, setReportDetails] = useState('');
   const [reportMessage, setReportMessage] = useState('');
   const [submittingReport, setSubmittingReport] = useState(false);
-  const [lightbox, setLightbox] = useState<{ urls: string[]; index: number } | null>(null);
+  const [lightbox, setLightbox] = useState<{ urls: string[]; index: number; listingId: string } | null>(null);
   const [toastMessage, setToastMessage] = useState('');
 
   const showToast = (message: string) => {
@@ -748,6 +736,10 @@ export default function ClientHome() {
     view, ready, feedReady, key, loadedFeedKey, loading, error, items,
   });
 
+  /* The preview's controls read the live listing, so liking or saving inside
+     the preview and on its card are the same act. */
+  const lightboxListing = lightbox ? visibleItems.find((item) => item.id === lightbox.listingId) : undefined;
+
   // Resolves false when the page could not be loaded (the next-page trigger retries).
   const loadFeed = useCallback(async (nextPage = false): Promise<boolean> => {
     if (!cache.current || !canLoadClientHomeFeed({
@@ -947,6 +939,34 @@ export default function ClientHome() {
       }
     }, 60);
   }, [videoStates, videos]);
+
+  /* The player's Retry needs a playback URL it does not already hold: these
+     expire, so reloading the same one fails the same way. The listing's media
+     id is in the metadata cache, so this costs one request and no discovery. */
+  const refreshVideo = useCallback((listingId: string) => async (): Promise<string | null> => {
+    const accountId = resolvedSessionUserId.current;
+    if (!accountId) return null;
+    const stored = readClientHomeVideoMetadata(getSessionStorageSafe(), accountId, [listingId])[listingId];
+    if (!stored?.mediaId) return null;
+    try {
+      const client = getSupabaseClient();
+      if (!client) throw new Error('Supabase client is unavailable.');
+      const sessionResult = await client.auth.getSession();
+      const session = sessionResult.data.session;
+      if (!session || session.user?.id !== accountId) return null;
+      const response = await fetch(`/api/media/${encodeURIComponent(stored.mediaId)}/playback`, {
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      });
+      if (!response.ok) throw new Error(`Video playback lookup returned ${response.status}.`);
+      const video = toListingVideo(await response.json(), stored);
+      if (resolvedSessionUserId.current !== accountId) return null;
+      setVideos((current) => ({ ...current, [listingId]: video }));
+      return video.url;
+    } catch (refreshError) {
+      console.error(`Video playback for listing ${listingId} could not be refreshed:`, refreshError);
+      return null;
+    }
+  }, []);
 
   // The feed window (lib/discover/feedWindow.ts): one observer on the cards
   // keeps only those near the screen mounted, and asks for a card's video as
@@ -1282,6 +1302,7 @@ export default function ClientHome() {
                 video={videos[listing.id]}
                 videoLoading={!videoStates[listing.id] || videoStates[listing.id] === 'loading'}
                 videoUnavailable={videoStates[listing.id] === 'unavailable'}
+                refreshVideo={refreshVideo(listing.id)}
                 onSave={() => { void onSave(listing.id); }}
                 onLike={() => { void onLike(listing.id); }}
                 onChat={() => { void onChat(listing); }}
@@ -1291,7 +1312,7 @@ export default function ClientHome() {
                   setReportDetails('');
                   setReportMessage('');
                 }}
-                onOpenLightbox={(urls, photoIndex) => setLightbox({ urls, index: photoIndex })}
+                onOpenLightbox={(urls, photoIndex) => setLightbox({ urls, index: photoIndex, listingId: listing.id })}
               />
               </>}
             </div>
@@ -1357,7 +1378,25 @@ export default function ClientHome() {
           onSubmit={() => { void submitReport(); }}
         />
       )}
-      {lightbox && <Lightbox value={lightbox} close={() => setLightbox(null)} />}
+      {lightbox && (
+        <Lightbox
+          value={lightbox}
+          close={() => setLightbox(null)}
+          actions={lightboxListing && (
+            <ListingActions
+              listing={lightboxListing}
+              ownListing={lightboxListing.host_id === user?.id}
+              unavailable={Boolean(lightboxListing.availability_status && lightboxListing.availability_status !== 'available')}
+              like={likes[lightboxListing.id] || { liked: false, count: 0 }}
+              saved={saved.has(lightboxListing.id)}
+              onLike={() => { void onLike(lightboxListing.id); }}
+              onSave={() => { void onSave(lightboxListing.id); }}
+              onChat={() => { void onChat(lightboxListing); }}
+              preview
+            />
+          )}
+        />
+      )}
     </>
   );
 }

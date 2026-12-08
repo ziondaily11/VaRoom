@@ -8,9 +8,6 @@ export const HOST_HOME_STYLES = `
     --red:#C41E3A; --red-deep:#8F1229; --white:var(--va-light); --ink:#0F1419; --paper:var(--va-light);
     --surface-card:#F7F9F9;
     --muted:#536471;
-    --font-display:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    --font-body:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    --font-brand:'Fraunces', serif;
     --glass-bg:rgba(255,255,255,.85);
     --glass-border:rgba(0,0,0,.08);
     --glass-shadow:0 24px 55px rgba(0,0,0,.08);
@@ -556,7 +553,6 @@ export const HOST_HOME_STYLES = `
     max-height:calc(100vh - 16px); max-width:calc(100vw - 16px);
     overflow-y:auto; overscroll-behavior:contain;
   }
-  .host-home-page .card-video .varoom-video-player{ z-index:1; }
   .host-home-page .card-menu-item{
     display:block; width:100%; text-align:left; padding:.6rem .8rem; border-radius:8px;
     font-size:.85rem; font-weight:500; color:var(--ink); background:none; border:none; cursor:pointer;
@@ -638,22 +634,6 @@ export const HOST_HOME_STYLES = `
     max-width:calc(100% - var(--discover-content-inset)); margin-bottom:.65rem;
   }
   .host-home-page .varoom-media-carousel{ margin-bottom:.65rem; }
-  /* Inside a slide the stage already holds the inset, so the video wrapper
-     fills the slide. Without this the feed's own .card-video rule keeps its
-     left inset there and the video sits off to one side of its box. */
-  .host-home-page #feed-list.discover-media-feed .varoom-media-slide .card-video{
-    width:100%; max-width:none; height:100%; margin:0;
-    border:0; border-radius:inherit; background:transparent;
-  }
-  /* The slide draws the frame, so the wrapper does not draw a second one. */
-  .host-home-page #feed-list.discover-media-feed .varoom-media-slide .card-video::after{ display:none; }
-  .host-home-page #feed-list.discover-media-feed .varoom-media-slide .card-video .varoom-video-player,
-  .host-home-page #feed-list.discover-media-feed .varoom-media-slide .card-video .varoom-video-player > video{
-    width:100%; height:100%; object-fit:var(--feed-video-fit, contain); background:transparent;
-  }
-  .host-home-page .card-video{ position:relative; border-radius:12px; border:1px solid var(--line); overflow:hidden; margin-bottom:.65rem; background:#000; }
-  .host-home-page .card-video video{ display:block; width:100%; height:clamp(200px, 30vw, 360px); object-fit:cover; background:#000; }
-  .host-home-page .card-video.single video{ height:clamp(240px, 36vw, 440px); }
   .host-home-page .host-video-upload{ margin:0 0 .75rem; }
   .host-home-page .host-video-upload-btn{
     display:inline-flex; align-items:center; gap:.5rem; padding:.5rem .8rem; border-radius:999px;
@@ -672,39 +652,17 @@ export const HOST_HOME_STYLES = `
   .host-home-page .card-media-loading{ background:var(--va-light); }
   @keyframes discover-media-spin{ to{ transform:rotate(360deg); } }
 
-  /* Discover photos are cropped to one shape, so the feed keeps a steady
-     rhythm; a video keeps its own proportions and is sized by sizeVideoStage
-     (lib/hostHome/mediaStage.ts). The crop is set in one place, below. */
+  /* Discover media are cropped to one shape, so the feed keeps a steady
+     rhythm. Photos and videos alike take a slide of that stage, and the crop
+     is set in one place: components/media/mediaCarouselStyles.ts. */
   .host-home-page #feed-list.discover-media-feed .card{ --discover-content-inset:56px; }
   .host-home-page #feed-list.discover-media-feed .card-caption{ margin-left:var(--discover-content-inset); }
-  .host-home-page #feed-list.discover-media-feed .card-video{
-    max-width:calc(100% - var(--discover-content-inset)); margin-left:var(--discover-content-inset); margin-right:auto;
-    position:relative; overflow:hidden; border:0; border-radius:12px; background:#000;
-  }
-  .host-home-page #feed-list.discover-media-feed .card-video{
-    width:var(--discover-media-width, calc(100% - var(--discover-content-inset))); height:var(--discover-media-height, auto);
-  }
-  .host-home-page #feed-list.discover-media-feed .card-video::after{ content:''; position:absolute; inset:0; z-index:4; border:1px solid var(--line); border-radius:inherit; pointer-events:none; }
-  .host-home-page .card-media-loading::before,
-  .host-home-page .media-loading-indicator::after{
+  .host-home-page .card-media-loading::before{
     content:''; width:36px; height:36px; flex:none; border:0; border-radius:0;
     background:var(--varoom-spinner) center / contain no-repeat;
     animation:discover-media-spin .8s steps(8) infinite;
   }
-  .host-home-page .media-loading-indicator{ position:absolute; inset:0; z-index:2; display:flex; align-items:center; justify-content:center; background:var(--va-light); }
-  html[data-theme="dark"] .host-home-page .card-media-loading,
-  html[data-theme="dark"] .host-home-page .media-loading-indicator{ background:#000; }
-  .host-home-page .card-video.is-loaded .media-loading-indicator,
-  .host-home-page .card-video.is-failed .media-loading-indicator{ display:none; }
-  .host-home-page .card-video.is-autoplay-blocked .media-loading-indicator{ display:none; pointer-events:none; }
-  .host-home-page #feed-list.discover-media-feed .card-video{ height:auto; background:transparent; }
-  .host-home-page #feed-list.discover-media-feed .card-video video,
-  .host-home-page #feed-list.discover-media-feed .card-video .varoom-video-player,
-  .host-home-page #feed-list.discover-media-feed .card-video .varoom-video-player > video{
-    display:block; width:100%; height:auto; object-fit:contain; background:transparent;
-  }
-  .host-home-page #feed-list.discover-media-feed .card-video .varoom-video-player{ height:100%; display:flex; align-items:center; justify-content:center; }
-  .host-home-page #feed-list.discover-media-feed .card-video > video{ position:relative; z-index:1; }
+  html[data-theme="dark"] .host-home-page .card-media-loading{ background:#000; }
   .host-home-page #feed-list.discover-media-feed .card-media-empty{
     height:auto; min-height:0; padding:1.4rem; border-radius:12px; background:transparent; border:1px solid var(--line);
   }
@@ -763,13 +721,6 @@ export const HOST_HOME_STYLES = `
     .host-home-page .card-photos.single img{ height:clamp(250px, 60vw, 520px); }
     /* The inset is taken off both sides on a phone. */
     .host-home-page #feed-list.discover-media-feed .varoom-media-carousel{ --feed-stage-inset:calc(2 * var(--discover-content-inset)); }
-    .host-home-page #feed-list.discover-media-feed .card-video video,
-  .host-home-page #feed-list.discover-media-feed .card-video .varoom-video-player,
-  .host-home-page #feed-list.discover-media-feed .card-video .varoom-video-player > video{ height:auto; object-fit:contain; }
-  .host-home-page #feed-list.discover-media-feed .card-video{
-      max-width:calc(100% - 2 * var(--discover-content-inset));
-    }
-    .host-home-page #feed-list.discover-media-feed .card-video{ width:var(--discover-media-width, calc(100% - 2 * var(--discover-content-inset))); }
     .host-home-page #feed-list.discover-media-feed .card-media-loading{ width:min(414px, calc(100% - 2 * var(--discover-content-inset))); max-width:calc(100% - 2 * var(--discover-content-inset)); }
 
     .host-home-page .app-shell{ height:auto; overflow-y:visible; overflow-x:hidden; }

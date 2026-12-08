@@ -1,11 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import styles from '../../pages/ClientHome.module.css';
 
 // Client Home's overlays, moved unchanged from pages/client-home.tsx so they
 // load only when first opened (next/dynamic there): the photo lightbox and
 // "Report this listing".
 
-export function Lightbox({ value, close }: { value: { urls: string[]; index: number }; close: () => void }) {
+export function Lightbox({ value, close, actions }: {
+  value: { urls: string[]; index: number };
+  close: () => void;
+  /** Book, Chat, Like and Save for the listing being previewed. */
+  actions?: ReactNode;
+}) {
   const [index, setIndex] = useState(value.index);
   const startX = useRef<number | null>(null);
   const go = (delta: number) => setIndex((current) => (current + delta + value.urls.length) % value.urls.length);
@@ -47,6 +52,7 @@ export function Lightbox({ value, close }: { value: { urls: string[]; index: num
             <span className={styles.lightboxCounter}>{index + 1} / {value.urls.length}</span>
           </>
         )}
+        {actions}
       </div>
     </div>
   );

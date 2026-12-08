@@ -77,7 +77,7 @@ export const CATEGORY_STRIP_STYLES = `
   .mkt-cats::-webkit-scrollbar{ display:none; }
   .mkt-cat{
     position:relative; flex:0 0 auto; display:inline-flex; align-items:center; justify-content:center;
-    height:52px; min-width:124px; padding:0 20px; border:0; border-radius:8px; overflow:hidden;
+    height:39px; min-width:124px; padding:0 20px; border:0; border-radius:8px; overflow:hidden;
     background:#1B1D21; color:#FFFFFF; font-size:.85rem; font-weight:700; line-height:1.2; white-space:nowrap;
     transition:transform var(--motion-press,120ms) var(--ease-out,ease), box-shadow var(--motion-quick,200ms) var(--ease-out,ease);
   }
@@ -85,9 +85,13 @@ export const CATEGORY_STRIP_STYLES = `
   .mkt-cat.is-plain{ background:var(--soft, var(--home-fill, rgba(118,118,128,.12))); color:var(--ink, #24211E); }
   .mkt-cat-photo{
     position:absolute; inset:0; width:100%; height:100%; object-fit:cover; z-index:0;
-    filter:brightness(.42) saturate(.9); transition:filter var(--motion-quick,200ms) var(--ease-out,ease);
+    filter:brightness(.38) saturate(.9); transition:filter var(--motion-quick,200ms) var(--ease-out,ease);
   }
-  .mkt-cat-label{ position:relative; z-index:1; }
+  /* The scrim darkens the photo, but a bright one still washed the word out:
+     the label is white in both themes and carries its own shadow, so it reads
+     whatever is behind it. Only a tile with no photo takes the page's ink. */
+  .mkt-cat-label{ position:relative; z-index:1; color:#FFFFFF; text-shadow:0 1px 3px rgba(0,0,0,.65), 0 0 10px rgba(0,0,0,.45); }
+  .mkt-cat.is-plain .mkt-cat-label{ color:var(--ink, #24211E); text-shadow:none; }
   .mkt-cat[aria-selected="true"]{ background:var(--red, #C41E3A); color:#FFFFFF; box-shadow:0 2px 10px rgba(196,30,58,.28); }
   .mkt-cat[aria-selected="true"] .mkt-cat-photo{ filter:brightness(.34) saturate(0) opacity(.5); }
   .mkt-cat:active{ transform:scale(var(--press-scale,.97)); }
@@ -97,16 +101,16 @@ export const CATEGORY_STRIP_STYLES = `
     .mkt-cat.is-plain:not([aria-selected="true"]):hover{ background:var(--nav-active-bg, var(--home-fill, rgba(118,118,128,.12))); }
   }
   @media (max-width:860px){
-    .mkt-cat{ height:46px; min-width:104px; padding:0 16px; font-size:.8rem; }
+    .mkt-cat{ height:35px; min-width:104px; padding:0 16px; font-size:.8rem; }
   }
-  /* Compact: the same tile at half the area (36x88 against 52x124), for the row
+  /* Compact: the same tile at half the area (27x88 against 39x124), for the row
      that floats on the map, where the map wants the height back. On a touch
      screen the height stays as it is, because a tile has to be hittable, so
      only the width comes down there. */
   .mkt-cats.is-compact{ gap:6px; }
-  .mkt-cats.is-compact .mkt-cat{ height:36px; min-width:88px; padding:0 12px; border-radius:6px; font-size:.72rem; }
+  .mkt-cats.is-compact .mkt-cat{ height:27px; min-width:88px; padding:0 12px; border-radius:6px; font-size:.72rem; }
   @media (max-width:860px){
-    .mkt-cats.is-compact .mkt-cat{ height:46px; min-width:88px; font-size:.75rem; }
+    .mkt-cats.is-compact .mkt-cat{ height:35px; min-width:88px; font-size:.75rem; }
   }
   @media (prefers-reduced-motion:reduce){
     .mkt-cat, .mkt-cat-photo{ transition:none; }

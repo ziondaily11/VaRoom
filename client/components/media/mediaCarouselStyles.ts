@@ -119,9 +119,8 @@ html[data-theme="dark"] .varoom-media-slide.is-video { background: #000; }
 }
 
 /* The player fills the slide exactly, so a video shown whole is centred in it
-   and any letterbox is even on both sides. Host Home's own .card-video rule
-   gives the player a fixed clamp height, which left the video off-centre in
-   the slide; this is more specific, so the slide wins. */
+   and any letterbox is even on both sides. The player is the slide's only
+   child on both feeds now: neither page wraps it in a box of its own. */
 .varoom-media-slide.is-video .varoom-video-player {
   width: 100%;
   height: 100%;
@@ -218,7 +217,10 @@ html[data-theme="dark"] .varoom-media-unavailable { background: #000; }
 
 .varoom-media-carousel.at-end .varoom-media-dots { left: calc(100% - var(--feed-slide-width) / 2); }
 
-.varoom-media-dots button {
+/* Scoped to the carousel so a page's own element rule cannot out-rank it:
+   Host Home sets background:none on every button inside the feed, which left
+   the unselected dots and the arrows' disc showing only on hover. */
+.varoom-media-carousel .varoom-media-dots button {
   display: inline-block;
   width: 6px;
   height: 6px;
@@ -231,12 +233,12 @@ html[data-theme="dark"] .varoom-media-unavailable { background: #000; }
   transition: transform .2s ease, background-color .2s ease;
 }
 
-.varoom-media-dots button[aria-current="true"] {
+.varoom-media-carousel .varoom-media-dots button[aria-current="true"] {
   background: var(--red, #c41e3a);
   transform: scale(1.2);
 }
 
-.varoom-media-arrow {
+.varoom-media-carousel .varoom-media-arrow {
   position: absolute;
   z-index: 5;
   top: 50%;
@@ -248,16 +250,22 @@ html[data-theme="dark"] .varoom-media-unavailable { background: #000; }
   transform: translateY(-50%);
   border: 0;
   border-radius: 50%;
-  background: rgba(255, 255, 255, .94);
+  background: #fff;
   color: #0f1419;
   font-size: 1.7rem;
+  /* The chevron is a thin glyph at this size: over a bright photo the control
+     was easy to miss. */
+  font-weight: 800;
   line-height: 1;
   cursor: pointer;
   box-shadow: 0 2px 8px rgba(0, 0, 0, .26);
   transition: background-color .18s ease, transform .18s ease;
 }
 
-.varoom-media-arrow:hover { background: #fff; transform: translateY(-50%) scale(1.06); }
+.varoom-media-carousel .varoom-media-arrow:hover { background: #fff; transform: translateY(-50%) scale(1.06); }
+/* Each arrow sits just inside the margin of the picture it reaches over: the
+   slide in hand on the left, the peek on the right. The stage is no wider than
+   its slides, so the right-hand arrow lands on the peek. */
 .varoom-media-arrow.prev { left: .65rem; }
 .varoom-media-arrow.next { right: .65rem; }
 
@@ -288,18 +296,6 @@ html[data-theme="dark"] .varoom-media-unavailable { background: #000; }
   .varoom-media-carousel.single-media {
     --feed-slide-gap: 0px;
     --feed-slide-peek: 0;
-  }
-
-  /* Centred in the peek, so the arrow points at the slide it brings in instead
-     of sitting on the picture. On the last slide the peek is on the left, and
-     the arrow that remains goes with it. Phones have no peek, so there the
-     arrows stay inside the slide. */
-  .varoom-media-carousel .varoom-media-arrow.next {
-    right: max(.65rem, calc((100% - var(--feed-slide-width) - var(--feed-slide-gap) - 34px) / 2));
-  }
-
-  .varoom-media-carousel.at-end .varoom-media-arrow.prev {
-    left: max(.65rem, calc((100% - var(--feed-slide-width) - var(--feed-slide-gap) - 34px) / 2));
   }
 }
 

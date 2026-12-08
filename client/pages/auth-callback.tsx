@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import Head from 'next/head';
+import BrandFont from '../components/BrandFont';
 import * as supabaseJs from '@supabase/supabase-js';
-import { BRAND_FONT_HREF } from '../lib/brandFont';
 import { PRIMARY_CLIENT_OPTIONS, getSupabaseClient } from '../lib/supabase/client';
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from '../lib/supabase/config';
 import { GOOGLE_AUTH_CHANNEL, runAuthCallback, type PopupOpener } from '../lib/auth/authCallback';
@@ -76,9 +76,8 @@ export default function AuthCallbackPage() {
       <Head>
         <title>Signing you in — VaRoom</title>
         <meta name="theme-color" content="#090a0f" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
-        <link rel="stylesheet" href={BRAND_FONT_HREF} />
       </Head>
+      <BrandFont />
       <style dangerouslySetInnerHTML={{ __html: STYLES }} />
       <main className="auth-callback-screen">
         <div className="auth-callback-mark" role="status" aria-label="Signing you in to VaRoom">

@@ -47,7 +47,7 @@ const SHEET_EXIT_MS = exitMs(DURATION.standard);
  * A plain style element (as on Marketplace): styled-jsx drops interpolated CSS.
  */
 const CARD_STYLES = `
-  .host-profile-cards{ --ink:var(--host-profile-text); --paper:var(--host-profile-page); --font-display:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  .host-profile-cards{ --ink:var(--host-profile-text); --paper:var(--host-profile-page); }
   .host-profile-cards .card, .host-profile-cards .card *{ margin:0; padding:0; box-sizing:border-box; }
   .host-profile-cards .card button{ font-family:inherit; }
   ${listingCardStyles('.host-profile-cards')}
@@ -577,7 +577,7 @@ export default function HostProfile({ hostKey }: {
         }
         html, body, #__next { margin: 0; min-height: 100%; background: var(--host-profile-page); }
         body { overflow-x: hidden; }
-        .host-profile-shell { min-height: 100vh; width: 100%; background: var(--host-profile-page); color: var(--host-profile-text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+        .host-profile-shell { min-height: 100vh; width: 100%; background: var(--host-profile-page); color: var(--host-profile-text); font-family: var(--font-body); -webkit-font-smoothing: antialiased; }
         .host-profile-main { flex: 1; min-width: 0; }
         .host-profile-content { width: 100%; margin: 0; padding-bottom: 64px; }
 

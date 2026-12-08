@@ -16,7 +16,6 @@ export const NOTIFICATIONS_STYLES = `
     --search-line:rgba(26,18,16,.2); --skeleton:rgba(26,18,16,.07);
     --green:#1B8A5A; --green-soft:#E7F7EE; --red-soft:#FBE9EC; --amber:#B45309; --amber-soft:#FFF4E1;
     --black-soft:#EFEFF1; --done:#2EAF65; --tint-red:#C41E3A;
-    --font-body:-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif;
   }
   html[data-theme="dark"] .notifications-page{
     --white:#000000; --paper:#000000; --ink:#FFFFFF; --muted:#71767b; --line:rgba(255,255,255,.12);

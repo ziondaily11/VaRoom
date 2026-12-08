@@ -272,7 +272,7 @@ test('clients: the interests card opens centred over the real Marketplace, whose
   for (const file of ['components/onboarding/MarketplaceBackdrop.tsx', 'components/marketplace/MarketplaceHeader.tsx']) assert.equal(fs.existsSync(path.join(root, file)), false, file);
   assert.doesNotMatch(read('components', 'marketplace', 'MarketplaceCard.tsx'), /preview/);
   const mkt = read('pages', 'marketplace.tsx');
-  assert.match(mkt, /const settingUp = router\.query\.setup === CLIENT_SETUP && role === 'client' && Boolean\(profile\) && !profile\?\.onboarding_completed;/);
+  assert.match(mkt, /const settingUp = router\.query\.setup === CLIENT_SETUP && role === 'client' && needsOnboarding\(profile\);/);
   assert.match(mkt, /const preferredKey = \(settingUp \? picks : preferredCategories\(profile\)\)\.join\(','\);/, 'the picks rank Marketplace until saved');
   assert.match(mkt, /\{settingUp && <InterestsOverlay onPicks=\{setPicks\} \/>\}/);
   assert.match(mkt, /dynamic\(\(\) => import\('\.\.\/components\/onboarding\/InterestsOverlay'\), \{ ssr: false \}\)/, 'its code loads only when it opens');

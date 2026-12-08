@@ -61,7 +61,8 @@ const PILL_TEXT: Record<VerifyState, string> = { start: 'Get verified', review: 
 const pillStyle: React.CSSProperties = {
   display: 'inline-flex', alignItems: 'center', gap: 6, marginLeft: 12, padding: '4px 11px 4px 8px', verticalAlign: 'middle',
   border: `1px solid ${CRIMSON}`, borderRadius: 999, background: 'rgba(196, 30, 58, 0.12)', color: 'inherit',
-  font: '600 13px/1.2 Inter, -apple-system, "Segoe UI", Arial, sans-serif', letterSpacing: 0, textDecoration: 'none', whiteSpace: 'nowrap',
+  fontFamily: 'var(--font-body)', fontWeight: 600, fontSize: '0.9rem', lineHeight: 1.2,
+  letterSpacing: 0, textDecoration: 'none', whiteSpace: 'nowrap',
 };
 
 /** The outlined seal (no fill) of a host not verified yet. */

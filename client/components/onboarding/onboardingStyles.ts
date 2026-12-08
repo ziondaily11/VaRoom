@@ -4,7 +4,7 @@
 
 export const ONBOARDING_STYLES = `
   .onb{ --ink:#24211E; --muted:#5c584f; --soft:#6b665e; --line:#E4E1DA; --paper:#FBFAF8; --card:#FFFFFF; --red:#C41E3A; --red-deep:#8F1229; --ok:#1e7a4a; --bad:#a82038;
-    min-height:100vh; min-height:100dvh; display:flex; font-family:Inter, system-ui, -apple-system, 'Segoe UI', sans-serif; color:var(--ink); background:var(--paper); color-scheme:light; }
+    min-height:100vh; min-height:100dvh; display:flex; font-family:var(--font-body); color:var(--ink); background:var(--paper); color-scheme:light; }
   .onb *, .onb *::before, .onb *::after{ box-sizing:border-box; }
 
   .onb-main{ position:relative; z-index:1; flex:1; min-width:0; min-height:100vh; min-height:100dvh; display:flex; justify-content:center; align-items:center; padding:48px 32px; background:var(--paper); }
@@ -55,7 +55,7 @@ export const ONBOARDING_STYLES = `
   .onb-input{ display:flex; align-items:center; gap:10px; height:52px; padding:0 16px; background:var(--card); border:1.5px solid var(--line); border-radius:12px; transition:border-color .15s ease, box-shadow .15s ease; }
   .onb-input:focus-within{ border-color:var(--ink); box-shadow:0 0 0 4px rgba(196,30,58,.12); }
   .onb-input.is-invalid{ border-color:var(--bad); }
-  .onb-input input{ flex:1; min-width:0; height:100%; border:0; outline:0; background:transparent; font:500 1rem Inter, system-ui, sans-serif; color:var(--ink); }
+  .onb-input input{ flex:1; min-width:0; height:100%; border:0; outline:0; background:transparent; font:500 1rem var(--font-body); color:var(--ink); }
   .onb-input input::placeholder{ color:#a39c93; font-weight:400; }
   .onb-prefix{ color:var(--soft); font-weight:500; }
   .onb-prefix.is-strong{ color:var(--ink); font-weight:600; }
@@ -80,7 +80,7 @@ export const ONBOARDING_STYLES = `
   .onb-photo-menu{ position:absolute; z-index:5; top:calc(100% + 10px); left:50%; width:200px; margin-left:-100px; padding:6px; border-radius:14px; background:var(--card); border:1px solid var(--line); box-shadow:0 18px 40px -12px rgba(36,33,30,.35); display:flex; flex-direction:column; transform-origin:top center;
     animation:onb-menu-in var(--motion-quick,200ms) var(--ease-out,ease) both; }
   .onb-photo-menu.is-closing{ animation:onb-menu-out 160ms var(--ease-in,ease) both; pointer-events:none; }
-  .onb-photo-menu button{ height:42px; padding:0 12px; border:0; border-radius:10px; background:none; font:500 0.9375rem Inter, system-ui, sans-serif; color:var(--ink); text-align:left; cursor:pointer; transition:background-color var(--motion-micro,150ms) var(--ease-out,ease); }
+  .onb-photo-menu button{ height:42px; padding:0 12px; border:0; border-radius:10px; background:none; font:500 0.9375rem var(--font-body); color:var(--ink); text-align:left; cursor:pointer; transition:background-color var(--motion-micro,150ms) var(--ease-out,ease); }
   .onb-photo-menu button:focus-visible{ outline:none; background:#F3F1ED; }
   @media (hover:hover){ .onb-photo-menu button:hover{ background:#F3F1ED; } }
   .onb-photo-menu button.is-danger{ color:var(--bad); }
@@ -96,7 +96,7 @@ export const ONBOARDING_STYLES = `
   .onb-photo-frame img{ position:absolute; max-width:none; user-select:none; -webkit-user-drag:none; transform:translate(-50%,-50%); pointer-events:none; }
   .onb-photo-frame img.is-whole{ inset:0; width:100%; height:100%; object-fit:cover; transform:none; }
   .onb-photo-actions{ display:flex; justify-content:center; gap:12px; flex-wrap:wrap; margin-top:2px; }
-  .onb-link-btn{ padding:0; border:0; background:none; font:600 0.8125rem Inter, system-ui, sans-serif; color:var(--red-deep); cursor:pointer; text-decoration:underline; text-underline-offset:2px; }
+  .onb-link-btn{ padding:0; border:0; background:none; font:600 0.8125rem var(--font-body); color:var(--red-deep); cursor:pointer; text-decoration:underline; text-underline-offset:2px; }
   .onb-link-btn:hover{ color:#5e0c1b; }
 
   .onb-tiles{ display:grid; grid-template-columns:repeat(6, minmax(0, 1fr)); gap:16px 14px; }
@@ -125,7 +125,7 @@ export const ONBOARDING_STYLES = `
   .onb-tile.is-selected .onb-tile-label{ color:var(--red-deep); }
   @keyframes onb-tile-in{ from{ opacity:0; transform:translateY(8px); } to{ opacity:1; transform:none; } }
 
-  .onb-primary{ height:54px; border:0; border-radius:999px; background:var(--red); color:#fff; font:600 1rem Inter, system-ui, sans-serif; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:10px;
+  .onb-primary{ height:54px; border:0; border-radius:999px; background:var(--red); color:#fff; font:600 1rem var(--font-body); cursor:pointer; display:flex; align-items:center; justify-content:center; gap:10px;
     transition:background-color var(--motion-micro,150ms) var(--ease-out,ease), color var(--motion-micro,150ms) var(--ease-out,ease), transform var(--motion-press,120ms) var(--ease-out,ease); }
   .onb-primary:disabled{ background:#E7E3DC; color:#6b665e; cursor:not-allowed; }
   .onb-primary:not(:disabled):active{ transform:scale(var(--press-scale,.97)); }

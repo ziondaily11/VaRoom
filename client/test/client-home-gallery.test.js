@@ -54,7 +54,9 @@ test('replacing or reordering media keeps each image status attached to its URL'
 
 test('Client Home hands the carousel its photos and keeps the lightbox to the shown one', () => {
   assert.match(gallery, /<MediaCarousel/);
-  assert.match(gallery, /onOpenPhoto=\{\(photoIndex\) => open\(urls, photoIndex\)\}/);
+  // With no photos — a listing whose only media is a video — there is no
+  // lightbox to open, so the slide does not offer one.
+  assert.match(gallery, /onOpenPhoto=\{media\.length > 0 \? \(photoIndex\) => open\(urls, photoIndex\) : undefined\}/);
   // Every photo opens it, the peek included, as both feeds have always done.
   // The slide in hand carries a button so the keyboard can reach it; the peek
   // keeps a plain image, since it is hidden from assistive technology.
@@ -62,4 +64,20 @@ test('Client Home hands the carousel its photos and keeps the lightbox to the sh
   assert.match(carousel, /onClick=\{!isActive && onOpenPhoto \? \(\) => \{ if \(!dragged\.current\) onOpenPhoto\(photoIndex\); \} : undefined\}/);
   // A swipe that happens to end over the photo is not a tap on it.
   assert.match(carousel, /onClick=\{\(\) => \{ if \(!dragged\.current\) onOpenPhoto\(photoIndex\); \}\}/);
+});
+
+test('the photo preview carries the card’s own Book, Chat, Like and Save', () => {
+  const overlays = fs.readFileSync(path.join(__dirname, '..', 'components', 'clientHome', 'ClientHomeOverlays.tsx'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'pages', 'ClientHome.module.css'), 'utf8');
+  // One definition of the four controls serves the card and the preview.
+  assert.match(source, /function ListingActions\(\{ listing, ownListing, unavailable, like, saved, onLike, onSave, onChat, preview \}/);
+  assert.equal(source.split('<ListingActions').length - 1, 2, 'the card and the preview, and nothing else, draw them');
+  assert.match(source, /<ListingActions[\s\S]*?listing=\{lightboxListing\}[\s\S]*?preview\s*\/>/);
+  // The preview reads the live listing, so a like there is the card's like.
+  assert.match(source, /const lightboxListing = lightbox \? visibleItems\.find\(\(item\) => item\.id === lightbox\.listingId\) : undefined;/);
+  assert.match(source, /setLightbox\(\{ urls, index: photoIndex, listingId: listing\.id \}\)/);
+  assert.match(overlays, /\{actions\}/);
+  // They float over the backdrop; the counter moves out of their way.
+  assert.match(css, /\.lightboxActions \{[\s\S]*?position: absolute;[\s\S]*?bottom: 1\.1rem;/);
+  assert.match(css, /\.lightboxCounter \{[\s\S]*?top: 1\.35rem;\n  left: 1\.2rem;/);
 });

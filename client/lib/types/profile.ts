@@ -18,10 +18,30 @@ export interface Profile {
   deactivated_at?: string | null;
   /** A host's pinned start page (lib/navigation/startPage.ts); null for the usual home. */
   start_page?: string | null;
+  /**
+   * Set on the cached stub AuthProvider shows before the row has been read
+   * (lib/auth/AuthProvider.tsx): only the identity on it (id, name, username,
+   * picture, role) is known. Every other field is unread, not false.
+   */
+  partial?: true;
 }
 
 export function accountRole(profile: Pick<Profile, 'role'> | null | undefined): AccountRole | null {
   return profile && (profile.role === 'host' || profile.role === 'client') ? profile.role : null;
+}
+
+/** Whether the `profiles` row itself has been read, rather than the cached stub. */
+export function profileLoaded(profile: Pick<Profile, 'partial'> | null | undefined): boolean {
+  return Boolean(profile && profile.partial !== true);
+}
+
+/**
+ * Whether this account still has onboarding to finish. Not known yet is not
+ * evidence that it is unfinished, so the cached stub sends nobody to
+ * onboarding and back again.
+ */
+export function needsOnboarding(profile: Pick<Profile, 'partial' | 'onboarding_completed'> | null | undefined): boolean {
+  return profileLoaded(profile) && profile?.onboarding_completed !== true;
 }
 
 export type CompletedClientProfile = Profile & { role: 'client'; looking_timeline: string; interested_categories: string[] };

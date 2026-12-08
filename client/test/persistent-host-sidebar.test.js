@@ -267,3 +267,23 @@ test('no bottom navigation: its component and rules are gone; legacy pieces stay
   assert.equal(fs.existsSync(path.join(clientDir, 'public', 'js', 'varoom-mobile-nav.js')), false, 'The legacy script nav is retired');
   assert.equal(fs.existsSync(path.join(clientDir, 'pages', '[...slug].js')), false, 'the legacy catch-all is retired (E1)');
 });
+
+test('the host sidebar has a visible edge against the page beside it', () => {
+  // --layout-line is a hairline for rules inside a panel; against the page it
+  // disappeared, so the two columns ran together on Host Home.
+  assert.match(shellCss, /border-right: 1px solid var\(--layout-rule, #CFD9DE\);/);
+  assert.match(shellCss, /\.host-app-layout \{[\s\S]*?--layout-rule: #CFD9DE;/);
+  assert.match(shellCss, /html\[data-theme="dark"\] \.host-app-layout \{[\s\S]*?--layout-rule: #2f3336;/);
+});
+
+test('the sidebar List a space button matches the top bar, and nav rows are rounded rectangles', () => {
+  // The same ink-on-paper pair as Host Home's "List a new space", not red.
+  assert.match(shellCss, /\.host-app-layout \{[\s\S]*?--layout-strong: #0F1419;[\s\S]*?--layout-strong-text: #FFFFFF;/);
+  assert.match(shellCss, /html\[data-theme="dark"\] \.host-app-layout \{[\s\S]*?--layout-strong: #EFF3F4;[\s\S]*?--layout-strong-text: #0F1419;/);
+  assert.match(shellCss, /\.host-app-layout \.list-space-btn \{[\s\S]*?background: var\(--layout-strong, #0F1419\) !important; color: var\(--layout-strong-text, #FFFFFF\) !important;/);
+  assert.match(shellCss, /\.host-app-layout \.list-space-btn \{[\s\S]*?border-radius: 12px !important;/);
+  // The row behind the page you are on is a 12px rectangle, not a pill.
+  assert.match(shellCss, /\.host-app-layout \.nav-item \{[\s\S]*?border-radius: 12px;/);
+  // The client sidebar keeps its pills.
+  assert.match(shellCss, /\.client-app-layout \.nav-item \{[\s\S]*?border-radius: 9999px;/);
+});

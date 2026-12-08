@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import Head from 'next/head';
+import BrandFont from '../BrandFont';
 import { useRouter } from 'next/router';
 import { useAuth } from '../../lib/auth/AuthProvider';
 import { getSupabaseClient } from '../../lib/supabase/client';
@@ -10,6 +10,7 @@ import {
 } from '../../lib/settings/settings';
 import { atLeast, BECOME_HOST_HREF, convertToHost, PHASE_MIN_MS, PHASES, setConverting } from '../../lib/becomeHost/becomeHost';
 import { CheckIcon, OnboardingLayout, type PhotoState, type StepDirection } from '../onboarding/OnboardingParts';
+import { profileLoaded } from '../../lib/types/profile';
 import { HostListingStep, HostProfileStep, type ProfileDraft } from '../onboarding/OnboardingSteps';
 import { ONBOARDING_STYLES } from '../onboarding/onboardingStyles';
 import { BECOME_HOST_STYLES } from './becomeHostStyles';
@@ -56,7 +57,9 @@ export default function BecomeHostOverlay() {
   // Only a client who finished onboarding (a host arriving here has nothing to set up).
   const eligible = profile && profile.role === 'client' && profile.onboarding_completed;
   useEffect(() => {
-    if (stage !== 'converting' && profile && !eligible) close();
+    // The cached stub cannot answer this: closing on it shut the card on an
+    // eligible client as it opened.
+    if (stage !== 'converting' && profileLoaded(profile) && !eligible) close();
   }, [stage, profile, eligible, close]);
 
   // The page behind stays still; Escape closes until converting starts.
@@ -252,11 +255,7 @@ export default function BecomeHostOverlay() {
 
   return (
     <div className={`bh-layer${closing ? ' is-closing' : ''}`} role="dialog" aria-modal="true" aria-label="Become a host">
-      <Head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
-        <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700;9..144,900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-      </Head>
+      <BrandFont />
       <style dangerouslySetInnerHTML={{ __html: ONBOARDING_STYLES + BECOME_HOST_STYLES }} />
       <div className="bh-panel" ref={panel} tabIndex={-1}>
         {stage !== 'converting' && (

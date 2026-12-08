@@ -19,7 +19,7 @@ export const BECOME_HOST_STYLES = `
   .bh-close:focus-visible{ outline:3px solid rgba(196,30,58,.35); outline-offset:2px; }
   .bh-note{ margin:0; font-size:.8125rem; color:var(--soft); text-align:center; }
   .bh-or{ margin:0; text-align:center; font-size:.8125rem; color:var(--soft); }
-  .bh-secondary{ height:50px; border:1px solid var(--line); border-radius:999px; background:#fff; color:var(--ink); font:600 .9375rem Inter, system-ui, sans-serif; cursor:pointer;
+  .bh-secondary{ height:50px; border:1px solid var(--line); border-radius:999px; background:#fff; color:var(--ink); font:600 .9375rem var(--font-body); cursor:pointer;
     transition:background-color var(--motion-micro,150ms) var(--ease-out,ease); }
   .bh-secondary:disabled{ color:var(--soft); cursor:not-allowed; }
   @media (hover:hover){ .bh-secondary:not(:disabled):hover{ background:#F3F1ED; } }

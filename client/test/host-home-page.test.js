@@ -7,7 +7,6 @@ const { loadTs } = require('./helpers/loadTs');
 const root = path.join(__dirname, '..');
 const read = (...parts) => fs.readFileSync(path.join(root, ...parts), 'utf8');
 const hh = loadTs(path.join(root, 'lib', 'hostHome', 'hostHome.ts'));
-const media = loadTs(path.join(root, 'lib', 'hostHome', 'mediaStage.ts'));
 
 test('feed: the same cache keys and scroll keys; ?view= picks Home, Saved or My Listings', () => {
   assert.equal(hh.feedKey('U1', false, 'all', 'Mombasa'), 'host:U1:all:all:mombasa');
@@ -90,12 +89,19 @@ test('time ago, news labels and update photos are unchanged', () => {
   assert.deepEqual(hh.updatePhotos({ image_urls: ['b.jpg'], image_url: 'a.jpg' }), ['b.jpg']);
 });
 
-test('card media keeps its proportions under the same caps', () => {
-  const fallback = media.fallbackFrame(600, false);
-  assert.deepEqual({ ...fallback }, { height: 310.5, width: 414 });
-  assert.deepEqual({ ...media.fitFrame(1000, 500, 600, 460, fallback) }, { height: 300, width: 600 });
-  assert.deepEqual({ ...media.fitFrame(500, 1000, 600, 460, fallback) }, { height: 460, width: 230 });
-  assert.equal(media.fitFrame(0, 0, 600, 460, fallback), fallback, 'unknown size uses 4:3');
+test('card media is sized by the carousel, not measured: a lone video takes the same slide', () => {
+  const card = read('components', 'hostHome', 'FeedCard.tsx');
+  // A listing whose only media is a video renders through the carousel too, so
+  // one video is cropped or shown whole by its shape alone (videoCropFits).
+  assert.doesNotMatch(card, /if \(video && photos\.length === 0\)/);
+  assert.match(card, /if \(!video && photos\.length === 0 && \(mediaState === 'unknown'/);
+  assert.match(card, /<MediaCarousel[\s\S]*?photos=\{photos\}[\s\S]*?video=\{video \?/);
+  // The measured stage and every resize loop that fed it are gone.
+  assert.equal(fs.existsSync(path.join(root, 'lib', 'hostHome', 'mediaStage.ts')), false);
+  assert.doesNotMatch(card, /sizeVideoStage|useVideoStageSizing|layoutVersion/);
+  assert.doesNotMatch(read('pages', 'host-home.tsx'), /layoutVersion|ResizeObserver/);
+  assert.doesNotMatch(read('components', 'hostHome', 'hostHomeStyles.ts'), /--discover-media-width|--discover-media-height|card-video\.single/);
+  assert.doesNotMatch(read('components', 'media', 'videoPlayerStyles.ts'), /card-video\.single/);
 });
 
 test('page: native in the host shell; identity from AuthProvider; legacy page and scripts retired', () => {
@@ -119,32 +125,12 @@ test('owner menu: a delete whose media cleanup failed still removes the listing'
   assert.match(read('components', 'listings', 'HostListingMenu.tsx'), /error\.code === 'LISTING_DELETED_MEDIA_CLEANUP_FAILED'\) \{\s*publishListingDeleted\(listing\.id\);\s*onDeleted\?\.\(listing\.id\);/);
 });
 
-test('a video is framed by its own size once loaded, not a stored size of another shape', () => {
-  const sized = loadTs(path.join(root, 'lib', 'hostHome', 'mediaStage.ts'), {
-    globals: { getComputedStyle: () => ({ getPropertyValue: () => '0' }), HTMLElement: class {} },
-  });
-  const props = {};
-  const video = { videoWidth: 0, videoHeight: 0, poster: '', getAttribute: () => null, closest: () => null, style: {} };
-  const stage = {
-    parentElement: { clientWidth: 600 },
-    matches: (selector) => selector === '.card-video',
-    querySelector: () => video,
-    querySelectorAll: () => [],
-    // Stored as landscape (the unrotated encoding).
-    getAttribute: (name) => ({ 'data-media-width': '1920', 'data-media-height': '1080' }[name] || null),
-    style: { setProperty: (name, value) => { props[name] = value; } },
-  };
-  video.closest = () => null;
-  sized.sizeVideoStage(stage, false);
-  assert.equal(props['--discover-media-height'], '338px', 'before loading, the stored size is used');
-  video.videoWidth = 1080;
-  video.videoHeight = 1920;
-  sized.sizeVideoStage(stage, false);
-  assert.equal(props['--discover-media-height'], '460px', 'the real portrait video is capped at 460px tall');
-  assert.equal(video.style.width, '259px', 'and keeps its own proportions');
-  assert.equal(video.style.height, 'auto');
-  const styles = fs.readFileSync(path.join(root, 'components', 'hostHome', 'hostHomeStyles.ts'), 'utf8');
-  assert.doesNotMatch(styles, /card-video[^}]*object-fit:initial/, 'feed videos are never drawn stretched');
+test('a video reads its own shape, so a stored landscape size never crops a portrait video', () => {
+  const player = read('components', 'media', 'VideoPlayer.tsx');
+  // The stored size is the first answer and the file's own size the last one.
+  assert.match(player, /setCover\(videoCropFits\(width, height\)\)/);
+  assert.match(player, /if \(video\.videoWidth > 0\) setCover\(videoCropFits\(video\.videoWidth, video\.videoHeight\)\)/);
+  assert.doesNotMatch(read('components', 'hostHome', 'hostHomeStyles.ts'), /card-video[^}]*object-fit:initial/, 'feed videos are never drawn stretched');
 });
 
 test('home shell: a home route draws its shell while the role loads', () => {

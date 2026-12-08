@@ -6,7 +6,7 @@ import { useRouter } from 'next/router';
 import { useAuth } from '../lib/auth/AuthProvider';
 import { getSupabaseClient } from '../lib/supabase/client';
 import { loginUrl } from '../lib/safeRedirect';
-import { accountRole } from '../lib/types/profile';
+import { accountRole, needsOnboarding, profileLoaded } from '../lib/types/profile';
 import { toggleBookmark } from '../lib/bookmarks/bookmarks';
 import { useSavedListingIds } from '../lib/bookmarks/useSavedListingIds';
 import {
@@ -131,12 +131,12 @@ export default function MarketplacePage() {
   // (?setup=interests, InterestsOverlay); until saved, the picks rank it.
   const metadataRole: unknown = user?.user_metadata?.role;
   const role = accountRole(profile) || (metadataRole === 'client' || metadataRole === 'host' ? metadataRole : null);
-  const settingUp = router.query.setup === CLIENT_SETUP && role === 'client' && Boolean(profile) && !profile?.onboarding_completed;
+  const settingUp = router.query.setup === CLIENT_SETUP && role === 'client' && needsOnboarding(profile);
   const [picks, setPicks] = useState<string[]>([]);
   const preferredKey = (settingUp ? picks : preferredCategories(profile)).join(',');
   const preferred = useMemo(() => (preferredKey ? preferredKey.split(',') : []), [preferredKey]);
   // A client's interests order the pages, so the first request waits for the account (no reshuffle after it loads).
-  const accountKnown = status === 'signed-out' || Boolean(profile) || Boolean(profileError);
+  const accountKnown = status === 'signed-out' || profileLoaded(profile) || Boolean(profileError);
 
   const [search, setSearch] = useState<MarketplaceSearch | null>(null);
   // Near me: where the viewer is (this tab only, never sent anywhere), and why not.

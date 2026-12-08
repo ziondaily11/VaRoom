@@ -165,13 +165,20 @@ test('playback responses map to the card video and a response without a URL is a
   assert.throws(() => video.toListingVideo(null, {}), /did not include a URL/);
 });
 
-test('video frames use intrinsic size for the current URL, else supplied metadata, keeping portrait, landscape and square ratios', () => {
-  const portrait = { url: 'v1', width: 1080, height: 1920 };
-  assert.deepEqual(video.resolveVideoFrameSize(portrait, null), { width: 1080, height: 1920, hasDimensions: true });
-  assert.deepEqual(video.resolveVideoFrameSize(portrait, { url: 'v1', width: 1920, height: 1080 }), { width: 1920, height: 1080, hasDimensions: true });
-  assert.deepEqual(video.resolveVideoFrameSize(portrait, { url: 'old', width: 500, height: 500 }), { width: 1080, height: 1920, hasDimensions: true }, 'a previous source size is ignored');
-  assert.deepEqual(video.resolveVideoFrameSize({ url: 'v2' }, null), { width: 0, height: 0, hasDimensions: false });
-  assert.deepEqual(video.resolveVideoFrameSize({ url: 'v3' }, { url: 'v3', width: 600, height: 600 }), { width: 600, height: 600, hasDimensions: true });
+test('the crop rule is the same for one video alone as for one among photos', () => {
+  const feedMedia = loadTs(path.join(__dirname, '..', 'lib', 'discover', 'feedMedia.ts'));
+  // 4:5 is the stage; a crop may take a third of either dimension, which keeps
+  // every shape a phone records and shows 4:3 and wider whole.
+  assert.equal(feedMedia.FEED_MEDIA_RATIO, 0.8);
+  for (const [width, height] of [[1080, 1920], [720, 1280], [1080, 1080], [1200, 1000]]) {
+    assert.equal(feedMedia.videoCropFits(width, height), true, `${width}x${height} is cropped`);
+  }
+  for (const [width, height] of [[1920, 1080], [1024, 768], [1920, 816]]) {
+    assert.equal(feedMedia.videoCropFits(width, height), false, `${width}x${height} is shown whole`);
+  }
+  // An unknown shape is never cropped on a guess.
+  assert.equal(feedMedia.videoCropFits(null, null), false);
+  assert.equal(feedMedia.videoCropFits(0, 0), false);
 });
 
 // Wiring and rendering kept as source checks: the session/epoch guard, the
@@ -205,10 +212,12 @@ test('Client Home shows a listing video through the shared player, not the brows
   // A video with no thumbnail borrows the listing's first photo rather than
   // showing a black panel.
   assert.match(gallery, /poster=\{video\.thumbnailUrl \|\| media\[0\]\?\.url \|\| null\}/);
-  // The placeholder follows the theme, as on Host Home: white in light, black in dark.
-  assert.match(styles, /\.videoLoadingOverlay \{[\s\S]*?pointer-events: none/);
-  assert.match(styles, /\.videoLoadingOverlay \{[\s\S]*?background: var\(--va-light\);/);
-  assert.match(styles, /:global\(html\[data-theme="dark"\]\) \.videoLoadingOverlay \{\s*background: #000;/);
+  // The slide's own placeholder, shared by both feeds, follows the theme:
+  // white in light, black in dark. The page no longer keeps a copy.
+  assert.match(gallery, /if \(!Player\) return <div className="varoom-media-skeleton"/);
+  assert.doesNotMatch(styles, /videoLoadingOverlay|photoUnavailable/);
+  assert.match(carouselStyles, /\.varoom-media-skeleton \{[\s\S]*?background: var\(--va-light, #f7f9f9\);/);
+  assert.match(carouselStyles, /html\[data-theme="dark"\] \.varoom-media-skeleton \{ background: #000; \}/);
   assert.match(styles, /:global\(html\[data-theme="dark"\]\) \.mediaLoading \{\s*background: #000;/);
 });
 
@@ -220,10 +229,10 @@ test('a video that fails is the player\'s own state, not a timer on the page', (
   assert.match(player, /patch\(\{ blocked: false, error: true, buffering: false \}\)/);
   assert.match(player, /className="varoom-video-error-retry"/);
   // A player whose code cannot be fetched still says so in the card.
-  assert.match(gallery, /if \(playerFailed\) return <div className=\{styles\.photoUnavailable\} role="status">Video unavailable<\/div>;/);
+  assert.match(gallery, /if \(playerFailed\) return <div className="varoom-media-unavailable" role="status">Video unavailable<\/div>;/);
 });
 
-test('a video takes the slide the host left it in, and keeps the stage when it is the only media', () => {
+test('a video takes the slide the host left it in, whether or not photos sit beside it', () => {
   // The wizard puts a video first, so position 0 is the cover; dragging a photo
   // in front of it moves the video on, and a place past the photos puts it last.
   assert.equal(video.videoSlide(0, 5), 0);
@@ -234,8 +243,6 @@ test('a video takes the slide the host left it in, and keeps the stage when it i
   assert.equal(video.videoSlide(2, 0), 0);
   // The carousel is handed the video and the place it belongs in.
   assert.match(gallery, /video=\{video \? \{ at: videoSlide\(video\.position, media\.length\), render: videoNode \} : null\}/);
-  // A listing whose only media is a video keeps the stage to itself.
-  assert.match(gallery, /if \(video && media\.length === 0\) \{/);
   // The counter and dots cover every slide, the video's included.
   assert.match(carousel, /\{active \+ 1\}\/\{count\}/);
   assert.match(carousel, /const count = photos\.length \+ \(video \? 1 : 0\);/);
@@ -249,15 +256,35 @@ test('a video takes the slide the host left it in, and keeps the stage when it i
   // The fit travels as a variable, so a page's own rule for the video inside
   // its card cannot out-rank it by being more specific.
   assert.match(carouselStyles, /\.varoom-video-player\.is-cover \{ --feed-video-fit: cover; \}/);
-  assert.match(hostStyles, /object-fit:var\(--feed-video-fit, contain\)/);
+  // Host Home no longer wraps a feed video in a box of its own, so the slide
+  // is the only thing that sizes it and the fit has one definition.
+  assert.doesNotMatch(hostStyles, /card-video/);
+  const feedCard = fs.readFileSync(path.join(__dirname, '..', 'components', 'hostHome', 'FeedCard.tsx'), 'utf8');
+  assert.match(feedCard, /return \(\s*<Player/);
+  assert.doesNotMatch(feedCard, /card-video|media-loading-indicator|is-autoplay-blocked/);
 });
 
-test('video sizing does not force a 4:3 stage or crop media', () => {
-  const videoBranch = gallery.slice(gallery.indexOf('if (video && media.length === 0)'), gallery.indexOf('  if (media.length === 0)'));
-  const videoStyles = styles.slice(styles.indexOf('.videoStage {'), styles.indexOf('.actions {'));
-  assert.match(videoBranch, /resolveVideoFrameSize\(video, null\)/);
-  assert.match(videoBranch, /height: hasDimensions \? frame\.height : undefined/);
-  assert.doesNotMatch(videoBranch, /4\s*\/\s*3|aspectRatio:\s*['"]4\s*\/\s*3/);
-  assert.doesNotMatch(videoStyles, /aspect-ratio:\s*4\s*\/\s*3|object-fit:\s*cover/);
-  assert.match(videoStyles, /object-fit:\s*contain/);
+test('a lone video renders through the carousel, on the same slide it would take beside photos', () => {
+  // The branch that measured a stage for it, and the stage itself, are gone:
+  // only a listing with no media at all leaves the carousel now.
+  assert.doesNotMatch(gallery, /if \(video && media\.length === 0\)/);
+  assert.match(gallery, /if \(media\.length === 0 && !video\)/);
+  assert.match(gallery, /<MediaCarousel[\s\S]*?video=\{video \? \{ at: videoSlide\(video\.position, media\.length\)/);
+  assert.doesNotMatch(gallery, /videoFrame|resolveVideoFrameSize|availableWidth/);
+  assert.doesNotMatch(styles, /\.videoStage/);
+  // With no photos there is no lightbox to open, so no slide pretends to have one.
+  assert.match(gallery, /onOpenPhoto=\{media\.length > 0 \?/);
+});
+
+test('Retry asks for a new playback URL, since the one the player holds has expired', () => {
+  const refresh = source.slice(source.indexOf('const refreshVideo = useCallback('), source.indexOf('  // The feed window'));
+  assert.match(refresh, /readClientHomeVideoMetadata\(getSessionStorageSafe\(\), accountId, \[listingId\]\)/);
+  assert.match(refresh, /fetch\(`\/api\/media\/\$\{encodeURIComponent\(stored\.mediaId\)\}\/playback`/);
+  assert.match(refresh, /Authorization: `Bearer \$\{session\.access_token\}`/);
+  // A reply that arrives after the account changed is dropped, as elsewhere.
+  assert.match(refresh, /if \(resolvedSessionUserId\.current !== accountId\) return null;/);
+  assert.match(refresh, /setVideos\(\(current\) => \(\{ \.\.\.current, \[listingId\]: video \}\)\)/);
+  // And it reaches the player, which is what was missing on this feed.
+  assert.match(gallery, /refreshSrc=\{refreshVideo\}/);
+  assert.match(source, /refreshVideo=\{refreshVideo\(listing\.id\)\}/);
 });
