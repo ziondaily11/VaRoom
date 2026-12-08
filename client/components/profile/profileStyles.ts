@@ -7,7 +7,6 @@ export const PROFILE_STYLES = `
   .profile-page{
     --red:#C41E3A; --red-deep:#8F1229; --white:var(--va-light); --ink:#24211E; --paper:var(--va-light); --nav-active-bg:#E9E7E2;
     --muted:#5c584f; --card-border:#E4E1DA;
-    --font-display:'Helvetica Neue', Arial, sans-serif; --font-body:'Helvetica Neue', Arial, sans-serif; --font-brand:'Fraunces', serif;
     --shell-bg:rgba(255,255,255,0.96); --sidebar-bg:var(--va-light); --main-bg:var(--va-light); --rail-bg:var(--va-light); --card-bg:var(--va-light);
   }
   html[data-theme="dark"] .profile-page{

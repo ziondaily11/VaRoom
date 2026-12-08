@@ -175,7 +175,7 @@ test('redesign: Send again, the Restricted list, the font on the admin page only
   assert.equal((await api.resendReply('t1', 'r1')).reply.delivery_status, 'sent');
   assert.deepEqual(await api.loadRestrictedUsers(), { users: [{ id: 'u1' }], total: 1 });
   assert.deepEqual(calls.map((c) => `${c.method || 'GET'} ${c.url}`), ['POST /admin/support/tickets/t1/replies/r1/resend', 'GET /admin/users?status=restricted']);
-  assert.match(read('pages', 'admin.tsx'), /<link rel="stylesheet" href=\{BRAND_FONT_HREF\} key="brand-font" \/>/, 'the app logo font, nothing else');
+  assert.match(read('pages', 'admin.tsx'), /<BrandFont \/>/, 'the app logo font, nothing else');
   assert.doesNotMatch(read('styles', 'admin.css'), /@import/, 'no font fetched on every page');
   const shell = read('components', 'admin', 'AdminDashboard.tsx');
   for (const group of ['Today', 'People', 'Content', 'Money', 'Safety']) assert.match(shell, new RegExp(`title: "${group}"`));

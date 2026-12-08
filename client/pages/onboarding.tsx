@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Head from 'next/head';
+import BrandFont from '../components/BrandFont';
 import { useRouter } from 'next/router';
 import { useAuth } from '../lib/auth/AuthProvider';
 import { getSupabaseClient } from '../lib/supabase/client';
@@ -158,12 +159,12 @@ export default function OnboardingPage() {
   }, [leave]);
 
   const head = (
-    <Head>
-      <title>Welcome to VaRoom</title>
-      <link rel="preconnect" href="https://fonts.googleapis.com" />
-      <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
-      <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700;9..144,900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-    </Head>
+    <>
+      <BrandFont />
+      <Head>
+        <title>Welcome to VaRoom</title>
+      </Head>
+    </>
   );
   const styles = <style dangerouslySetInnerHTML={{ __html: ONBOARDING_STYLES }} />;
 

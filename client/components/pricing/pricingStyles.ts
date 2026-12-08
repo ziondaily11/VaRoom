@@ -8,7 +8,6 @@ export const PRICING_STYLES = `
   .pricing-page{
     --red:#C41E3A; --red-deep:#8F1229; --white:var(--va-light); --ink:#24211E; --paper:var(--va-light);
     --muted:#5c584f;
-    --font-display:'Helvetica Neue', Arial, sans-serif; --font-body:'Helvetica Neue', Arial, sans-serif; --font-brand:'Fraunces', serif;
   }
   html[data-theme="dark"] .pricing-page{
     --white:#000000; --paper:#000000; --ink:#E7E9EA; --muted:#71767b;

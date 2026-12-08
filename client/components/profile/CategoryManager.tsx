@@ -62,7 +62,7 @@ export const CATEGORY_MANAGER_STYLES = `
   --vcm-fill:rgba(118,118,128,.12); --vcm-accent:#e5384f; --vcm-danger:#c41e3a; --vcm-shadow:0 24px 60px rgba(0,0,0,.22);
   position:fixed; inset:0; z-index:1200; display:flex; align-items:center; justify-content:center; padding:24px;
   background:rgba(0,0,0,.4); backdrop-filter:blur(12px) saturate(140%); -webkit-backdrop-filter:blur(12px) saturate(140%);
-  color:var(--vcm-ink); font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing:antialiased;
+  color:var(--vcm-ink); font-family:var(--font-body); -webkit-font-smoothing:antialiased;
   animation:vcm-fade-in var(--motion-quick) var(--ease-out) both;
 }
 html[data-theme="dark"] .vcm, html[data-theme="dark"] .vcm-menu{
@@ -154,7 +154,7 @@ html[data-theme="dark"] .vcm, html[data-theme="dark"] .vcm-menu{
 .vcm-menu{
   --vcm-bg:var(--va-light); --vcm-ink:#1d1d1f; --vcm-fill:rgba(118,118,128,.12); --vcm-danger:#c41e3a; --vcm-accent:#e5384f; --vcm-shadow:0 12px 32px rgba(0,0,0,.16);
   position:fixed; z-index:1300; min-width:160px; padding:5px; border-radius:14px; background:var(--vcm-bg); color:var(--vcm-ink); box-shadow:var(--vcm-shadow);
-  font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; transform-origin:top left;
+  font-family:var(--font-body); transform-origin:top left;
   animation:vcm-menu-in var(--motion-quick) var(--ease-out) both;
 }
 .vcm-menu.is-closing{ animation:vcm-menu-out var(--motion-micro) var(--ease-in) both; pointer-events:none; }

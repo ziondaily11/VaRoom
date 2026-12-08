@@ -31,7 +31,7 @@ export const HOST_SHELL_STYLES = `
     overflow: hidden;
     background: var(--paper, var(--layout-bg));
     color: var(--ink, var(--layout-ink));
-    font-family: var(--font-body, 'Helvetica Neue', Arial, sans-serif);
+    font-family: var(--font-body);
   }
 
   html[data-theme="dark"] .host-app-layout {
@@ -358,7 +358,7 @@ export const CLIENT_SHELL_STYLES = `
     overflow: hidden;
     background: var(--paper, var(--layout-bg));
     color: var(--ink, var(--layout-ink));
-    font-family: var(--font-body, 'Helvetica Neue', Arial, sans-serif);
+    font-family: var(--font-body);
   }
 
   .client-app-layout.client-home-layout {
@@ -384,7 +384,7 @@ export const CLIENT_SHELL_STYLES = `
     --client-rail-outline: #C9C5BD;
     --media-stage-fill: #F7F9F9;
     --font-brand: 'Fraunces', serif;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-family: var(--font-body);
   }
 
   html[data-theme="light"] .client-app-layout.client-home-layout {

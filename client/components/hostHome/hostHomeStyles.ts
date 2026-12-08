@@ -8,9 +8,6 @@ export const HOST_HOME_STYLES = `
     --red:#C41E3A; --red-deep:#8F1229; --white:var(--va-light); --ink:#0F1419; --paper:var(--va-light);
     --surface-card:#F7F9F9;
     --muted:#536471;
-    --font-display:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    --font-body:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    --font-brand:'Fraunces', serif;
     --glass-bg:rgba(255,255,255,.85);
     --glass-border:rgba(0,0,0,.08);
     --glass-shadow:0 24px 55px rgba(0,0,0,.08);

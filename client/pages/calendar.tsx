@@ -39,7 +39,7 @@ export default function CalendarPage() {
   return (
     <>
       <Head><title>Calendar · VaRoom</title></Head>
-      {error && <p style={{ margin: '2rem', color: '#8f1229', font: '500 .95rem Inter, Arial, sans-serif' }} role="alert">{error}</p>}
+      {error && <p style={{ margin: '2rem', color: '#8f1229', fontFamily: 'var(--font-body)', fontWeight: 500, fontSize: '.95rem' }} role="alert">{error}</p>}
       {!error && isHost && hostId && client && router.isReady && (
         // Keyed by account: a switch never shows the previous account's days.
         <HostCalendar key={hostId} client={client} hostId={hostId} listingId={listingId} onListingChange={changeListing} />

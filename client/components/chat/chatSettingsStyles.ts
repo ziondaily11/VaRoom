@@ -14,7 +14,7 @@ export const CHAT_SETTINGS_STYLES = `
   --cs-switch-off: #c9ccd3;
   --cs-thumb: #ffffff;
   --cs-group: #f5f5f7;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-family: var(--font-body);
 }
 html[data-theme="dark"] .cs, html[data-theme="dark"] .cs-page {
   --cs-bg: #000000;

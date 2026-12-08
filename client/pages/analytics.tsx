@@ -14,7 +14,7 @@ import HostAnalytics, { AnalyticsSkeleton } from '../components/analytics/Analyt
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const messageStyle: React.CSSProperties = { margin: '2rem', font: '500 .95rem Inter, Arial, sans-serif' };
+const messageStyle: React.CSSProperties = { margin: '2rem', fontFamily: 'var(--font-body)', fontWeight: 500, fontSize: '.95rem' };
 
 export default function AnalyticsPage() {
   const router = useRouter();
