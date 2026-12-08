@@ -19,13 +19,10 @@ import { draftTitle } from '../../lib/profile/profilePage';
 // 250 ms; the loading cards shimmer. Reduced motion: no movement, no
 // shimmer.
 
-const MOBILE_QUERY = '(max-width: 760px)';
-
 export const PROFILE_CARD_STYLES = `
   .profile-cards .card, .profile-cards .card *{ margin:0; padding:0; box-sizing:border-box; }
   .profile-cards .card button{ font-family:inherit; }
   ${listingCardStyles('.profile-cards')}
-  @media ${MOBILE_QUERY}{ .profile-cards .grid{ grid-template-columns:minmax(0,1fr); } }
 
   .profile-cards a.card{ display:block; color:inherit; text-decoration:none; }
   .profile-cards .draft-card-link{ position:absolute; inset:0; display:block; color:inherit; text-decoration:none; border-radius:inherit; }
@@ -78,7 +75,7 @@ export function ProfileCardStyles() {
 /** The card grid; its own component so the size observer starts when the grid appears. */
 export function CardGrid({ id, label, children }: { id?: string; label?: string; children: React.ReactNode }) {
   const gridRef = useRef<HTMLDivElement>(null);
-  useCardGrid(gridRef, { minColumns: 1, singleColumnQuery: MOBILE_QUERY });
+  useCardGrid(gridRef, { minColumns: 1 });
   return (
     <div className="profile-cards">
       <div className="grid" id={id} aria-label={label} ref={gridRef}>{children}</div>

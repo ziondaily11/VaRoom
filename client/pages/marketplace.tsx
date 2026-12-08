@@ -44,11 +44,13 @@ const InterestsOverlay = dynamic(() => import('../components/onboarding/Interest
 //
 // One search box for every width: results follow the typing (after a short
 // pause) and Enter searches at once. A summary line names the search, the
-// category and any guests filter, each removable. The list is paged for
-// fast scanning (lib/marketplace: three full rows on laptops and desktops,
-// twelve on phones), the page in the address (?page=); the next page loads
-// in the background. Back from a listing shows the same page at the same
-// scroll position.
+// category and any guests filter, each removable. The cards follow the one
+// grid standard (useCardGrid): about 280px wide, as many columns as fit, and
+// one full-width card per row on phones. The list is paged for fast scanning
+// (lib/marketplace: three full rows on laptops and desktops, twelve on
+// phones), the page in the address (?page=); the next page loads in the
+// background. Back from a listing shows the same page at the same scroll
+// position.
 //
 // Property, Offices and Shops narrow step by step: choosing one swaps the
 // category tabs for its next step (Property: Buy/Rent → type → bedrooms), and

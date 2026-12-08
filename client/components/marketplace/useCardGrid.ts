@@ -1,15 +1,22 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 
-// The listing-card grid's one size standard (Marketplace and public host
-// profiles): cards aim for CARD_TARGET_WIDTH on every screen, as many whole
-// columns as fit, never fewer than MIN_COLUMNS (phones). One ResizeObserver
-// on the grid writes the result as CSS variables, so a resize re-lays the
-// grid without a React render.
+// The listing-card grid's one size standard (Marketplace, /profile and
+// public host profiles): cards aim for CARD_TARGET_WIDTH on every screen, as
+// many whole columns as fit, never fewer than MIN_COLUMNS; on phones
+// (SINGLE_COLUMN_QUERY) one full-width card per row. One ResizeObserver on
+// the grid writes the result as CSS variables, so a resize re-lays the grid
+// without a React render.
 
 export const CARD_TARGET_WIDTH = 280;
 /** The width a card aims for in the narrow rail beside the Marketplace map. */
 export const MAP_CARD_TARGET = 230;
 export const MIN_COLUMNS = 2;
+/**
+ * Phones: one full-width card per row, on every page that shows these cards.
+ * listingCardStyles has the same query, for the first paint and without
+ * JavaScript; change both together.
+ */
+export const SINGLE_COLUMN_QUERY = '(max-width: 760px)';
 /** Card height ÷ width, from the reference design. */
 export const CARD_ASPECT = 0.95;
 
@@ -29,9 +36,10 @@ export interface CardGridOptions {
    */
   target?: number;
   /**
-   * A media query (e.g. "(max-width: 760px)") under which the grid shows one
-   * full-width card per row. Read on each size change the observer reports:
-   * crossing it always changes the grid's width, so no window listener is needed.
+   * The width under which the grid shows one full-width card per row
+   * (SINGLE_COLUMN_QUERY by default). Read on each size change the observer
+   * reports: crossing it always changes the grid's width, so no window
+   * listener is needed.
    */
   singleColumnQuery?: string;
   /** Told the column count whenever it changes (Marketplace sizes its pages by it). */
@@ -41,7 +49,7 @@ export interface CardGridOptions {
 // Layout before paint in the browser; a no-op during server rendering.
 const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
-export function useCardGrid(gridRef: RefObject<HTMLElement | null>, { minColumns = MIN_COLUMNS, target = CARD_TARGET_WIDTH, singleColumnQuery, onColumns }: CardGridOptions = {}): void {
+export function useCardGrid(gridRef: RefObject<HTMLElement | null>, { minColumns = MIN_COLUMNS, target = CARD_TARGET_WIDTH, singleColumnQuery = SINGLE_COLUMN_QUERY, onColumns }: CardGridOptions = {}): void {
   // The latest callback, without re-creating the observer when it changes.
   const onColumnsRef = useRef(onColumns);
   onColumnsRef.current = onColumns;
