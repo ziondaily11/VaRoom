@@ -72,7 +72,9 @@ test('an existing account stays on the page, finishes onboarding first, or goes 
   const { oneTap } = fakeGoogle();
   const host = { role: 'host', onboarding_completed: true, start_page: null };
   let result = await oneTap.signInWithOneTap(fakeClient({ profile: host }), 't', 'n', '/jane');
-  assert.deepEqual(result, { kind: 'ready', destination: '/jane', created: false });
+  // The row it read comes back with the destination: the caller keeps it, so the
+  // page One Tap opens has the account already and asks for nothing.
+  assert.deepEqual(result, { kind: 'ready', destination: '/jane', created: false, profile: host });
   result = await oneTap.signInWithOneTap(fakeClient({ profile: host }), 't', 'n', '');
   assert.equal(result.destination, '/host-home');
   result = await oneTap.signInWithOneTap(fakeClient({ profile: { role: 'client', onboarding_completed: false } }), 't', 'n', '/marketplace');

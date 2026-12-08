@@ -2,6 +2,8 @@ import type { Session, SupabaseClient, User } from '@supabase/supabase-js';
 import { getSafeRedirect } from '../safeRedirect';
 import { onboardingPath, signInHome } from '../navigation/startPage';
 import { googleHostedUrl, isDrawnGooglePicture } from './googlePicture';
+import { PROFILE_COLUMNS } from './profileStore';
+import type { Profile } from '../types/profile';
 
 // What /auth-callback does after a Google sign-in or adding a Google account
 // (migrated from legacy-pages/auth-callback.html; email sign-up and password
@@ -49,6 +51,8 @@ export interface AuthCallbackEnv {
   now?: () => number;
   /** Whether a Google picture is one Google drew (lib/auth/googlePicture.ts); tests replace it. */
   isDrawnPicture?: (url: string) => Promise<boolean | null>;
+  /** Keep the row this sign-in read, so the page it opens needs no request (pages/auth-callback.tsx). */
+  cacheProfile?: (profile: Profile) => void;
 }
 
 type Role = 'host' | 'client';
@@ -88,8 +92,8 @@ export async function runAuthCallback(env: AuthCallbackEnv): Promise<void> {
     }
     return notified;
   };
-  const finish = (destination: string) => {
-    if (notifyPopup({ type: 'varoom:google-auth-complete', destination })) env.close();
+  const finish = (destination: string, profile: Profile | null = null) => {
+    if (notifyPopup({ type: 'varoom:google-auth-complete', destination, profile })) env.close();
     else env.replace(destination);
   };
   const fail = (message: string) => {
@@ -181,11 +185,16 @@ export async function runAuthCallback(env: AuthCallbackEnv): Promise<void> {
   if (result.kind === 'error') { fail(result.message); return; }
   if (result.kind === 'no-account') { finish(googleSignupPath(redirect)); return; }
   if (result.created) remove(env.storage, INTENDED_ROLE_KEY);
-  finish(result.destination);
+  // The row this sign-in already read, kept for the page it is about to open.
+  // In a popup this window's cache dies with it, so the row also travels to the
+  // opener, which is the window that navigates.
+  if (result.profile) env.cacheProfile?.(result.profile);
+  finish(result.destination, result.profile || null);
 }
 
 export type GoogleAccountOutcome =
-  | { kind: 'ready'; destination: string; created: boolean }
+  /** `profile` is the row this sign-in read, for a popup to hand to its opener. */
+  | { kind: 'ready'; destination: string; created: boolean; profile?: Profile | null }
   | { kind: 'no-account' }
   | { kind: 'error'; message: string };
 
@@ -202,18 +211,25 @@ export async function settleGoogleAccount(
   redirect: string,
   isDrawnPicture: (url: string) => Promise<boolean | null> = isDrawnGooglePicture,
 ): Promise<GoogleAccountOutcome> {
+  // The whole row, so the page this sign-in opens finds it cached and asks for
+  // nothing: deciding where to go already costs this one read.
   const { data: profile, error: profileError } = await client
     .from('profiles')
-    .select('role, onboarding_completed, start_page, avatar_url')
+    .select(PROFILE_COLUMNS)
     .eq('id', user.id)
     .maybeSingle();
   if (profileError) {
     console.error('Sign-in could not load the profile.');
     return { kind: 'error', message: 'VaRoom could not load your account. Please try again.' };
   }
-  const existing = profile as { role?: string | null; onboarding_completed?: boolean | null; start_page?: string | null; avatar_url?: string | null } | null;
+  const existing = profile as Profile | null;
   if (existing && existing.role) {
-    return { kind: 'ready', destination: roleDestination(existing.role, Boolean(existing.onboarding_completed), redirect, existing.start_page || null), created: false };
+    return {
+      kind: 'ready',
+      destination: roleDestination(existing.role, Boolean(existing.onboarding_completed), redirect, existing.start_page || null),
+      created: false,
+      profile: existing,
+    };
   }
 
   // First Google sign-in: create the profile with the role chosen at sign-up.

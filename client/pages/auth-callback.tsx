@@ -5,6 +5,7 @@ import * as supabaseJs from '@supabase/supabase-js';
 import { PRIMARY_CLIENT_OPTIONS, getSupabaseClient } from '../lib/supabase/client';
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from '../lib/supabase/config';
 import { GOOGLE_AUTH_CHANNEL, runAuthCallback, type PopupOpener } from '../lib/auth/authCallback';
+import { profileStore } from '../lib/auth/session';
 
 // Where every Google sign-in and Google account add finishes (migrated from
 // legacy-pages/auth-callback.html): the VaRoom wordmark (letters rise in, then
@@ -54,6 +55,7 @@ export default function AuthCallbackPage() {
         return link ? { linkAdditionalSession: (primary, session) => link.call(window.VaRoomAccountSwitcher, primary, session) } : null;
       })(),
       storage: (() => { try { return window.sessionStorage; } catch { return null; } })(),
+      cacheProfile: (profile) => profileStore().prime(profile),
       opener: (window.opener as PopupOpener | null) || null,
       broadcast: (message) => {
         if (typeof BroadcastChannel !== 'function') return false;

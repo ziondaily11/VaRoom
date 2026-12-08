@@ -9,6 +9,7 @@ import { GoogleLogo, GoogleSignInButton } from './GoogleSignInButton';
 import { errorMessage } from '../../lib/errors';
 import { useAuth } from '../../lib/auth/AuthProvider';
 import { settleGoogleAccount } from '../../lib/auth/authCallback';
+import { profileStore } from '../../lib/auth/session';
 import { getSupabaseClient } from '../../lib/supabase/client';
 
 type AccountRole = 'host' | 'client';
@@ -112,7 +113,12 @@ export const SignupForm: React.FC<SignupFormProps> = ({ redirect, initialRole, a
     setAlert('');
     setIsLoading(true);
     const result = await settleGoogleAccount(client, googleUser, role, redirect);
-    if (result.kind === 'ready') { window.location.assign(result.destination); return; }
+    if (result.kind === 'ready') {
+      // The row the sign-in read, kept for the page this opens.
+      if (result.profile) profileStore().prime(result.profile);
+      window.location.assign(result.destination);
+      return;
+    }
     setIsLoading(false);
     setAlert(result.kind === 'error' ? result.message : 'Choose host or client to continue.');
   };
