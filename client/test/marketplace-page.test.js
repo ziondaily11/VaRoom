@@ -381,6 +381,7 @@ test('Gold comes before Silver and the rest, after the client\'s preferred categ
 test('paged for fast scanning: three full rows on laptops and desktops, twelve on phones; the page in the address', () => {
   assert.deepEqual([2, 3, 4, 6].map((columns) => mkt.pageSizeFor(columns, false)), [6, 9, 12, 18], 'three full rows of the 280px cards');
   assert.deepEqual([2, 3].map((columns) => mkt.pageSizeFor(columns, true)), [12, 12], 'phones and tablets: twelve');
+  assert.equal(mkt.pageSizeFor(1, true), 12, 'one card per row on phones: still twelve on the page');
   assert.equal(mkt.PHONE_QUERY, '(max-width: 860px)');
   assert.deepEqual([0, 9, 10, 27, 28].map((total) => mkt.pageCount(total, 9)), [1, 1, 2, 3, 4]);
   assert.deepEqual(['3', '1', undefined, '0', '-2', '2x', ['4']].map(mkt.pageFromQuery), [3, 1, 1, 1, 1, 1, 1]);
@@ -399,6 +400,12 @@ test('paged for fast scanning: three full rows on laptops and desktops, twelve o
   // The page size still follows the grid's own column count (map mode adds
   // options to the same call, so the match is on the option that matters).
   assert.match(page, /useCardGrid\(gridRef, \{ onColumns: setColumns[,}]/);
+  // Phones show one full-width card per row, from the shared grid standard
+  // (the page sets no breakpoint of its own).
+  const cards = loadTs(path.join(root, 'components', 'marketplace', 'useCardGrid.ts'),
+    { mocks: { react: { useEffect() {}, useLayoutEffect() {} } } });
+  assert.equal(cards.SINGLE_COLUMN_QUERY, '(max-width: 760px)');
+  assert.match(read('components', 'marketplace', 'useCardGrid.ts'), /singleColumnQuery = SINGLE_COLUMN_QUERY/, 'every grid gets it unless it says otherwise');
   assert.match(page, /const pageSize = columns !== null && phone !== null \? pageSizeFor\(columns, phone\) : null;/);
   assert.match(page, /const page = router\.isReady \? pageFromQuery\(router\.query\.page\) : 1;/);
   // The next page waits in the cache, so Next is instant (not while a new client is still picking interests).

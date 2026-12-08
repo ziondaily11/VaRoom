@@ -39,9 +39,6 @@ import ProfileCategoryNav, { type ProfileTab } from './ProfileCategoryNav';
 // Profile, listings and reviews are cached per viewer and reused when the
 // visitor comes back; reviews update live while the page is open.
 
-/** Phones: one card per row and the compact header (same width as the header's own rules). */
-const MOBILE_QUERY = '(max-width: 760px)';
-
 /** The sign-in sheet opens in 250 ms and closes about 20% faster. */
 const SHEET_EXIT_MS = exitMs(DURATION.standard);
 
@@ -54,10 +51,6 @@ const CARD_STYLES = `
   .host-profile-cards .card, .host-profile-cards .card *{ margin:0; padding:0; box-sizing:border-box; }
   .host-profile-cards .card button{ font-family:inherit; }
   ${listingCardStyles('.host-profile-cards')}
-  @media ${MOBILE_QUERY}{
-    /* One full-width card per row (useCardGrid sets one column too). */
-    .host-profile-cards .grid{ grid-template-columns:minmax(0,1fr); }
-  }
 `;
 
 function Stars({ count, size = 14 }: { count: number; size?: number }) {
@@ -130,7 +123,7 @@ function ListingGrid({ listings, empty, saved, token, onOpen, onSave }: {
   onSave: (listingId: string) => void;
 }) {
   const gridRef = useRef<HTMLDivElement>(null);
-  useCardGrid(gridRef, { minColumns: 1, singleColumnQuery: MOBILE_QUERY });
+  useCardGrid(gridRef, { minColumns: 1 });
   return (
     <div className="grid" ref={gridRef}>
       {listings.map((listing) => (

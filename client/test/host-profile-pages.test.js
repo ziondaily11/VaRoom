@@ -73,8 +73,8 @@ test('signed out: no app sidebar, the profile full screen, a sign-in sheet that 
 test('listings use the Marketplace card: about 280px wide, one full-width card per row on phones', () => {
   const view = read('components', 'hostProfile', 'HostProfile.tsx');
   assert.match(view, /<MarketplaceCard key=\{listing\.id\} listing=\{listing\} saved=\{saved\.has\(listing\.id\)\} token=\{token\} onOpen=\{onOpen\} onSave=\{onSave\} \/>/);
-  assert.match(view, /useCardGrid\(gridRef, \{ minColumns: 1, singleColumnQuery: MOBILE_QUERY \}\)/);
-  assert.match(view, /const MOBILE_QUERY = '\(max-width: 760px\)';/);
+  assert.match(view, /useCardGrid\(gridRef, \{ minColumns: 1 \}\)/);
+  assert.doesNotMatch(view, /host-profile-cards \.grid\{ grid-template-columns/, 'one card per row on phones comes from the shared grid standard');
   assert.match(view, /\$\{listingCardStyles\('\.host-profile-cards'\)\}/);
   // A plain style element: styled-jsx drops interpolated CSS (and every rule after it).
   assert.match(view, /<style dangerouslySetInnerHTML=\{\{ __html: CARD_STYLES \}\} \/>/);
@@ -85,15 +85,21 @@ test('listings use the Marketplace card: about 280px wide, one full-width card p
 
   const grid = loadTs(path.join(root, 'components', 'marketplace', 'useCardGrid.ts'), { mocks: { react: { useEffect() {}, useLayoutEffect() {} } } });
   assert.equal(grid.gridColumns(1200, 16), 4, 'about 280px cards');
-  assert.equal(grid.gridColumns(500, 16), 2, 'Marketplace keeps two columns on phones');
+  assert.equal(grid.gridColumns(500, 16), 2, 'two columns when nothing asks for one');
   assert.equal(grid.gridColumns(250, 16, 280, 1), 1, 'a profile may show one');
+  // Every page that shows these cards gets one full-width card per row on
+  // phones: the hook defaults to it, and the styles say the same for the
+  // first paint and without JavaScript.
+  assert.equal(grid.SINGLE_COLUMN_QUERY, '(max-width: 760px)');
+  const cardStyles = loadTs(path.join(root, 'components', 'listings', 'listingCardStyles.ts'),
+    { mocks: { react: { useEffect() {}, useLayoutEffect() {} } } }).listingCardStyles('.x');
+  assert.match(cardStyles, /@media \(max-width: 760px\)\{\s+\.x \.grid\{ grid-template-columns:minmax\(0, 1fr\); \}/, 'one card per row on phones');
 
   // Marketplace still gets the same card rules, from the shared file.
   const styles = read('components', 'marketplace', 'marketplaceStyles.ts');
   assert.match(styles, /\$\{listingCardStyles\('\.marketplace-page'\)\}/);
   assert.doesNotMatch(styles, /\.marketplace-page \.card-body\{/, 'card rules live in components/listings/listingCardStyles.ts');
-  const shared = loadTs(path.join(root, 'components', 'listings', 'listingCardStyles.ts')).listingCardStyles('.x');
-  for (const selector of ['.x .card{', '.x .card-body{', '.x .card-save{', '.x .card-slides{', '.x .grid[data-cols]{']) assert.ok(shared.includes(selector), selector);
+  for (const selector of ['.x .card{', '.x .card-body{', '.x .card-save{', '.x .card-slides{', '.x .grid[data-cols]{']) assert.ok(cardStyles.includes(selector), selector);
   assert.match(read('pages', 'marketplace.tsx'), /const saved = useSavedListingIds\(userId\);/);
 });
 

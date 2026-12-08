@@ -6,9 +6,12 @@
 //
 // Cards aim for 280px wide: useCardGrid's ResizeObserver sets the column
 // count as CSS variables on the .grid; the minmax fallback gives the same
-// result before it runs. Their corners are a flat --mkt-card-radius at every
-// width, and the details panel sits an even 2cqw from the photo's bottom
-// and side edges.
+// result before it runs. On phones (SINGLE_COLUMN_QUERY) there is one
+// full-width card per row. Their corners are a flat --mkt-card-radius at
+// every width, and the details panel sits an even 2cqw from the photo's
+// bottom and side edges.
+
+import { SINGLE_COLUMN_QUERY } from '../marketplace/useCardGrid';
 
 export const listingCardStyles = (scope: string): string => `
   ${scope} .image-fallback{ display:block; width:100%; height:100%; }
@@ -32,9 +35,9 @@ export const listingCardStyles = (scope: string): string => `
 
   /* Listing cards: one standard at every width. A full-bleed photo, a
      category tag and a floating details panel. Cards aim for 280px wide
-     (never fewer than two columns); useCardGrid's ResizeObserver sets
-     --mkt-cols, and the minmax fallback below gives the same result
-     before it runs. Panel sizes scale with the card (cqw), so a card
+     (never fewer than two columns, and one full-width card per row on
+     phones); useCardGrid's ResizeObserver sets --mkt-cols, and the two
+     fallbacks below give the same result before it runs. Panel sizes scale with the card (cqw), so a card
      keeps its proportions on phones and desktops alike. */
   ${scope}{
     --mkt-panel-bg:var(--va-light); --mkt-panel-ink:#1B1D21; --mkt-panel-muted:#8A8F98;
@@ -55,6 +58,10 @@ export const listingCardStyles = (scope: string): string => `
   ${scope} .grid[data-cols]{ grid-template-columns:repeat(var(--mkt-cols), minmax(0, 1fr)); }
   @media (max-width: 860px){
     ${scope} .grid{ --mkt-gap:10px; }
+  }
+  /* Phones: one full-width card per row (useCardGrid sets one column too). */
+  @media ${SINGLE_COLUMN_QUERY}{
+    ${scope} .grid{ grid-template-columns:minmax(0, 1fr); }
   }
   ${scope} .card{
     position:relative; container-type:inline-size; isolation:isolate; min-width:0; width:100%;
