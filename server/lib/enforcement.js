@@ -174,8 +174,16 @@ async function escalate(admin, rule, userId, reason, metadata) {
   await fire(admin, rule, 'user', userId, label, metadata, () => applyAction(admin, { userId, ...step, reason, ruleKey: rule.key }));
 }
 
-const guard = (name, fn) => async (...args) => {
-  try { await fn(...args); } catch (error) { console.error(`Enforcement rule ${name} failed:`, error.message); }
+// A rule never breaks the request that triggered it: a failure is logged and
+// the request carries on. `.raw` is the same check without that guard, for a
+// caller that can do something about a failure — the job queue retries it
+// (lib/chatJobs.js), where a swallowed error would look like success.
+const guard = (name, fn) => {
+  const guarded = async (...args) => {
+    try { await fn(...args); } catch (error) { console.error(`Enforcement rule ${name} failed:`, error.message); }
+  };
+  guarded.raw = fn;
+  return guarded;
 };
 
 const checkAccountReports = guard('account_reports', async (admin, userId) => {

@@ -155,10 +155,12 @@ export interface PrefetchResult {
 }
 
 export const DB_NAME = 'varoom_chat_cache';
-export const DB_VERSION = 2;
+export const DB_VERSION = 3;
 export const STORE_INBOX = 'inbox';
 export const STORE_MESSAGES = 'messages';
 export const STORE_MEDIA = 'media';
+/** Messages typed but not yet accepted by the server (lib/chat/outbox.ts). */
+export const STORE_OUTBOX = 'outbox';
 export const MAX_CACHED_MESSAGES = 1000;
 
 // Media Cache Quotas (50 MB total, 20 MB max single item)
@@ -229,6 +231,14 @@ function safeRevokeObjectURL(url: string | null): void {
   }
 }
 
+/**
+ * The one chat database connection. The outbox shares it rather than opening
+ * its own: two opens at different versions would block each other.
+ */
+export function openChatDatabase(): Promise<IDBDatabase | null> {
+  return openDatabase();
+}
+
 function openDatabase(): Promise<IDBDatabase | null> {
   if (dbPromise) return dbPromise;
   if (!isIndexedDBAvailable() || dbFailed) {
@@ -251,6 +261,12 @@ function openDatabase(): Promise<IDBDatabase | null> {
           const mediaStore = db.createObjectStore(STORE_MEDIA, { keyPath: 'id' });
           mediaStore.createIndex('accessedAt', 'accessedAt', { unique: false });
           mediaStore.createIndex('type', 'type', { unique: false });
+        }
+        if (!db.objectStoreNames.contains(STORE_OUTBOX)) {
+          // Keyed by the clientKey the message carries to the server, so a
+          // message is queued once however many times a send is tried.
+          const outboxStore = db.createObjectStore(STORE_OUTBOX, { keyPath: 'clientKey' });
+          outboxStore.createIndex('userId', 'userId', { unique: false });
         }
       };
 

@@ -75,40 +75,95 @@ ever.
 Dead jobs are counted on the admin Overview, so queued work that gave up is
 visible rather than silent.
 
-## Stage 2 — the chat send path onto it (next PR)
+## Stage 2 — the chat path onto it (done)
 
-Scope is deliberately the send path and nothing else: the clearest win, the
+Scope is deliberately the chat path and nothing else: the clearest win, the
 smallest regression surface, and it proves the queue on real traffic before
-anything else depends on it.
+anything else depends on it. Five kinds, registered in `server/lib/chatJobs.js`:
 
-- `POST /chats/:id/messages` stops awaiting the `profiles` lookup and
-  `notifyNewMessage` before its 201, and enqueues them instead. Two round trips
-  leave the critical path.
-- The enforcement check, the delivery receipts and the deleted-attachment
-  cleanup stop being `void` / `.catch(console.error)` and become jobs.
-- Keys come from the message: `chat:notify` / `message:<id>`. The job is owed
-  once however many times the request runs.
+| Kind | Key | Was |
+|---|---|---|
+| `chat:notify` | `message:<id>` | three round trips **awaited** before the 201 |
+| `chat:enforce-message` | `message:<id>` | `void enforcement.checkMessage(…)` |
+| `chat:enforce-reports` | `report:<id>` | `void enforcement.checkAccountReports(…)` |
+| `chat:enforce-conversation` | `conversation:<id>` | `void enforcement.noteConversationStarted(…)` |
+| `chat:attachment-cleanup` | `attachment:<id>` | `.catch(console.error)` |
 
-Left alone for now, with reasons: `autoReply`'s away state (the Elie path is
-fragile — see the Elie production-readiness notes) and `photoVariants`'
-`queueTail` (CPU-bound, and its fallback of building a variant on first view is
-already correct). Both are worth moving later, each on its own.
+**The notification was three round trips, not two.** The route looked up
+`profiles.full_name`, then `notifyNewMessage` looked up
+`profiles.message_notifications`, then inserted. All three sat between the
+message being saved and the person seeing it. The job does all three now.
 
-## Stage 3 — the chat send outbox (PR after that)
+**Two things this plan had wrong, found while reading the code.**
+
+*Enforcement needed more than queuing.* Every rule is wrapped in `guard`, which
+logs a failure and returns normally. Queued as it stood, a failed rule would be
+marked completed and never retried — the queue would have bought nothing. So
+`guard` now also exposes `.raw`, the same check without that guard, and the job
+handlers call that. Existing callers are untouched and still never break their
+request.
+
+*The delivery receipts should not be queued.* `markDelivered` is one bulk
+update that only ever fills a null `delivered_at`, so the next inbox load or
+chat open sets anything it misses — it mends itself, and a lost one costs
+nothing. Queuing it would mean a job row for every chat read, and a key held for
+a week would block the next real receipt. What it *was* doing wrong was sitting
+inside the thread route's `Promise.all`, so opening a chat waited for it. It is
+now started and not awaited, as the inbox route already did.
+
+**No message text in a payload.** `checkMessage` takes the message body, so the
+payload carries the id and the handler reads the row back and decrypts it. A row
+it cannot decrypt ends the job rather than retrying to death.
+
+The send response's `notification: { persisted }` became
+`notification: { queued }`. Nothing read either field.
+
+Still fired and forgotten, each worth its own change: `autoReply`'s away state
+(the Elie path is fragile — see the Elie production-readiness notes),
+`photoVariants`' `queueTail` (CPU-bound, and building a variant on first view is
+already a correct fallback), and the admin, verification and support notices
+outside chat.
+
+## Stage 3 — the chat send outbox (done)
 
 **The migration must land before the outbox ever drains**, or a retry of a send
 that actually succeeded posts the message twice.
 
-- `20261207_000117`: `messages.client_key` + a partial unique index. The send
-  route takes it, and on `23505` returns the existing row — the same move
-  `createNotification` already makes.
-- `client/lib/chat/outbox.ts`, on the IndexedDB already open in `chatCache.ts`:
-  ordered per conversation, backoff, drains on `online` and on load.
-- Text messages get optimistic rows through the existing
-  `optimisticMessages.ts` merge, which already keeps a row's React key and
-  local image when the server's copy arrives.
-- A failed row gets a retry tap. The composer's existing sending and failed
-  states carry it; nothing new appears in the UI.
+`20261208_000117_chat_client_keys.sql` adds `messages.client_key`. The send
+route takes a `clientKey`, stores it, and on `23505` returns the message it
+already holds — the move `createNotification` already makes for its own
+`event_key`.
+
+**The index is on `(sender_id, client_key)`, not on `client_key` alone.** A key
+is generated in a browser, so one account must never be able to collide with
+another's: with the sender in the index there is no conflict to begin with, and
+the read-back is scoped to the sender *and* the conversation, so a key somebody
+else has used finds nothing and the insert's own error stands. Returning a row
+found by key alone would have handed one account another's message.
+
+`client/lib/chat/outbox.ts` keeps what is waiting in the chat database, in a new
+`outbox` store keyed by `clientKey` (`DB_VERSION` 2 → 3). It shares the one
+connection through `openChatDatabase` rather than opening a second one, which
+would block at a different version. Sends go oldest first, one at a time, so a
+conversation's messages arrive in the order they were typed; a network failure
+stops the run and keeps the order, while a message the server refuses (a 4xx
+that is not 408 or 429) is reported and dropped, because retrying cannot help.
+It drains after a send, on `online`, and once on open for whatever a closed tab
+left behind. Entries are held per user, so one account never sends another's.
+
+**Text only.** Attachments keep their existing upload path. Carrying them in the
+outbox would mean persisting the `File` blobs themselves, which is a larger
+change than this, and they already have optimistic rows and a failed state.
+
+**No new UI, and no retry tap in the end — none was needed.** `uploadSending`
+and `uploadFailed` read `_optimistic` and `_failed` and never looked at the
+attachment, so a waiting text message already shows the sending clock and a
+refused one already shows Failed with Dismiss. A message still retrying stays on
+the clock, which is the honest state: it will go when the connection returns.
+
+**What does change for the person:** the composer clears the moment they press
+send, rather than when the server accepts. That is the point of an outbox, and
+it is the one behaviour worth trying by hand in a preview.
 
 ## Risks
 

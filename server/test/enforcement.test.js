@@ -133,10 +133,16 @@ test('the rules are wired where their events happen', () => {
   const fs = require('node:fs');
   const path = require('node:path');
   const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+  // Chat's three rules are queued rather than fired and forgotten, so a
+  // failure is retried instead of lost (lib/chatJobs.js).
   const chat = read('routes/chatRoutes.js');
-  assert.match(chat, /void enforcement\.checkAccountReports\(supabaseAdmin, reportedUserId\)/);
-  assert.match(chat, /if \(messageType === 'text'\) void enforcement\.checkMessage\(supabaseAdmin, user\.id, data\.id, content\)/);
-  assert.match(chat, /void enforcement\.noteConversationStarted\(supabaseAdmin, user\.id, conversationId\)/);
+  assert.match(chat, /chatJobs\.ENFORCE_REPORTS, \{\s*key: `report:\$\{data\.id\}`,\s*payload: \{ reportedUserId \}/);
+  assert.match(chat, /messageType === 'text' && jobQueue\.enqueue\(supabaseAdmin, chatJobs\.ENFORCE_MESSAGE/);
+  assert.match(chat, /chatJobs\.ENFORCE_CONVERSATION, \{\s*key: `conversation:\$\{conversationId\}`/);
+  const jobs = read('lib/chatJobs.js');
+  assert.match(jobs, /enforcement\.checkMessage\.raw\(admin, senderId, messageId, body\)/);
+  assert.match(jobs, /enforcement\.checkAccountReports\.raw\(admin, reportedUserId\)/);
+  assert.match(jobs, /enforcement\.noteConversationStarted\.raw\(admin, userId, conversationId\)/);
   assert.match(read('routes/accountGroupRoutes.js'), /void enforcement\.checkLinkedAccounts\(admin, currentUser\.id, additionalUser\.id\)/);
   const server = read('server.js');
   assert.match(server, /void enforcement\.checkListingReports\(supabaseAdmin, data\.listing_id\)/);
