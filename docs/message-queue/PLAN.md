@@ -124,21 +124,46 @@ Still fired and forgotten, each worth its own change: `autoReply`'s away state
 already a correct fallback), and the admin, verification and support notices
 outside chat.
 
-## Stage 3 — the chat send outbox (next)
+## Stage 3 — the chat send outbox (done)
 
 **The migration must land before the outbox ever drains**, or a retry of a send
 that actually succeeded posts the message twice.
 
-- `20261207_000117`: `messages.client_key` + a partial unique index. The send
-  route takes it, and on `23505` returns the existing row — the same move
-  `createNotification` already makes.
-- `client/lib/chat/outbox.ts`, on the IndexedDB already open in `chatCache.ts`:
-  ordered per conversation, backoff, drains on `online` and on load.
-- Text messages get optimistic rows through the existing
-  `optimisticMessages.ts` merge, which already keeps a row's React key and
-  local image when the server's copy arrives.
-- A failed row gets a retry tap. The composer's existing sending and failed
-  states carry it; nothing new appears in the UI.
+`20261208_000117_chat_client_keys.sql` adds `messages.client_key`. The send
+route takes a `clientKey`, stores it, and on `23505` returns the message it
+already holds — the move `createNotification` already makes for its own
+`event_key`.
+
+**The index is on `(sender_id, client_key)`, not on `client_key` alone.** A key
+is generated in a browser, so one account must never be able to collide with
+another's: with the sender in the index there is no conflict to begin with, and
+the read-back is scoped to the sender *and* the conversation, so a key somebody
+else has used finds nothing and the insert's own error stands. Returning a row
+found by key alone would have handed one account another's message.
+
+`client/lib/chat/outbox.ts` keeps what is waiting in the chat database, in a new
+`outbox` store keyed by `clientKey` (`DB_VERSION` 2 → 3). It shares the one
+connection through `openChatDatabase` rather than opening a second one, which
+would block at a different version. Sends go oldest first, one at a time, so a
+conversation's messages arrive in the order they were typed; a network failure
+stops the run and keeps the order, while a message the server refuses (a 4xx
+that is not 408 or 429) is reported and dropped, because retrying cannot help.
+It drains after a send, on `online`, and once on open for whatever a closed tab
+left behind. Entries are held per user, so one account never sends another's.
+
+**Text only.** Attachments keep their existing upload path. Carrying them in the
+outbox would mean persisting the `File` blobs themselves, which is a larger
+change than this, and they already have optimistic rows and a failed state.
+
+**No new UI, and no retry tap in the end — none was needed.** `uploadSending`
+and `uploadFailed` read `_optimistic` and `_failed` and never looked at the
+attachment, so a waiting text message already shows the sending clock and a
+refused one already shows Failed with Dismiss. A message still retrying stays on
+the clock, which is the honest state: it will go when the connection returns.
+
+**What does change for the person:** the composer clears the moment they press
+send, rather than when the server accepts. That is the point of an outbox, and
+it is the one behaviour worth trying by hand in a preview.
 
 ## Risks
 

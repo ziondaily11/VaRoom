@@ -63,6 +63,32 @@ export function reconcileThread(current: OptimisticChatMessage[], server: ChatMe
   return [...thread, ...pending.filter((m) => !adopted.has(m))];
 }
 
+/**
+ * The server's copy of a message sent from the outbox takes its waiting row's
+ * place, keeping that row's React key so the bubble does not remount
+ * (lib/chat/outbox.ts). Anything else in the response is merged as usual.
+ */
+export function adoptOutboxMessage(current: OptimisticChatMessage[], clientKey: string, server: ChatMessage[]): OptimisticChatMessage[] {
+  const [first, ...rest] = server;
+  if (!first) return current;
+  const index = current.findIndex((message) => messageKey(message) === clientKey);
+  if (index < 0) return mergeServerMessages(current, server);
+  const next = [...current];
+  next[index] = { ...first, _clientKey: clientKey };
+  return rest.length ? mergeServerMessages(next, rest) : next;
+}
+
+/**
+ * The waiting row for a message the server refused: shown as failed, with
+ * Dismiss, exactly as a failed upload is. It stays `_optimistic` because that
+ * is what `uploadFailed` reads (lib/chat/thread.ts).
+ */
+export function markOutboxFailed(current: OptimisticChatMessage[], clientKey: string): OptimisticChatMessage[] {
+  return current.map((message) => (messageKey(message) === clientKey
+    ? { ...message, _optimistic: true, _failed: true }
+    : message));
+}
+
 /** Local image URLs still referenced by a thread (the rest can be released). */
 export function localUrls(thread: OptimisticChatMessage[]): Set<string> {
   return new Set(thread.map((m) => m._localUrl).filter((url): url is string => Boolean(url)));
