@@ -190,8 +190,13 @@ test('Landing page is exempted from global dark mode and CTA buttons have high c
   assert.match(appJs, /html\[data-theme="dark"\] \.va-button-primary[\s\S]*color:\s*#0F1419 !important;/, 'Dark primary buttons must have dark text');
   assert.match(appJs, /\.landing-cta:not\(\.landing-cta-secondary\),[\s\S]*background:\s*#111111 !important;/, 'Landing CTA must preserve vintage #111111');
 
+  // lib/theme.ts is the only place that decides it: _document applies it before
+  // the first paint and _app on every route change, so the page keeps no second
+  // copy of the rules to disagree with.
   const indexTsx = fs.readFileSync(path.join(clientRoot, 'pages', 'index.tsx'), 'utf8');
-  assert.match(indexTsx, /document\.documentElement\.setAttribute\('data-theme',\s*'light'\)/, 'index.tsx must ensure light mode');
+  assert.doesNotMatch(indexTsx, /setAttribute\('data-theme'/, 'one source of truth for the theme');
+  const documentTsx = fs.readFileSync(path.join(clientRoot, 'pages', '_document.tsx'), 'utf8');
+  assert.match(documentTsx, /themeBootScript/, 'the pre-paint script keeps the landing page light');
 });
 
 test('Hero copy is one left-aligned block on every screen size', () => {

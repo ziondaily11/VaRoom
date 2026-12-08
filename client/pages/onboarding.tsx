@@ -6,7 +6,7 @@ import { useAuth } from '../lib/auth/AuthProvider';
 import { getSupabaseClient } from '../lib/supabase/client';
 import { loginUrl } from '../lib/safeRedirect';
 import { onboardingPath, signInHome } from '../lib/navigation/startPage';
-import { accountRole } from '../lib/types/profile';
+import { accountRole, profileLoaded } from '../lib/types/profile';
 import { resolveAvatarUrl, PHOTO_WIDTH } from '../components/resolveStoredPhotoUrl';
 import {
   destination, discoverNameValid, hostStepKey, onboardingRedirect, photoAllowsFinish, initialHostStep, initialNiche, loadHostExtras, locationValid,
@@ -68,7 +68,10 @@ export default function OnboardingPage() {
     if (!router.isReady || leaving) return;
     if (status === 'signed-out') { void router.replace(loginUrl(router.asPath)); return; }
     if (status !== 'signed-in' || (!profile && !profileError)) return;
-    if (!profile || !role) {
+    // A cached stub names the account but not what it still has to do, so it is
+    // no answer here either: read the row once, as for a missing profile,
+    // rather than send anyone on a guess (or sit on a spinner if it fails).
+    if (!profile || !role || !profileLoaded(profile)) {
       if (recheck === 'idle') {
         setRecheck('running');
         refreshProfile().catch(() => {}).finally(() => setRecheck('done'));
@@ -84,7 +87,7 @@ export default function OnboardingPage() {
   // Hosts: the rest of their profile, and which step to resume.
   useEffect(() => {
     const client = getSupabaseClient();
-    if (!client || !userId || role !== 'host' || profile?.onboarding_completed) return undefined;
+    if (!client || !userId || role !== 'host' || !profileLoaded(profile) || profile?.onboarding_completed) return undefined;
     let cancelled = false;
     loadHostExtras(client, userId).then((row) => {
       if (cancelled) return;

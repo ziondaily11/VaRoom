@@ -78,21 +78,9 @@ export default function LandingPage({ spaces, reviews }: LandingPageProps) {
     openSignup(trigger, 'host');
   }, [account, router, openSignup]);
 
-  // Landing page must strictly remain in light mode
-  useEffect(() => {
-    document.documentElement.setAttribute('data-theme', 'light');
-    document.documentElement.style.colorScheme = 'light';
-    return () => {
-      try {
-        const saved = localStorage.getItem('varoom_theme') || 'system';
-        const resolved = saved === 'system'
-          ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
-          : saved;
-        document.documentElement.setAttribute('data-theme', resolved);
-        document.documentElement.style.colorScheme = resolved;
-      } catch (e) {}
-    };
-  }, []);
+  // The landing page stays light through lib/theme.ts (FORCED_LIGHT_ROUTES),
+  // which _document applies before the first paint and _app on every route
+  // change. A second copy of those rules here only risked disagreeing with it.
 
   // Route legacy auth URLs into the shared authentication shell.
   useEffect(() => {
