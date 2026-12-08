@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Head from 'next/head';
+import BrandFont from '../components/BrandFont';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useAuth } from '../lib/auth/AuthProvider';
@@ -148,6 +149,7 @@ export default function PricingPage() {
       <Head>
         <title>Pricing — VaRoom</title>
       </Head>
+      <BrandFont />
       <style dangerouslySetInnerHTML={{ __html: PRICING_STYLES }} />
       <div className="pricing-page" id="pricing-page" style={isHost ? undefined : { visibility: 'hidden' }}>
         <div className="pricing-bg" aria-hidden="true" />

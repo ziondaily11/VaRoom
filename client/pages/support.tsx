@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Head from 'next/head';
+import BrandFont from '../components/BrandFont';
 import { useRouter } from 'next/router';
 import { useAuth } from '../lib/auth/AuthProvider';
 import { getSupabaseClient } from '../lib/supabase/client';
@@ -131,10 +132,8 @@ export default function SupportPage() {
     <>
       <Head>
         <title>Help & Support — VaRoom</title>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
-        <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
       </Head>
+      <BrandFont />
       <style dangerouslySetInnerHTML={{ __html: SUPPORT_STYLES }} />
       <div className="page support-page">
         <header className="topbar">

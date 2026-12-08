@@ -10,7 +10,7 @@ export const LIST_WIZARD_STYLES = `
     --ink:#24211E; --muted:#6b665e; --line:rgba(36,33,30,.12); --line-strong:rgba(36,33,30,.22);
     --page:var(--va-light); --card:var(--va-light); --field:#F7F6F3; --chip:#F1EEE9;
     --shadow:0 1px 2px rgba(36,33,30,.04), 0 18px 48px -28px rgba(36,33,30,.35);
-    font-family:Inter, system-ui, -apple-system, 'Segoe UI', sans-serif; color:var(--ink);
+    font-family:var(--font-body); color:var(--ink);
   }
   html[data-theme="dark"] #listing-page, html[data-theme="dark"] .listing-leave-dialog, html[data-theme="dark"] .lw-checking{
     --red-tint:rgba(229,56,79,.16); --ok:#3fb950;

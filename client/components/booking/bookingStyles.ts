@@ -21,7 +21,6 @@ export const BOOKING_STYLES = `
     --card-shadow:0 1px 2px rgba(26,18,16,.04), 0 6px 20px -14px rgba(26,18,16,.22);
     --widget-shadow:0 1px 2px rgba(26,18,16,.04), 0 18px 40px -24px rgba(26,18,16,.35);
     --skel-base:rgba(128,110,100,.12); --skel-shine:rgba(128,110,100,.22);
-    --font-body:-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif;
   }
   html[data-theme="dark"] .booking-page{
     --paper:#000000; --card:#141414; --ink:#F2F2F2; --muted:#9A9AA0;

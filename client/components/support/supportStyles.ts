@@ -6,7 +6,7 @@ export const SUPPORT_STYLES = `
   .support-page {
     --bg:#000; --surface:#0d1012; --surface-soft:#111416; --text:#f0eee9;
     --muted:#5c584f; --subtle:#5c584f; --line:rgba(255,255,255,.12);
-    --red:#ed2347; --display:'Fraunces', Georgia, serif; --body:'Inter', sans-serif;
+    --red:#ed2347; --display:'Fraunces', Georgia, serif; --body:var(--font-body);
   }
   .support-page, .support-page * { box-sizing:border-box; }
   

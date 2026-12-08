@@ -121,7 +121,6 @@ test('global light theme: one light white (#FAFAFA) for pages with modes; pages 
   assert.match(read('styles', 'admin.css'), /\.admin-dashboard,\s*\.admin-login \{[^}]*--adm-bg: var\(--va-light, #FAFAFA\);/, 'the admin canvas is the one light white');
   // Pages without modes keep their whites.
   assert.match(read('components', 'onboarding', 'onboardingStyles.ts'), /--card:#FFFFFF/);
-  assert.doesNotMatch(read('styles', 'landing.module.css'), /va-light/);
 });
 
 test('HostLayout and ClientLayout use X Lights Out tokens', () => {

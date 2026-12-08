@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import Head from 'next/head';
+import BrandFont from '../BrandFont';
 import { useRouter } from 'next/router';
 import { useAuth } from '../../lib/auth/AuthProvider';
 import { preferredCategories } from '../../lib/marketplace/marketplace';
@@ -47,11 +47,7 @@ export default function InterestsOverlay({ onPicks }: { onPicks: (preferred: str
   if (!user) return null;
   return createPortal(
     <div className="onb-int-layer" role="dialog" aria-modal="true" aria-label="What are you looking for?">
-      <Head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
-        <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700;9..144,900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-      </Head>
+      <BrandFont />
       <style dangerouslySetInnerHTML={{ __html: ONBOARDING_STYLES + INTERESTS_OVERLAY_STYLES }} />
       <div className="onb-int-panel" ref={panel} tabIndex={-1}>
         <OnboardingLayout progress={(1 + (picked ? 1 : 0)) / 2} stageKey="client" direction={null} wide>

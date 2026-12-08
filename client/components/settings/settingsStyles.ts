@@ -9,7 +9,6 @@ export const SETTINGS_STYLES = `
   .settings-page{
     --red:#C41E3A; --red-deep:#8F1229; --white:var(--va-light); --ink:#24211E; --paper:var(--va-light); --nav-active-bg:#E9E7E2;
     --muted:#5c584f; --line:rgba(26,18,16,.12); --row-hover:rgba(26,18,16,.035);
-    --font-display:'Helvetica Neue', Arial, sans-serif; --font-body:'Helvetica Neue', Arial, sans-serif; --font-brand:'Fraunces', serif;
     /* Sidebar tokens shared with /client-home and /host-home. */
     --glass-bg:rgba(255,255,255,.55);
     --glass-border:rgba(255,255,255,.6);

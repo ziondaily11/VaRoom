@@ -370,7 +370,7 @@ export default function AddAccountModal({ openOnMount = false }: { openOnMount?:
         }
 
         .add-account-brand {
-          font-family: var(--font-body, 'Plus Jakarta Sans', 'Segoe UI', Arial, sans-serif);
+          font-family: var(--font-body);
           font-weight: 800;
           font-size: 1.625rem;
           letter-spacing: -0.6px;

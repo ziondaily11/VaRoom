@@ -61,7 +61,10 @@ test('categories use the shared picture tiles; the ⋮ menu closes outside or on
 test('the shell loads the logo font once; pages need not', () => {
   assert.doesNotMatch(page, /fonts\.googleapis/);
   const shell = read('components', 'shell', 'AppShell.tsx');
-  assert.match(shell, /<link rel="stylesheet" href=\{BRAND_FONT_HREF\} key="brand-font" \/>/);
-  assert.match(shell, /import \{ BRAND_FONT_HREF \} from '\.\.\/\.\.\/lib\/brandFont';/);
+  assert.match(shell, /<BrandFont \/>/);
+  assert.match(shell, /import BrandFont from '\.\.\/BrandFont';/);
+  // One href under one set of <Head> keys for the whole app, so a client-side
+  // navigation never removes and re-adds the font stylesheet.
+  assert.match(read('components', 'BrandFont.tsx'), /<link rel="stylesheet" href=\{BRAND_FONT_HREF\} key="brand-font" \/>/);
   assert.match(read('lib', 'brandFont.ts'), /family=Fraunces/);
 });

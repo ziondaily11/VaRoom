@@ -20,10 +20,8 @@ import { draftTitle } from '../../lib/profile/profilePage';
 // shimmer.
 
 const MOBILE_QUERY = '(max-width: 760px)';
-const SYSTEM_FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
 
 export const PROFILE_CARD_STYLES = `
-  .profile-cards{ --font-display:${SYSTEM_FONT}; }
   .profile-cards .card, .profile-cards .card *{ margin:0; padding:0; box-sizing:border-box; }
   .profile-cards .card button{ font-family:inherit; }
   ${listingCardStyles('.profile-cards')}

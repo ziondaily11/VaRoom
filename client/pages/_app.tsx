@@ -63,7 +63,13 @@ const designTokensStyle = `
     --color-success: #1a7a59;
     --color-warning: #b75d00;
 
-    --font-body: 'Plus Jakarta Sans', 'Segoe UI', Arial, sans-serif;
+    /* The one UI typeface, for every in-app page. Defined only here: a page
+       that sets its own stack makes the font change as you navigate, so none
+       does (test/one-ui-font.test.js). The brand face (Fraunces), the landing
+       page's own faces and Property News' editorial faces are the exceptions. */
+    --font-body: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --font-display: var(--font-body);
+    --font-brand: 'Fraunces', Georgia, serif;
     --font-heading: Georgia, 'Times New Roman', serif;
     --font-size-xs: 0.75rem;
     --font-size-sm: 0.875rem;

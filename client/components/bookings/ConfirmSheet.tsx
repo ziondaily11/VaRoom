@@ -18,7 +18,7 @@ export const CONFIRM_SHEET_STYLES = `
   --cfs-bg:var(--va-light); --cfs-ink:#1d1d1f; --cfs-muted:#6e6e73; --cfs-fill:rgba(118,118,128,.12); --cfs-danger:#c41e3a;
   position:fixed; inset:0; z-index:1300; display:flex; align-items:center; justify-content:center; padding:20px;
   background:rgba(0,0,0,.4); backdrop-filter:blur(12px) saturate(140%); -webkit-backdrop-filter:blur(12px) saturate(140%);
-  font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-family:var(--font-body);
   animation:cfs-fade-in var(--motion-quick,200ms) var(--ease-out,ease) both;
 }
 html[data-theme="dark"] .cfs{ --cfs-bg:#1c1c1e; --cfs-ink:#f5f5f7; --cfs-muted:#a1a1a6; --cfs-fill:rgba(118,118,128,.24); --cfs-danger:#ff7186; }
