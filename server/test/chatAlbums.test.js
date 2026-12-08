@@ -8,7 +8,7 @@ const path = require('path');
 const routes = fs.readFileSync(path.join(__dirname, '..', 'routes', 'chatRoutes.js'), 'utf8');
 
 test('albums: photos only, the sender\'s own, at most 4; stored and returned; one notification per album', () => {
-  assert.match(routes, /assertAllowedKeys\(req\.body, \['content', 'attachmentId', 'messageType', 'listingId', 'replyToMessageId', 'albumId'\]\);/);
+  assert.match(routes, /assertAllowedKeys\(req\.body, \['content', 'attachmentId', 'messageType', 'listingId', 'replyToMessageId', 'albumId', 'clientKey'\]\);/);
   assert.match(routes, /if \(albumId && messageType !== 'photo'\) \{\s*throw new ValidationError\('Only photos can be sent as an album'\);/);
   assert.match(routes, /if \(\(albumRows \|\| \[\]\)\.some\(\(row\) => row\.sender_id !== user\.id\)\) \{/);
   assert.match(routes, /if \(albumSoFar >= ALBUM_MAX\) throw new ValidationError/);

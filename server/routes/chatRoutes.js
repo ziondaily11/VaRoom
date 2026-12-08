@@ -75,6 +75,28 @@ function quotedAttachment(attachment) {
   return attachment ? { id: attachment.id, kind: attachment.kind, original_filename: attachment.original_filename } : null;
 }
 
+const SENT_MESSAGE_COLUMNS = 'id,conversation_id,sender_id,ciphertext,iv,key_version,created_at,message_type,attachment_id,listing_id,reply_to_message_id,album_id';
+
+/**
+ * The message this sender already stored under this outbox key, if any. Scoped
+ * to the sender and the conversation, so a key another account has used never
+ * returns their message.
+ */
+async function storedBySenderKey(conversationId, senderId, clientKey) {
+  const { data, error } = await supabaseAdmin
+    .from('messages')
+    .select(SENT_MESSAGE_COLUMNS)
+    .eq('conversation_id', conversationId)
+    .eq('sender_id', senderId)
+    .eq('client_key', clientKey)
+    .maybeSingle();
+  if (error) {
+    console.error('Stored message lookup by outbox key failed:', error.message);
+    return null;
+  }
+  return data;
+}
+
 function withDecryptedBody(message) {
   const { ciphertext, iv, key_version: keyVersion, ...publicMessage } = message;
   return {
@@ -687,8 +709,12 @@ router.post('/chat/conversations/:conversationId/messages', async (req, res) => 
     if (otherDeactivated) {
       return res.status(403).json({ error: ACCOUNT_DEACTIVATED_ERROR, code: ACCOUNT_DEACTIVATED });
     }
-    assertAllowedKeys(req.body, ['content', 'attachmentId', 'messageType', 'listingId', 'replyToMessageId', 'albumId']);
+    assertAllowedKeys(req.body, ['content', 'attachmentId', 'messageType', 'listingId', 'replyToMessageId', 'albumId', 'clientKey']);
     const content = text(req.body.content, 'content', { required: false, max: 10_000 }) || '';
+    // The key the sender's outbox gave this message, so a send it retries
+    // returns the message already stored instead of posting a second one
+    // (client/lib/chat/outbox.ts).
+    const clientKey = req.body.clientKey === undefined ? null : uuid(req.body.clientKey, 'clientKey');
     const messageType = req.body.messageType === undefined
       ? 'text'
       : enumValue(req.body.messageType, 'messageType', ['text', 'photo', 'file', 'voice', 'listing']);
@@ -789,7 +815,7 @@ router.post('/chat/conversations/:conversationId/messages', async (req, res) => 
       attachment = readyAttachment;
     }
     const encryptedMessage = encryptMessage(content);
-    const { data, error } = await supabaseAdmin
+    const { data: inserted, error } = await supabaseAdmin
       .from('messages')
       .insert({
         conversation_id: conversationId,
@@ -801,10 +827,23 @@ router.post('/chat/conversations/:conversationId/messages', async (req, res) => 
         listing_id: listingId || null,
         reply_to_message_id: replyToMessageId || null,
         album_id: albumId || null,
+        client_key: clientKey,
       })
-        .select('id,conversation_id,sender_id,ciphertext,iv,key_version,created_at,message_type,attachment_id,listing_id,reply_to_message_id,album_id')
+        .select(SENT_MESSAGE_COLUMNS)
         .single();
-      if (error) throw error;
+      // This send has already been stored: the sender's outbox is trying again
+      // after a reply it never received. Their own message goes back, and the
+      // follow-up work below is queued by message id, so it stays one job.
+      // The row is read within this sender and conversation, so a key someone
+      // else has used finds nothing and the insert's own error stands.
+      let data = inserted;
+      if (error) {
+        const stored = error.code === '23505' && clientKey
+          ? await storedBySenderKey(conversationId, user.id, clientKey)
+          : null;
+        if (!stored) throw error;
+        data = stored;
+      }
       console.info('Chat message persisted:', {
         conversationId,
         messageId: data.id,
