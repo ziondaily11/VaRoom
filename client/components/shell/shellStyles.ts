@@ -16,9 +16,6 @@ export const HOST_SHELL_STYLES = `
     --layout-line-soft: #EFF3F4;
     --layout-control-hover: #EFEDE8;
     --layout-control-active: #E9E7E2;
-    /* The solid button: ink on paper, paper on ink. */
-    --layout-strong: #0F1419;
-    --layout-strong-text: #FFFFFF;
     --layout-popover-bg: var(--va-light);
     --layout-popover-border: rgba(0, 0, 0, 0.08);
     --layout-popover-shadow: 0 16px 48px -8px rgba(0, 0, 0, 0.15);
@@ -42,8 +39,6 @@ export const HOST_SHELL_STYLES = `
     --layout-line-soft: #202327;
     --layout-control-hover: rgba(239, 243, 244, 0.1);
     --layout-control-active: rgba(239, 243, 244, 0.15);
-    --layout-strong: #EFF3F4;
-    --layout-strong-text: #0F1419;
     --layout-popover-bg: #000000;
     --layout-popover-border: #2f3336;
     --layout-popover-shadow: 0 16px 48px -8px rgba(0, 0, 0, 0.85);
@@ -133,14 +128,14 @@ export const HOST_SHELL_STYLES = `
 
   .host-app-layout .list-space-btn {
     display: flex; align-items: center; justify-content: center; gap: .5rem;
-    background: var(--layout-strong, #0F1419) !important; color: var(--layout-strong-text, #FFFFFF) !important;
+    background: var(--red, #C41E3A) !important; color: #FFFFFF !important;
     border: none !important; border-radius: 12px !important;
     padding: .75rem 1rem !important; font-size: .95rem !important; font-weight: 700 !important;
     width: 100%; box-sizing: border-box; text-decoration: none;
     margin: .35rem 0;
-    transition: opacity .18s ease, transform .15s ease;
+    transition: background .18s ease, transform .15s ease;
   }
-  .host-app-layout .list-space-btn:hover { opacity: .9; transform: translateY(-1px); }
+  .host-app-layout .list-space-btn:hover { background: var(--red-deep, #8F1229) !important; transform: translateY(-1px); }
   /* On the listing wizard: a ring shows where you are. */
   .host-app-layout .list-space-btn.active { box-shadow: 0 0 0 2px var(--shell-bg, #fff), 0 0 0 4px var(--red, #C41E3A); }
 

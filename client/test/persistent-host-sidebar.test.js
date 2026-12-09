@@ -276,11 +276,11 @@ test('the host sidebar has a visible edge against the page beside it', () => {
   assert.match(shellCss, /html\[data-theme="dark"\] \.host-app-layout \{[\s\S]*?--layout-rule: #2f3336;/);
 });
 
-test('the sidebar List a space button is ink on paper, and nav rows are rounded rectangles', () => {
-  // Ink-on-paper, not red (Host Home's own "List a new space" is the brand red).
-  assert.match(shellCss, /\.host-app-layout \{[\s\S]*?--layout-strong: #0F1419;[\s\S]*?--layout-strong-text: #FFFFFF;/);
-  assert.match(shellCss, /html\[data-theme="dark"\] \.host-app-layout \{[\s\S]*?--layout-strong: #EFF3F4;[\s\S]*?--layout-strong-text: #0F1419;/);
-  assert.match(shellCss, /\.host-app-layout \.list-space-btn \{[\s\S]*?background: var\(--layout-strong, #0F1419\) !important; color: var\(--layout-strong-text, #FFFFFF\) !important;/);
+test('the sidebar List a space button is the brand red like the top bar, and nav rows are rounded rectangles', () => {
+  // Red with white text in both modes (the same pair as Host Home's "List a new space"), darker on hover.
+  assert.doesNotMatch(shellCss, /--layout-strong/, 'no ink pair left to repaint it');
+  assert.match(shellCss, /\.host-app-layout \.list-space-btn \{[\s\S]*?background: var\(--red, #C41E3A\) !important; color: #FFFFFF !important;/);
+  assert.match(shellCss, /\.host-app-layout \.list-space-btn:hover \{ background: var\(--red-deep, #8F1229\) !important;/);
   assert.match(shellCss, /\.host-app-layout \.list-space-btn \{[\s\S]*?border-radius: 12px !important;/);
   // The row behind the page you are on is a 12px rectangle, not a pill.
   assert.match(shellCss, /\.host-app-layout \.nav-item \{[\s\S]*?border-radius: 12px;/);
