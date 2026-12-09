@@ -32,7 +32,7 @@ function resolveAvatar(url?: string | null): string | null {
   return url;
 }
 
-/** Profile, Settings, Help and Become a Host (formerly behind More), listed in full. */
+/** Profile, Settings, Help and List a space (formerly behind More), listed in full. */
 const CLIENT_MORE: Array<{ key: string; href: string; label: string; icon: React.ReactNode }> = [
   { key: 'profile', href: '/profile', label: 'Profile', icon: <><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 3.5-7 8-7s8 3 8 7" /></> },
   {
@@ -40,8 +40,9 @@ const CLIENT_MORE: Array<{ key: string; href: string; label: string; icon: React
     icon: <><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" /></>,
   },
   { key: 'support', href: '/support', label: 'Help & Support', icon: <><circle cx="12" cy="12" r="9" /><path d="M9.5 9a2.5 2.5 0 0 1 4.9.8c0 1.6-2.4 1.9-2.4 3.5" /><path d="M12 17.2v.1" /></> },
-  // Opens the host setup over Client Home: this same account becomes a host (lib/becomeHost).
-  { key: 'become-host', href: BECOME_HOST_HREF, label: 'Become a Host', icon: <><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><line x1="19" y1="8" x2="19" y2="14" /><line x1="22" y1="11" x2="16" y2="11" /></> },
+  // A client lists a space by becoming a host first: this opens the host setup
+  // over Client Home, and the same account becomes a host (lib/becomeHost).
+  { key: 'become-host', href: BECOME_HOST_HREF, label: 'List a space', icon: <><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></> },
 ];
 
 export default function ClientSidebar({ activeNav: explicitActiveNav, rail = false }: { activeNav?: string; rail?: boolean } = {}) {
@@ -253,7 +254,7 @@ export default function ClientSidebar({ activeNav: explicitActiveNav, rail = fal
           </a>
         </nav>
 
-        {/* Profile, Settings, Help and Become a Host: listed in full at every width (no More menu). */}
+        {/* Profile, Settings, Help and List a space: listed in full at every width (no More menu). */}
         <nav className="nav-group" aria-label="Account and help">
           {CLIENT_MORE.map((item) => (
             <a

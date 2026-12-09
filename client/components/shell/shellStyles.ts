@@ -16,8 +16,7 @@ export const HOST_SHELL_STYLES = `
     --layout-line-soft: #EFF3F4;
     --layout-control-hover: #EFEDE8;
     --layout-control-active: #E9E7E2;
-    /* The solid button: ink on paper, paper on ink -- the same pair as the
-       "List a new space" button in Host Home's top bar. */
+    /* The solid button: ink on paper, paper on ink. */
     --layout-strong: #0F1419;
     --layout-strong-text: #FFFFFF;
     --layout-popover-bg: var(--va-light);

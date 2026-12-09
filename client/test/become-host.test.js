@@ -8,10 +8,11 @@ const root = path.join(__dirname, '..');
 const read = (...parts) => fs.readFileSync(path.join(root, ...parts), 'utf8');
 const becomeHost = loadTs(path.join(root, 'lib', 'becomeHost', 'becomeHost.ts'));
 
-test('Become a Host opens the setup over Client Home instead of signing up again', () => {
+test('List a space, for a client, opens the host setup over Client Home instead of signing up again', () => {
   assert.equal(becomeHost.BECOME_HOST_HREF, '/client-home?setup=host');
   const sidebar = read('components', 'shell', 'ClientSidebar.tsx');
-  assert.match(sidebar, /\{ key: 'become-host', href: BECOME_HOST_HREF, label: 'Become a Host',/);
+  assert.match(sidebar, /\{ key: 'become-host', href: BECOME_HOST_HREF, label: 'List a space',/);
+  assert.doesNotMatch(sidebar, /label: 'Become a Host'/, 'the sidebar no longer says it');
   assert.doesNotMatch(sidebar, /signup-host/);
   assert.doesNotMatch(read('lib', 'navigation', 'appLinks.ts'), /signup-host/);
   assert.doesNotMatch(read('lib', 'navigation', 'activeNav.ts'), /signup-host/);
