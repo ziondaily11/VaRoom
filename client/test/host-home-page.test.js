@@ -156,3 +156,16 @@ test('scroll position: saved from the last position seen, since the scroll area 
   assert.match(page, /JSON\.stringify\(readPosition\(\)\)/);
   assert.match(page, /if \(!settled && \+\+frames < 40\) restoring\.current = requestAnimationFrame\(restore\);/);
 });
+
+test("the top bar's List a new space is the brand red, in both modes, and only that button", () => {
+  const css = read('components', 'hostHome', 'hostHomeStyles.ts');
+  assert.match(css, /--red:#C41E3A; --red-deep:#8F1229;/, 'the brand red the button reads');
+  assert.match(css, /\.host-home-page \.topbar-list-btn\{[^}]*?background:var\(--red\) !important;\s*color:#FFFFFF !important;/);
+  assert.match(css, /\.host-home-page \.topbar-list-btn:hover\{ background:var\(--red-deep\) !important;/);
+  // The shared ink group (light and dark) used to repaint it; it must not name it any more.
+  assert.doesNotMatch(css, /,\s*(?:html\[data-theme="dark"\] )?\.host-home-page \.topbar-list-btn(?::hover)?\s*[,{]/, 'no override group repaints it');
+  assert.doesNotMatch(css, /\.topbar-list-btn[^{]*\{[^}]*control-strong/, 'nothing paints it ink');
+  assert.match(read('pages', 'host-home.tsx'), /className="list-btn-primary topbar-list-btn" aria-label="List a new space"/);
+  // The other buttons keep their own colours.
+  assert.match(css, /\.host-home-page \.list-btn-primary,[\s\S]*?background:var\(--control-strong\) !important;/);
+});

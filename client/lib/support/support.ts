@@ -45,7 +45,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
   {
     id: 'become-host', topic: 'start', title: 'Become a host',
     summary: 'Hosts list their spaces on VaRoom. Your client account becomes a host account: same email, same sign-in.',
-    steps: ['In the sidebar, select **Become a Host**.', 'Finish the short setup: photo, username, phone and location.', 'Pick what you will list. Your account switches to Host Home, where you add your first listing.'],
+    steps: ['In the sidebar, select **List a space**.', 'Finish the short setup: photo, username, phone and location.', 'Pick what you will list. Your account switches to Host Home, where you add your first listing.'],
     note: 'Your own bookings stay under Bookings → My trips.',
     keywords: 'host account sign up signup become host switch convert',
   },

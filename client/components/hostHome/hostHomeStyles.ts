@@ -136,11 +136,11 @@ export const HOST_HOME_STYLES = `
     display:inline-flex; align-items:center; gap:.45rem;
     padding:.55rem 1.15rem; border-radius:9999px;
     font-size:.88rem; font-weight:700;
-    background:var(--control-strong) !important;
-    color:var(--control-strong-text) !important;
+    background:var(--red) !important;
+    color:#FFFFFF !important;
     transition:all .18s ease;
   }
-  .host-home-page .topbar-list-btn:hover{ opacity:.9; transform:translateY(-1px); }
+  .host-home-page .topbar-list-btn:hover{ background:var(--red-deep) !important; transform:translateY(-1px); }
 
   .host-home-page .col-divider{
     grid-column: 2;
@@ -805,8 +805,6 @@ export const HOST_HOME_STYLES = `
 
   .host-home-page .list-btn-primary,
   html[data-theme="dark"] .host-home-page .list-btn-primary,
-  .host-home-page .topbar-list-btn,
-  html[data-theme="dark"] .host-home-page .topbar-list-btn,
   .host-home-page .modal-save,
   .host-home-page .report-submit-btn,
   html[data-theme="dark"] .host-home-page .report-submit-btn{
@@ -814,8 +812,6 @@ export const HOST_HOME_STYLES = `
     border-color:var(--control-strong) !important;
     color:var(--control-strong-text) !important;
   }
-  .host-home-page .topbar-list-btn:hover,
-  html[data-theme="dark"] .host-home-page .topbar-list-btn:hover,
   .host-home-page .list-btn-primary:hover,
   .host-home-page .report-submit-btn:hover{ background:var(--control-hover) !important; color:var(--ink) !important; border-color:var(--line) !important; }
 
