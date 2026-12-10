@@ -62,6 +62,37 @@ test('nav: Help & Guides and Talk to us switch views on the same page; old deep 
   assert.ok(page.indexOf('<RateVaroom') > page.indexOf('talk-grid') && page.indexOf('<RateVaroom') < page.indexOf('How can we help?'));
 });
 
+test('display mode: the moon flips the site setting; Support is dark unless Light was chosen; both palettes exist', () => {
+  const theme = loadTs(path.join(root, 'lib', 'theme.ts'));
+  assert.equal(theme.resolveTheme('/support', null, false), 'dark', 'dark by default, whatever the device prefers');
+  assert.equal(theme.resolveTheme('/support', 'system', false), 'dark');
+  assert.equal(theme.resolveTheme('/support', 'light', true), 'light');
+  assert.equal(theme.resolveTheme('/support', 'dark', false), 'dark');
+  assert.match(theme.themeBootScript(), /"\/support"/, 'the first paint already knows');
+
+  const attrs = new Map([['data-theme', 'dark']]);
+  const doc = { documentElement: { getAttribute: (k) => attrs.get(k) ?? null, setAttribute: (k, v) => attrs.set(k, v), removeAttribute: (k) => attrs.delete(k), hasAttribute: (k) => attrs.has(k), style: {} } };
+  const stored = new Map();
+  const env = loadTs(path.join(root, 'lib', 'theme.ts'), { globals: {
+    window: { localStorage: { getItem: (k) => stored.get(k) ?? null, setItem: (k, v) => stored.set(k, v) }, matchMedia: () => ({ matches: true }) },
+    requestAnimationFrame: (fn) => fn(),
+  } });
+  assert.equal(env.toggleTheme('/support', doc), 'light');
+  assert.equal(stored.get('varoom_theme'), 'light', 'the same setting Settings changes');
+  assert.equal(attrs.get('data-theme'), 'light');
+  assert.equal(attrs.has('data-theme-switching'), false, 'transitions are back on after the switch');
+  assert.equal(env.toggleTheme('/support', doc), 'dark');
+  assert.equal(stored.get('varoom_theme'), 'dark');
+
+  assert.match(page, /<MoonIcon \/>/);
+  assert.match(page, /setDark\(toggleTheme\(router\.asPath\) === 'dark'\)/);
+  assert.match(page, /aria-pressed=\{dark\}/);
+  const styles = fs.readFileSync(path.join(root, 'components', 'support', 'supportStyles.ts'), 'utf8');
+  assert.match(styles, /html\[data-theme="light"\] \.support-page \{/, 'a light palette');
+  assert.doesNotMatch(styles, /border-radius:(1[3-9]|[2-9]\d)px/, 'containers are 8 to 12px');
+  assert.match(styles, /--r:12px; --r-sm:8px;/);
+});
+
 test('ticket checks, in legacy order and wording', () => {
   const base = { name: '', email: 'me@example.com', subject: 'Help', message: 'Hi' };
   assert.deepEqual(support.buildSupportTicket(base), { ticket: { name: 'VaRoom member', email: 'me@example.com', subject: 'Help', message: 'Hi' } });

@@ -196,7 +196,7 @@ test('pricing is dark unless the user chose Light, from the first paint', () => 
   assert.equal(theme.resolveTheme('/pricing', 'light', true), 'light');
   assert.equal(theme.resolveTheme('/bookings', null, false), 'light', 'other pages follow the setting');
   const boot = theme.themeBootScript();
-  assert.match(boot, /\["\/pricing"\]\.indexOf\(path\) >= 0 && saved !== 'light'\) saved = 'dark';/);
+  assert.match(boot, /\["\/pricing","\/support"\]\.indexOf\(path\) >= 0 && saved !== 'light'\) saved = 'dark';/);
 });
 
 test('page: hosts only, legacy wording, checkout in VaRoom\'s window, polling stops on unmount', () => {
