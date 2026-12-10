@@ -12,8 +12,8 @@ export const FIXED_THEME_ATTR = 'data-theme-fixed';
 export const FORCED_LIGHT_ROUTES = ['/', '/payments', '/privacy', '/terms', '/onboarding'];
 const FORCED_LIGHT_PREFIXES: string[] = [];
 
-/** Pages designed dark-first: dark unless the user chose Light in Settings. */
-export const DARK_FIRST_ROUTES = ['/pricing'];
+/** Pages designed dark-first: dark unless the user chose Light in Settings (or the moon on Support). */
+export const DARK_FIRST_ROUTES = ['/pricing', '/support'];
 
 export function normalizePath(path: string): string {
   let routePath = (path || '/').split(/[?#]/)[0] || '/';
@@ -52,6 +52,21 @@ export function applyTheme(path: string, doc: Document = document): boolean {
   root.style.colorScheme = theme;
   if (fixed) root.setAttribute(FIXED_THEME_ATTR, ''); else root.removeAttribute(FIXED_THEME_ATTR);
   return true;
+}
+
+/**
+ * Flip light/dark for `path` and save it as the site's setting (the one Settings changes).
+ * Hover transitions are off for the frame the colours change (animation.md §11).
+ */
+export function toggleTheme(path: string, doc: Document = document): Theme {
+  const root = doc.documentElement;
+  const next: Theme = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+  try { window.localStorage.setItem('varoom_theme', next); } catch { /* storage unavailable: this page only */ }
+  root.setAttribute('data-theme-switching', '');
+  applyTheme(path, doc);
+  if (root.getAttribute('data-theme') !== next) { root.setAttribute('data-theme', next); root.style.colorScheme = next; }
+  requestAnimationFrame(() => requestAnimationFrame(() => root.removeAttribute('data-theme-switching')));
+  return next;
 }
 
 /** Inline pre-paint script for _document, built from the same rules. */

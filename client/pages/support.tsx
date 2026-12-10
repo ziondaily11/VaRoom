@@ -11,6 +11,8 @@ import RateVaroom from '../components/support/RateVaroom';
 import { takeSupportHandoff } from '../lib/support/handoff';
 import { SUPPORT_STYLES } from '../components/support/supportStyles';
 import MenuButton from '../components/shell/MenuButton';
+import { MoonIcon } from '../components/profile/ProfileIcons';
+import { toggleTheme } from '../lib/theme';
 
 // Help & Support, in two views on one page (so the page stays mounted when
 // you switch): Help & Guides (search, categories, the selected article) and
@@ -18,6 +20,9 @@ import MenuButton from '../components/shell/MenuButton';
 // Rate VaRoom). A standalone page on a black canvas that opens in its own tab
 // (like the legal pages), so it has no app navigation. Identity and role come
 // from AuthProvider.
+//
+// The moon switches light and dark (the site's display setting); Support is
+// dark unless Light was chosen.
 //
 // Talk to us is ?view=talk-to-us. From the sign-in panel ("Trouble signing in?")
 // the page opens on it with account help (?topic=account) and the email typed
@@ -38,7 +43,7 @@ const articleAnchor = (id: string) => `help-${id}`;
 const HeroArt = () => (
   <svg className="hero-art" viewBox="0 0 210 240" fill="none" aria-hidden="true">
     <defs>
-      <linearGradient id="hero-q" x1="30" y1="20" x2="170" y2="230" gradientUnits="userSpaceOnUse"><stop stopColor="#fff" stopOpacity=".95" /><stop offset="1" stopColor="#ed2347" stopOpacity=".75" /></linearGradient>
+      <linearGradient id="hero-q" x1="30" y1="20" x2="170" y2="230" gradientUnits="userSpaceOnUse"><stop style={{ stopColor: 'var(--art)' }} stopOpacity=".95" /><stop offset="1" stopColor="#ed2347" stopOpacity=".75" /></linearGradient>
       <filter id="hero-glow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="9" /></filter>
     </defs>
     <g stroke="url(#hero-q)" strokeWidth="26" strokeLinecap="round" fill="none">
@@ -57,6 +62,7 @@ export default function SupportPage() {
   const [selectedId, setSelectedId] = useState(HELP_ARTICLES[0].id);
   const [openTopic, setOpenTopic] = useState<HelpTopic | null>(HELP_ARTICLES[0].topic);
   const [flow, setFlow] = useState<SupportFlow | null>(null);
+  const [dark, setDark] = useState(true);
   const cardRef = useRef<HTMLElement | null>(null);
 
   const role = accountRole(profile && user && profile.id === user.id ? profile : null);
@@ -75,6 +81,8 @@ export default function SupportPage() {
   const showView = (next: 'help' | 'talk') => {
     void router.replace(next === 'talk' ? { pathname: '/support', query: { view: 'talk-to-us' } } : '/support', undefined, { shallow: true });
   };
+
+  useEffect(() => { setDark(document.documentElement.getAttribute('data-theme') !== 'light'); }, []);
 
   // Arriving from the sign-in panel: the email typed there, and account help open.
   useEffect(() => {
@@ -134,7 +142,10 @@ export default function SupportPage() {
             <button type="button" className={talkView ? '' : 'is-active'} aria-current={talkView ? undefined : 'page'} onClick={() => showView('help')}>Help &amp; Guides</button>
             <button type="button" className={talkView ? 'is-active' : ''} aria-current={talkView ? 'page' : undefined} onClick={() => showView('talk')}>Talk to us</button>
           </nav>
-          {status === 'signed-out' && <a className="nav-login" href="/?auth=login&redirect=%2Fsupport">Log in</a>}
+          <div className="topbar-right">
+            <button type="button" className="mode-toggle" aria-pressed={dark} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'} title={dark ? 'Switch to light mode' : 'Switch to dark mode'} onClick={() => setDark(toggleTheme(router.asPath) === 'dark')}><MoonIcon /></button>
+            {status === 'signed-out' && <a className="nav-login" href="/?auth=login&redirect=%2Fsupport">Log in</a>}
+          </div>
         </header>
 
         <main>
