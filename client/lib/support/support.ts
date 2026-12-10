@@ -4,12 +4,12 @@
 
 /** The help topics, in the order the page shows them. */
 export const HELP_TOPICS = [
-  { id: 'start', title: 'Getting started', text: 'Your account, finding places, display settings.' },
-  { id: 'bookings', title: 'Bookings and payments', text: 'Book, cancel and pay safely.' },
-  { id: 'hosting', title: 'Hosting and listings', text: 'List a space, answer requests, your team.' },
-  { id: 'chats', title: 'Chats', text: 'Messages, away mode and notifications.' },
-  { id: 'account', title: 'Account and security', text: 'Password, accounts, deactivate or delete.' },
-  { id: 'safety', title: 'Safety and reports', text: 'Report a listing, stay safe, community rules.' },
+  { id: 'start', title: 'Getting started' },
+  { id: 'bookings', title: 'Bookings and payments' },
+  { id: 'hosting', title: 'Hosting and listings' },
+  { id: 'chats', title: 'Chats' },
+  { id: 'account', title: 'Account and security' },
+  { id: 'safety', title: 'Safety and reports' },
 ] as const;
 
 export type HelpTopic = (typeof HELP_TOPICS)[number]['id'];

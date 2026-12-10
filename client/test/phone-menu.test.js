@@ -88,7 +88,7 @@ test('every page gets the hamburger; detail screens keep only their back arrow',
     'components/analytics/Analytics.tsx': /<div className="va-hello-row">\s*<MenuButton \/>/,
     'components/listWizard/StepFrame.tsx': /<div className="wz-progress-title"><MenuButton \/>/,
     'pages/chats.tsx': /<MenuButton \/>Messages<\/span>/,
-    'pages/support.tsx': /<header className="topbar">\s*<MenuButton \/>/,
+    'pages/support.tsx': /<div className="topbar-left">\s*<MenuButton \/>/,
     'pages/pricing.tsx': /<div className="pricing-brand">\s*<MenuButton \/>/,
     'components/propertyNews/NewsFrame.tsx': /<div className="masthead-brand-row">\s*<MenuButton \/>/,
   };

@@ -36,7 +36,7 @@ test('help search: every article with all the words, title matches first', () =>
   assert.deepEqual(support.searchHelpArticles('   '), []);
 });
 
-test('page: live results, topics, articles that open, contact, and footer links that go somewhere', () => {
+test('page: live results, categories, articles that open, talk to us, and footer links that go somewhere', () => {
   assert.match(page, /const results = useMemo\(\(\) => searchHelpArticles\(query\), \[query\]\);/);
   assert.match(page, /aria-expanded=\{open\} aria-controls=\{panelId\}/);
   assert.match(page, /window\.location\.hash\.replace\(\/\^#help-\/, ''\)/, 'an article can be linked');
@@ -45,8 +45,21 @@ test('page: live results, topics, articles that open, contact, and footer links 
   assert.match(page, /href="\/privacy#cookies"/);
   for (const flow of ['ticket', 'account', 'bug', 'feature']) assert.match(page, new RegExp(`flow: '${flow}'`), flow);
   const styles = fs.readFileSync(path.join(root, 'components', 'support', 'supportStyles.ts'), 'utf8');
-  assert.match(styles, /\.help-item-panel \{ display:grid; grid-template-rows:0fr;/);
-  assert.match(styles, /@media \(prefers-reduced-motion:reduce\) \{[\s\S]*\.help-item-panel/);
+  assert.match(styles, /\.cat-panel \{ display:grid; grid-template-rows:0fr;/);
+  assert.match(styles, /@media \(prefers-reduced-motion:reduce\) \{[\s\S]*\.cat-panel/);
+});
+
+test('nav: Help & Guides and Talk to us switch views on the same page; old deep links land on Talk to us', () => {
+  assert.match(page, /router\.replace\(next === 'talk' \? \{ pathname: '\/support', query: \{ view: 'talk-to-us' \} \} : '\/support', undefined, \{ shallow: true \}\)/, 'no reload, no new history entry');
+  assert.match(page, /router\.query\.view === 'talk-to-us' \|\| router\.query\.topic === 'account' \|\| enterprise/);
+  assert.match(page, /router\.query\.ask === 'enterprise'/);
+  assert.match(page, /initialSubject=\{enterprise && flow === 'ticket' \? 'Enterprise package enquiry' : ''\}/);
+  assert.match(page, /<a href=\{homeHref\}>Home<\/a>/);
+  assert.match(page, /status === 'signed-out' && <a className="nav-login" href="\/\?auth=login&redirect=%2Fsupport">Log in<\/a>/);
+  // Talk to us leads with the bug and feature options, then support and account help.
+  assert.deepEqual([...page.matchAll(/\{ flow: '(\w+)', icon/g)].map((m) => m[1]), ['bug', 'feature', 'ticket', 'account']);
+  // Rate VaRoom moved with the other ways to give feedback.
+  assert.ok(page.indexOf('<RateVaroom') > page.indexOf('talk-grid') && page.indexOf('<RateVaroom') < page.indexOf('How can we help?'));
 });
 
 test('ticket checks, in legacy order and wording', () => {
@@ -77,7 +90,7 @@ test('sending: same endpoint and body; token only when signed in; server errors 
 
 test('page: legacy markup classes, identity from AuthProvider (no profile request), no app navigation', () => {
   assert.doesNotMatch(page, /from\('profiles'\)|supabase-client\.js/);
-  assert.match(page, /const homeHref = supportHomeHref\(role\);/);
+  assert.match(page, /const homeHref = user \? supportHomeHref\(role\) : '\/';/);
   assert.match(page, /<div className="page support-page">/);
   // Nothing of the legacy page remains: its styles (including dark theme) live with the page.
   assert.doesNotMatch(page, /support-page-body/);
@@ -90,7 +103,7 @@ test('page: legacy markup classes, identity from AuthProvider (no profile reques
   assert.match(page, /<RateVaroom userId=\{user\?\.id \|\| null\} \/>/);
   assert.match(page, /takeSupportHandoff\(\)/);
   assert.match(page, /router\.query\.topic === 'account'\) setFlow\('account'\)/);
-  for (const text of ['How can we help?', 'Contact support', 'Help with my account', 'Report a bug', 'Suggest a feature', 'Still need help?', 'Contact the VaRoom team', 'Ask our team']) {
+  for (const text of ['How can we help?', 'Talk to us', 'Help &amp; Guides', 'Categories', 'Contact support', 'Help with my account', 'Report a bug', 'Request a feature', 'Still need help?', 'Ask our team']) {
     assert.ok(page.includes(text), text);
   }
 });
