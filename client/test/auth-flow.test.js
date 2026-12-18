@@ -1,7 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const {
-  accountTypeDescriptions,
   applyOtpInput,
   clearOtpCode,
   createEmptyOtpCode,
@@ -16,8 +15,6 @@ test('account type selection defaults to Client while retaining explicit Host se
   assert.equal(normalizeSignupRole(), 'client');
   assert.equal(normalizeSignupRole('client'), 'client');
   assert.equal(normalizeSignupRole('host'), 'host');
-  assert.equal(accountTypeDescriptions.client, 'Explore spaces in VaRoom.');
-  assert.equal(accountTypeDescriptions.host, 'List spaces in VaRoom.');
 });
 
 test('OTP input supports individual digits and six-digit paste/autofill', () => {

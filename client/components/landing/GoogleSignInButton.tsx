@@ -2,20 +2,22 @@ import React, { useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { cancelOneTap } from '../../lib/auth/googleOneTap';
 
-interface GoogleSignInButtonProps {
+type IntendedRole = 'host' | 'client';
+
+interface GoogleSignInRequest {
   client: SupabaseClient | null;
   redirectTo: string;
-  intendedRole?: 'host' | 'client';
+  intendedRole?: IntendedRole;
   clearIntendedRole?: boolean;
+}
+
+interface GoogleSignInButtonProps extends GoogleSignInRequest {
   active: boolean;
   text?: 'continue_with' | 'signin_with' | 'signup_with';
 }
 
-interface GoogleSignInOAuthOptions {
+interface GoogleSignInOAuthOptions extends GoogleSignInRequest {
   client: SupabaseClient;
-  redirectTo: string;
-  intendedRole?: 'host' | 'client';
-  clearIntendedRole?: boolean;
   onLoading: (loading: boolean) => void;
   onPopupChange: (open: boolean) => void;
   onError: (message: string) => void;
@@ -39,26 +41,19 @@ export const GoogleLogo: React.FC = () => (
   </svg>
 );
 
-export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
-  client,
-  redirectTo,
-  intendedRole,
-  clearIntendedRole = false,
-  active,
-  text = 'continue_with',
-}) => {
+/** Opens the Google window and follows it: connecting, a window that can be closed, or why it failed. */
+export function useGoogleSignIn() {
   const [isLoading, setIsLoading] = useState(false);
   const [popupOpen, setPopupOpen] = useState(false);
   const [error, setError] = useState('');
 
-  const startGoogleSignIn = async () => {
-    if (!client || !active || isLoading) return;
+  const start = async ({ client, redirectTo, intendedRole, clearIntendedRole = false }: GoogleSignInRequest) => {
+    if (isLoading) return;
     const googleSignIn = window.VaRoomGoogleSignIn;
-    if (!googleSignIn) {
+    if (!client || !googleSignIn) {
       setError('Google sign-in is unavailable right now. Please refresh and try again.');
       return;
     }
-
     setError('');
     cancelOneTap();
     await googleSignIn.oauth({
@@ -72,9 +67,38 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
     });
   };
 
-  const cancelGoogleSignIn = () => {
-    window.VaRoomGoogleSignIn?.cancel();
-  };
+  return { start, isLoading, popupOpen, error, cancel: () => window.VaRoomGoogleSignIn?.cancel() };
+}
+
+/** Under a Google control: why it failed, or a way to close the Google window. */
+export const GoogleSignInStatus: React.FC<Pick<ReturnType<typeof useGoogleSignIn>, 'error' | 'popupOpen' | 'cancel'>> = ({ error, popupOpen, cancel }) => (
+  <>
+    {error && (
+      <div className="mt-2 text-center">
+        <p className="text-xs text-[#f9d3ce]" role="alert">{error}</p>
+      </div>
+    )}
+    {popupOpen && (
+      <button
+        type="button"
+        onClick={cancel}
+        className="mt-2 border-0 bg-transparent p-0 text-xs text-white/70 underline underline-offset-2 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/70"
+      >
+        Cancel Google sign-in
+      </button>
+    )}
+  </>
+);
+
+export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
+  client,
+  redirectTo,
+  intendedRole,
+  clearIntendedRole = false,
+  active,
+  text = 'continue_with',
+}) => {
+  const google = useGoogleSignIn();
 
   const label = text === 'signup_with'
     ? 'Sign up with Google'
@@ -86,32 +110,19 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
     <div className="google-signin-control flex w-full flex-col items-center">
       <button
         type="button"
-        onClick={startGoogleSignIn}
-        disabled={!active || !client || isLoading}
+        onClick={() => { if (active) void google.start({ client, redirectTo, intendedRole, clearIntendedRole }); }}
+        disabled={!active || !client || google.isLoading}
         aria-label={label}
-        aria-busy={isLoading}
+        aria-busy={google.isLoading}
         className="flex h-12 w-full max-w-[400px] items-center justify-center gap-3 rounded-[18px] border border-[#111111] bg-[#111111] px-4 text-sm font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/70 disabled:cursor-wait disabled:opacity-70"
       >
-        {isLoading && (
+        {google.isLoading && (
           <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" aria-hidden="true" />
         )}
         <GoogleLogo />
-        <span>{isLoading ? 'Connecting to Google...' : label}</span>
+        <span>{google.isLoading ? 'Connecting to Google...' : label}</span>
       </button>
-      {error && (
-        <div className="mt-2 text-center">
-          <p className="text-xs text-[#f9d3ce]" role="alert">{error}</p>
-        </div>
-      )}
-      {popupOpen && (
-        <button
-          type="button"
-          onClick={cancelGoogleSignIn}
-          className="mt-2 border-0 bg-transparent p-0 text-xs text-white/70 underline underline-offset-2 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/70"
-        >
-          Cancel Google sign-in
-        </button>
-      )}
+      <GoogleSignInStatus {...google} />
     </div>
   );
 };
