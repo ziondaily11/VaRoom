@@ -8,6 +8,8 @@ import {
 } from '../../lib/marketplace/marketplace';
 import { PROPERTY_TYPES } from '../../lib/marketplace/drilldown';
 import { amenityLabel } from '../../lib/marketplace/filters';
+import { amenityIcon } from '../../lib/marketplace/amenityIcons';
+import Svg from '../booking/Svg';
 import { pinOfListing, type MapPin } from '../../lib/marketplace/mapPins';
 import { listingPoint } from '../../lib/marketplace/nearMe';
 import { MarkedText, VerifiedListingMark } from '../ui/VerifiedMarks';
@@ -52,19 +54,21 @@ function requestLabel(listing: MarketplaceListing): string {
   return `Request to ${action.toLowerCase()}`;
 }
 
-/** Beds, baths, its type, how many it takes, and a few amenities. */
-function facts(listing: MarketplaceListing): string[] {
+/** Beds, baths, its type, how many it takes, and a few amenities (with their icons). */
+function facts(listing: MarketplaceListing): Array<{ text: string; icon?: string }> {
   const raw = listing.listing_booking_details;
   const details: BookingDetails = (Array.isArray(raw) ? raw[0] : raw) || {};
   const rooms = propertyRooms(listing);
   const type = PROPERTY_TYPES.find(([value]) => value === details.property_type);
   return [
-    type ? type[1] : '',
-    rooms.beds ? (/^\d+$/.test(rooms.beds) ? `${rooms.beds} ${rooms.beds === '1' ? 'bedroom' : 'bedrooms'}` : rooms.beds) : '',
-    rooms.baths != null ? `${rooms.baths} ${rooms.baths === 1 ? 'bath' : 'baths'}` : '',
-    details.max_guests ? `Up to ${details.max_guests} guests` : '',
-    ...(details.amenities || []).map(amenityLabel).filter(Boolean).slice(0, 3),
-  ].filter(Boolean);
+    ...[
+      type ? type[1] : '',
+      rooms.beds ? (/^\d+$/.test(rooms.beds) ? `${rooms.beds} ${rooms.beds === '1' ? 'bedroom' : 'bedrooms'}` : rooms.beds) : '',
+      rooms.baths != null ? `${rooms.baths} ${rooms.baths === 1 ? 'bath' : 'baths'}` : '',
+      details.max_guests ? `Up to ${details.max_guests} guests` : '',
+    ].filter(Boolean).map((text) => ({ text })),
+    ...(details.amenities || []).filter((key) => amenityLabel(key)).slice(0, 3).map((key) => ({ text: amenityLabel(key), icon: amenityIcon(key) })),
+  ];
 }
 
 export default function FeaturedListing({ listing, loading, pins, isOwner, onOpen, onContact, onPickPin, onOpenMap, onClose }: FeaturedListingProps) {
@@ -121,7 +125,7 @@ export default function FeaturedListing({ listing, loading, pins, isOwner, onOpe
           </div>
           {cardLocation(listing) && <p className="mkt-featured-loc"><PinIcon />{cardLocation(listing)}</p>}
           {listing.description && <p className="mkt-featured-desc">{listing.description}</p>}
-          {facts(listing).length > 0 && <ul className="mkt-featured-facts">{facts(listing).map((fact) => <li key={fact}>{fact}</li>)}</ul>}
+          {facts(listing).length > 0 && <ul className="mkt-featured-facts">{facts(listing).map(({ text, icon }) => <li key={text}>{icon && <Svg markup={icon} />}{text}</li>)}</ul>}
           <div className="mkt-featured-actions">
             {isOwner ? (
               <button type="button" className="pill-btn primary" onClick={onOpen}>View your listing</button>
@@ -175,7 +179,8 @@ export const FEATURED_STYLES = `
   .marketplace-page .mkt-featured-loc{ display:flex; align-items:center; gap:5px; font-size:.8rem; color:var(--muted); }
   .marketplace-page .mkt-featured-desc{ font-size:.84rem; line-height:1.5; color:var(--ink); display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden; white-space:pre-line; }
   .marketplace-page .mkt-featured-facts{ display:flex; flex-wrap:wrap; gap:6px; margin:0; padding:0; list-style:none; }
-  .marketplace-page .mkt-featured-facts li{ padding:5px 10px; border-radius:999px; background:var(--soft); font-size:.75rem; font-weight:600; }
+  .marketplace-page .mkt-featured-facts li{ display:inline-flex; align-items:center; gap:5px; padding:5px 10px; border-radius:999px; background:var(--soft); font-size:.75rem; font-weight:600; }
+  .marketplace-page .mkt-featured-facts svg{ flex:none; width:14px; height:14px; }
   .marketplace-page .mkt-featured-actions{ display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:4px; }
   .marketplace-page .mkt-featured-actions .pill-btn{ min-height:42px; padding:0 12px; }
   .marketplace-page .mkt-featured-actions .pill-btn:only-child{ grid-column:1 / -1; }

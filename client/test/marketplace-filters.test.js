@@ -177,3 +177,28 @@ test('wiring: the Filters button opens the panel in the rail’s place; a card i
   assert.match(featured, /return `Request to \$\{action\.toLowerCase\(\)\}`;/);
   assert.doesNotMatch(featured, /Reviews|Overview|from\(/, 'no tabs, and no reads of its own');
 });
+
+test('every amenity the filter offers has its own icon, in the panel and beside the featured place', () => {
+  const { amenityIcon } = loadTs(path.join(root, 'lib', 'marketplace', 'amenityIcons.ts'));
+  const { ICON_GENERIC_AMENITY } = loadTs(path.join(root, 'lib', 'booking', 'bookingIcons.ts'));
+  for (const [category, options] of Object.entries(filters.AMENITY_CHOICES)) {
+    for (const [key] of options) {
+      assert.match(amenityIcon(key), /^<svg[^>]*viewBox="0 0 24 24"/, `${category}: ${key}`);
+      assert.notEqual(amenityIcon(key), ICON_GENERIC_AMENITY, `${category}: ${key} has an icon of its own`);
+    }
+  }
+  assert.equal(amenityIcon('something_new'), ICON_GENERIC_AMENITY);
+  assert.match(read('components', 'marketplace', 'FilterPanel.tsx'), /icon=\{amenityIcon\(value\)\}/);
+  assert.match(read('components', 'marketplace', 'FeaturedListing.tsx'), /\{ text: amenityLabel\(key\), icon: amenityIcon\(key\) \}/);
+});
+
+test('the columns scroll with 4px bars shown on hover; the listings’ bar sits close to the cards', () => {
+  const styles = read('components', 'marketplace', 'marketplaceStyles.ts');
+  const columns = ':is(.mkt-filter-scroll, .results-col, .mkt-featured-col)';
+  const rule = (text) => assert.ok(styles.includes(text), text);
+  rule(`.marketplace-page.filters-open ${columns}::-webkit-scrollbar{ width:4px; }`);
+  rule(`.marketplace-page.filters-open ${columns}::-webkit-scrollbar-thumb{ border-radius:4px; background:transparent; }`);
+  rule(`.marketplace-page.filters-open ${columns}:hover::-webkit-scrollbar-thumb{ background:var(--line-strong); }`);
+  rule(`.marketplace-page.filters-open ${columns}{ scrollbar-width:auto; scrollbar-color:auto; }`);
+  assert.match(styles, /@media \(min-width:1280px\)\{\s*\.marketplace-page\.filters-open \.results-col\{ padding-right:6px; \}\s*\.marketplace-page\.filters-open \.mkt-featured-col\{ padding-left:6px; \}/);
+});
