@@ -5,6 +5,8 @@ import {
   typeOptions, type AreaCount, type MarketplaceFilters, type StepChoices,
 } from '../../lib/marketplace/filters';
 import { searchPath, type MarketplaceSearch } from '../../lib/marketplace/marketplace';
+import { amenityIcon } from '../../lib/marketplace/amenityIcons';
+import Svg from '../booking/Svg';
 
 // The Marketplace's custom filter. Laptops: a column in the place of the
 // shell's icon rail. Phones: a full-screen sheet. Every change shows at once
@@ -73,8 +75,8 @@ function Choice({ type = 'checkbox', name, checked, label, count, disabled, onCh
 }
 
 const Chips = ({ label, children }: { label: string; children: React.ReactNode }) => <div className="mkt-filter-chips" role="group" aria-label={label}>{children}</div>;
-const Chip = ({ on, label, onClick }: { on: boolean; label: string; onClick: () => void }) => (
-  <button type="button" className="mkt-filter-chip" aria-pressed={on} onClick={onClick}>{label}</button>
+const Chip = ({ on, label, icon, onClick }: { on: boolean; label: string; icon?: string; onClick: () => void }) => (
+  <button type="button" className="mkt-filter-chip" aria-pressed={on} onClick={onClick}>{icon && <Svg markup={icon} />}{label}</button>
 );
 
 const toggle = (list: readonly string[], key: string) => (list.includes(key) ? list.filter((item) => item !== key) : [...list, key]);
@@ -248,7 +250,7 @@ export default function FilterPanel({ search, areas, near, locating, nearNote, o
         <Section title="Amenities" icon={ICONS.amenities} onClear={f.amenities.length ? () => setFilters({ amenities: [] }) : undefined}>
           <Chips label="Amenities">
             {shownAmenities.map(([value, label]) => (
-              <Chip key={value} on={f.amenities.includes(value)} label={label} onClick={() => setFilters({ amenities: toggle(f.amenities, value) })} />
+              <Chip key={value} on={f.amenities.includes(value)} label={label} icon={amenityIcon(value)} onClick={() => setFilters({ amenities: toggle(f.amenities, value) })} />
             ))}
           </Chips>
           {amenities.length > AMENITIES_SHOWN && (
@@ -299,8 +301,9 @@ export const FILTER_PANEL_STYLES = `
   .marketplace-page .mkt-filter-more{ border:0; background:none; padding:6px 4px; font-size:.8rem; font-weight:600; color:var(--red); }
 
   .marketplace-page .mkt-filter-chips{ display:flex; flex-wrap:wrap; gap:6px; padding:2px 0 4px; }
-  .marketplace-page .mkt-filter-chip{ height:32px; padding:0 13px; border-radius:999px; border:1px solid var(--line-strong); background:var(--card); font-size:.8rem; font-weight:600;
+  .marketplace-page .mkt-filter-chip{ display:inline-flex; align-items:center; gap:6px; height:32px; padding:0 13px; border-radius:999px; border:1px solid var(--line-strong); background:var(--card); font-size:.8rem; font-weight:600;
     transition:background var(--motion-micro,150ms) var(--ease-out,ease), transform var(--motion-press,120ms) var(--ease-out,ease); }
+  .marketplace-page .mkt-filter-chip svg{ flex:none; width:15px; height:15px; }
   .marketplace-page .mkt-filter-chip[aria-pressed="true"]{ background:var(--red); border-color:var(--red); color:#fff; }
   .marketplace-page .mkt-filter-chip:active{ transform:scale(var(--press-scale,.97)); }
   @media (hover:hover){ .marketplace-page .mkt-filter-chip[aria-pressed="false"]:hover{ background:var(--soft); } }

@@ -252,6 +252,21 @@ export const MARKETPLACE_STYLES = `
       flex:0 0 clamp(340px, 27vw, 420px); min-height:0; overflow-y:auto; overscroll-behavior:contain;
       padding:16px clamp(12px, 1.4vw, 20px) 28px; border-left:1px solid var(--line); background:var(--paper);
     }
+    /* 4px scrollbars, shown while the pointer is over the column. */
+    .marketplace-page.filters-open :is(.mkt-filter-scroll, .results-col, .mkt-featured-col){ scrollbar-width:auto; scrollbar-color:auto; }
+    .marketplace-page.filters-open :is(.mkt-filter-scroll, .results-col, .mkt-featured-col)::-webkit-scrollbar{ width:4px; }
+    .marketplace-page.filters-open :is(.mkt-filter-scroll, .results-col, .mkt-featured-col)::-webkit-scrollbar-track{ background:transparent; }
+    .marketplace-page.filters-open :is(.mkt-filter-scroll, .results-col, .mkt-featured-col)::-webkit-scrollbar-thumb{ border-radius:4px; background:transparent; }
+    .marketplace-page.filters-open :is(.mkt-filter-scroll, .results-col, .mkt-featured-col):hover::-webkit-scrollbar-thumb{ background:var(--line-strong); }
+    @supports not selector(::-webkit-scrollbar){
+      .marketplace-page.filters-open :is(.mkt-filter-scroll, .results-col, .mkt-featured-col){ scrollbar-width:thin; scrollbar-color:transparent transparent; }
+      .marketplace-page.filters-open :is(.mkt-filter-scroll, .results-col, .mkt-featured-col):hover{ scrollbar-color:var(--line-strong) transparent; }
+    }
+  }
+  /* Three columns: the listings' scrollbar sits close to the cards, and the place beside it. */
+  @media (min-width:1280px){
+    .marketplace-page.filters-open .results-col{ padding-right:6px; }
+    .marketplace-page.filters-open .mkt-featured-col{ padding-left:6px; }
   }
   /* Too narrow for a third column: the featured place slides over the page when a card is picked. */
   @media (min-width:861px) and (max-width:1279px){
