@@ -2,10 +2,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { ArrowLeft, Eye, EyeOff, Lock, Mail, User } from 'lucide-react';
-import { accountTypeDescriptions, CODE_RESEND_SECONDS, createEmptyOtpCode, createSubmissionGate } from '../../lib/auth/authFlow';
+import { CODE_RESEND_SECONDS, createEmptyOtpCode, createSubmissionGate } from '../../lib/auth/authFlow';
 import { OtpCodeInput } from './OtpCodeInput';
 import type { OtpCodeInputHandle } from './OtpCodeInput';
-import { GoogleLogo, GoogleSignInButton } from './GoogleSignInButton';
+import { GoogleLogo, GoogleSignInStatus, useGoogleSignIn } from './GoogleSignInButton';
 import { errorMessage } from '../../lib/errors';
 import { useAuth } from '../../lib/auth/AuthProvider';
 import { settleGoogleAccount } from '../../lib/auth/authCallback';
@@ -46,6 +46,9 @@ const subheading: Record<Exclude<SignupStep, 'details'>, string> = {
   role: 'Choose the account that fits you.',
 };
 const choiceButton = 'flex h-12 w-full max-w-[400px] items-center justify-center gap-3 rounded-[18px] border border-[#111111] bg-[#111111] px-4 text-sm font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/70';
+const outlineChoiceButton = `${choiceButton} !border-white/20 !bg-transparent hover:!bg-white/5`;
+// How will you use VaRoom: each answer sets the account type and moves on at once.
+const SPACE_CHOICES: ReadonlyArray<[AccountRole, string]> = [['host', 'List a space'], ['client', 'Find a space']];
 const consent = (
   <p className="mt-5 text-center text-xs leading-relaxed text-[#d9d2c9]/70">
     By continuing you agree to the <a href="/terms" target="_blank" rel="noopener noreferrer" className="text-[#f5efe7] underline underline-offset-2">Terms of Service</a> and <a href="/privacy" target="_blank" rel="noopener noreferrer" className="text-[#f5efe7] underline underline-offset-2">Privacy Policy</a>.
@@ -89,6 +92,9 @@ export const SignupForm: React.FC<SignupFormProps> = ({ redirect, initialRole, a
   const googleClient = typeof window === 'undefined'
     ? null
     : (window as Window & { supabaseClient?: SupabaseClient }).supabaseClient || null;
+  const google = useGoogleSignIn();
+  // While one answer is working, it says so and neither can be clicked again.
+  const choosing = isLoading || google.isLoading;
 
   useEffect(() => {
     setRole(initialRole);
@@ -107,12 +113,11 @@ export const SignupForm: React.FC<SignupFormProps> = ({ redirect, initialRole, a
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, active]);
 
-  const finishGoogleSignup = async () => {
+  const finishGoogleSignup = async (chosen: AccountRole) => {
     const client = getSupabaseClient();
     if (!client || !googleUser || isLoading) return;
-    setAlert('');
     setIsLoading(true);
-    const result = await settleGoogleAccount(client, googleUser, role, redirect);
+    const result = await settleGoogleAccount(client, googleUser, chosen, redirect);
     if (result.kind === 'ready') {
       // The row the sign-in read, kept for the page this opens.
       if (result.profile) profileStore().prime(result.profile);
@@ -120,13 +125,23 @@ export const SignupForm: React.FC<SignupFormProps> = ({ redirect, initialRole, a
       return;
     }
     setIsLoading(false);
-    setAlert(result.kind === 'error' ? result.message : 'Choose host or client to continue.');
+    setAlert(result.kind === 'error' ? result.message : 'Choose List a space or Find a space to continue.');
   };
 
   const chooseMethod = (next: 'google' | 'email') => {
     setAlert('');
     setMethod(next);
     setStep('role');
+  };
+
+  // Email goes on to the details form, Google opens its window, and a Google
+  // account already signed in becomes a VaRoom account.
+  const chooseRole = (next: AccountRole) => {
+    setAlert('');
+    setRole(next);
+    if (googleUser) void finishGoogleSignup(next);
+    else if (method === 'google') void google.start({ client: googleClient, redirectTo: `${window.location.origin}/auth-callback${redirect ? `?redirect=${encodeURIComponent(redirect)}` : ''}`, intendedRole: next });
+    else setStep('details');
   };
 
   useEffect(() => {
@@ -321,7 +336,7 @@ export const SignupForm: React.FC<SignupFormProps> = ({ redirect, initialRole, a
             <button id="signup-continue-google" type="button" onClick={() => chooseMethod('google')} className={choiceButton}>
               <GoogleLogo /> Continue with Google
             </button>
-            <button type="button" onClick={() => chooseMethod('email')} className={`${choiceButton} !border-white/20 !bg-transparent hover:!bg-white/5`}>
+            <button type="button" onClick={() => chooseMethod('email')} className={outlineChoiceButton}>
               <Mail size={18} /> Continue with email
             </button>
           </div>
@@ -334,49 +349,23 @@ export const SignupForm: React.FC<SignupFormProps> = ({ redirect, initialRole, a
           </p>
         </>
       ) : step === 'role' ? (
-        <>
-          <div className="grid grid-cols-2 gap-3" role="group" aria-label="Account type">
-            {(['client', 'host'] as const).map((option) => (
-              <button
-                key={option}
-                id={`signup-role-${option}`}
-                type="button"
-                aria-pressed={role === option}
-                aria-describedby={`signup-role-${option}-description`}
-                onClick={() => setRole(option)}
-                className={`min-h-[68px] rounded-xl border px-4 py-4 text-left text-base font-semibold capitalize transition-colors ${
-                  role === option
-                    ? 'border-[#f5efe7] bg-[#f5efe7] text-[#151310]'
-                    : 'border-white/15 bg-white/5 text-white hover:bg-white/10'
-                }`}
-              >
-                <span className="block">{option}</span>
-                <span id={`signup-role-${option}-description`} className={`account-type-description mt-1 block min-h-[1.25rem] text-xs font-normal normal-case leading-snug ${role === option ? 'text-[#151310]/70' : 'text-[#d9d2c9]/75'}`}>
-                  {accountTypeDescriptions[option]}
-                </span>
-              </button>
-            ))}
-          </div>
-          <div className="mt-6">
-            {googleUser ? (
-              <button type="button" onClick={() => { void finishGoogleSignup(); }} disabled={isLoading} className={`${choiceButton} disabled:cursor-wait disabled:opacity-70`}>
-                <GoogleLogo /> {isLoading ? 'Setting up your account...' : `Continue as ${role}`}
-              </button>
-            ) : method === 'google' ? (
-              <GoogleSignInButton
-                active={active && !isVerifying}
-                client={googleClient}
-                redirectTo={`${typeof window === 'undefined' ? '' : window.location.origin}/auth-callback${redirect ? `?redirect=${encodeURIComponent(redirect)}` : ''}`}
-                intendedRole={role}
-                text="continue_with"
-              />
-            ) : (
-              <button type="button" onClick={() => setStep('details')} className="va-button va-button-primary flex h-12 w-full items-center justify-center px-4 text-sm font-semibold">
-                Continue
-              </button>
-            )}
-          </div>
-        </>
+        <div className="flex flex-col items-center gap-3">
+          {SPACE_CHOICES.map(([option, label], index) => (
+            <button
+              key={option}
+              id={`signup-role-${option}`}
+              type="button"
+              onClick={() => chooseRole(option)}
+              disabled={choosing}
+              aria-busy={choosing && role === option}
+              className={`${index ? outlineChoiceButton : choiceButton} disabled:cursor-wait disabled:opacity-70`}
+            >
+              {choosing && role === option && <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" aria-hidden="true" />}
+              {!choosing || role !== option ? label : googleUser ? 'Setting up your account...' : 'Connecting to Google...'}
+            </button>
+          ))}
+          {method === 'google' && <GoogleSignInStatus {...google} />}
+        </div>
       ) : (
         <>
           <form className="space-y-4" onSubmit={handleSubmit} noValidate>

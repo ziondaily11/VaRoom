@@ -4,11 +4,6 @@
 export type SignupRole = 'host' | 'client';
 export type OtpCode = string[];
 
-export const accountTypeDescriptions: Record<SignupRole, string> = {
-  client: 'Explore spaces in VaRoom.',
-  host: 'List spaces in VaRoom.',
-};
-
 export const normalizeSignupRole = (role: unknown): SignupRole => (role === 'host' ? 'host' : 'client');
 
 export const normalizeUsername = (value: unknown): string => String(value || '').toLowerCase();

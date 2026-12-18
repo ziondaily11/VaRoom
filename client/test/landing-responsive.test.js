@@ -87,33 +87,35 @@ test('index.tsx max-height media query sets hero-section overflow to visible', (
 });
 
 // ---------------------------------------------------------------------------
-// Fix 4 — SignupForm.tsx: account-type description no longer clipped
+// SignupForm.tsx: "How will you use VaRoom?" answers with List a space or Find a space
 // ---------------------------------------------------------------------------
 
-test('SignupForm account-type description no longer uses max-h-5 overflow-hidden', () => {
-  const src = read('components/landing/SignupForm.tsx');
-  assert.doesNotMatch(
-    src,
-    /account-type-description[^"]*max-h-5[^"]*overflow-hidden/,
-    'max-h-5 overflow-hidden must be removed from the account-type description span',
-  );
-});
+test('How will you use VaRoom offers List a space and Find a space, and each moves on at once', () => {
+  const React = require('react');
+  const { renderToStaticMarkup } = require('react-dom/server');
+  const { loadTs } = require('./helpers/loadTs');
+  // ?method=google opens the panel on this step.
+  const { SignupForm } = loadTs(path.join(ROOT, 'components', 'landing', 'SignupForm.tsx'), {
+    mocks: {
+      'next/router': { useRouter: () => ({ query: { method: 'google' } }) },
+      '../../lib/auth/AuthProvider': { useAuth: () => ({ status: 'signed-out', user: null }) },
+      '../../lib/auth/authCallback': { settleGoogleAccount: async () => ({ kind: 'no-account' }) },
+      '../../lib/auth/session': { profileStore: () => ({ prime() {} }) },
+      '../../lib/supabase/client': { getSupabaseClient: () => null },
+      '../../lib/auth/googleOneTap': { cancelOneTap() {} },
+    },
+  });
+  const html = renderToStaticMarkup(React.createElement(SignupForm, { redirect: '', initialRole: 'client', active: true, onSwitchToLogin() {} }));
+  assert.match(html, /How will you use VaRoom\?/);
+  const choices = [...html.matchAll(/<button[^>]*id="signup-role-(host|client)"[^>]*>([^<]*)<\/button>/g)].map((m) => [m[1], m[2]]);
+  assert.deepEqual(choices, [['host', 'List a space'], ['client', 'Find a space']]);
+  assert.doesNotMatch(html, /aria-pressed|>Continue</, 'the answers are not a selection with a Continue button');
 
-test('SignupForm account-type description uses min-h to allow text wrapping', () => {
   const src = read('components/landing/SignupForm.tsx');
   assert.match(
     src,
-    /account-type-description[^"]*min-h-\[1\.25rem\]/,
-    'account-type description span must have min-h-[1.25rem] to allow text wrapping',
-  );
-});
-
-test('SignupForm role button min-h increased to accommodate wrapped description text', () => {
-  const src = read('components/landing/SignupForm.tsx');
-  assert.match(
-    src,
-    /min-h-\[68px\]/,
-    'role button min-h must be at least 68px to accommodate wrapped description lines',
+    /if \(googleUser\) void finishGoogleSignup\(next\);\s*else if \(method === 'google'\) void google\.start\(\{.*intendedRole: next \}\);\s*else setStep\('details'\);/,
+    'a signed-in Google account is finished, Google opens its window, email goes to the details form',
   );
 });
 
