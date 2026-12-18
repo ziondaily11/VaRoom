@@ -32,7 +32,7 @@ account stay shared: **two shop windows, one account.**
 | Which side opens | A default side opens. A switch opens the other one |
 | First guess for a client | The majority of their onboarding picks |
 
-Five smaller decisions are still open. They are listed at the end, each with a
+Five smaller decisions (D1–D5) are listed at the end. All five went with the
 recommendation.
 
 ## Why not subdomains
@@ -237,12 +237,12 @@ The line "Marketplace shows these first." becomes "We show these first."
 
 Each stage is its own pull request, tested before the next one starts.
 
-### Stage 0: wait for the custom filter
+### Stage 0: wait for the custom filter (done)
 
-The custom filter for the Marketplace is being built right now on the
-`marketplace-custom-filter` branch. It has uncommitted changes to the same
-files: `pages/marketplace.tsx` and `lib/marketplace/marketplace.ts`. It lands
-first. Stage 2 then shows it on Properties only.
+The custom filter for the Marketplace changes the same files:
+`pages/marketplace.tsx` and `lib/marketplace/marketplace.ts`. It landed
+first, in PRs #913 and #914 (both merged 2026-12-18). Stage 2 shows it on
+Properties only.
 
 ### Stage 1: the foundation (nothing visible changes)
 
@@ -418,9 +418,12 @@ Tables and functions changed: the function `public.varoom_username_reserved`
 only. The `profiles_username_allowed` constraint on `public.profiles` uses
 it. No table changes.
 
-## Open decisions
+## Decisions
 
-| # | Question | Recommendation |
+All five were decided on 2026-12-18: the owner went with every
+recommendation.
+
+| # | Question | Decision |
 |---|---|---|
 | D1 | On a tie in onboarding, ask "Where should we start?" or open a fixed side? | **Ask.** Only tied clients see it |
 | D2 | Which side opens for someone we know nothing about? | **Stays.** It has twice the live listings today (10 to 5), so a first visit sees a fuller page |
