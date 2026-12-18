@@ -1,6 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { interestCovers, listingMatchesInterests, normalizeInterests } from '../clientInterests';
-import { pathFilter, pathFromQuery, type StepKey } from './drilldown';
+import { pathFromQuery, type StepKey } from './drilldown';
+import {
+  countAreas, detailFilter, filterChips, filterQuery, filtersFromQuery, hasFilters, priceColumn, type AreaCount, type FilterPart, type MarketplaceFilters,
+} from './filters';
 import { postedAt } from '../discover/feedCursor';
 import { boundingBox, listingPoint, nearestFirst, NEAR_SCAN_LIMIT, type ViewerPoint } from './nearMe';
 
@@ -81,6 +84,8 @@ export interface BookingDetails {
 export interface MarketplaceListing {
   id: string;
   title: string | null;
+  /** The host's own words (read with the card; the custom filter's featured place shows the start). */
+  description?: string | null;
   location_text: string | null;
   category: string | null;
   /** Property: 'rent', 'sale' or 'both'. */
@@ -119,6 +124,8 @@ export interface MarketplaceSearch {
   guests: string;
   /** The category's drill-down steps chosen so far (drilldown.ts), e.g. ['buy', 'apartment', '3']. */
   path?: string[];
+  /** The custom filter's choices (filters.ts); absent when there are none. */
+  filters?: MarketplaceFilters;
 }
 
 /** The search's drill-down path (none when unset). */
@@ -136,8 +143,21 @@ export function normalizeCategory(value: unknown): string {
 export function searchFromQuery(query: Record<string, string | string[] | undefined>): MarketplaceSearch {
   const one = (key: string) => (typeof query[key] === 'string' ? (query[key] as string) : '');
   const category = normalizeCategory(one('category'));
-  return { q: one('q'), category, guests: one('guests'), path: pathFromQuery(category, (key: StepKey) => one(key)) };
+  const filters = filtersFromQuery(query, category);
+  return {
+    q: one('q'), category, guests: one('guests'), path: pathFromQuery(category, (key: StepKey) => one(key)),
+    ...(hasFilters(filters) ? { filters } : {}),
+  };
 }
+
+/**
+ * What makes two searches the same, for every key below: the words, the
+ * category, guests, the trail and the filters. One list, so a filter cannot
+ * be added to the query and forgotten in a cache key.
+ */
+export const searchParts = (search: MarketplaceSearch) => [
+  search.q, search.category, search.guests, searchPath(search), hasFilters(search.filters) ? filterQuery(search.filters) : null,
+];
 
 export function categoryLabel(category: string | null | undefined): string {
   return (category && CATEGORY_LABELS[category]) || category || 'Property';
@@ -365,25 +385,35 @@ const withInner = (columns: string) => columns.replace('listing_booking_details(
  * cannot be applied to one of them and quietly forgotten in another.
  */
 function listingRowsFrom(client: SupabaseClient, search: MarketplaceSearch, size: number, now: Date, near: ViewerPoint | null) {
-  const filter = pathFilter(search.category, searchPath(search));
+  const path = searchPath(search);
+  const filter = detailFilter(search.category, path, search.filters);
+  const panel = search.filters;
   const guests = parseInt(search.guests, 10);
   const minGuests = Number.isInteger(guests) && guests > 0 ? guests : null;
+  const price = priceColumn(search.category, path);
   // Every filter on the details row needs the join below, or it would narrow
   // only the details inside each listing and leave the listings (and the
   // pager's count) untouched.
-  const filtersDetails = Boolean(filter.propertyType || filter.sizeOrType || minGuests);
+  const filtersDetails = Boolean(filter.propertyTypes.length || filter.sizeOrTypes.length || minGuests
+    || (panel && (panel.min || panel.max || panel.bedrooms || panel.baths || panel.amenities.length)));
+  // Location: any ticked area, in the listing's own location text.
+  const areas = panel ? panel.areas.map(searchTerm).filter(Boolean).map((area) => `location_text.ilike.%${area}%`).join(',') : '';
   const term = searchTerm(search.q);
   const rowsFrom = (start: number, rows: number = size, group: string | null = null, head = false, columns: string = MARKETPLACE_SELECT) => {
     let query = client
       .from('listings')
       // A filter on the details row (a drill-down step, or guests) must narrow the listings themselves, so it joins them (!inner).
       .select(filtersDetails ? withInner(columns) : columns, head ? { count: 'exact', head } : { count: 'exact' })
-      .order('created_at', { referencedTable: 'listing_photos' })
       .range(start, start + rows - 1)
       .eq('moderation_status', 'active')
       .eq('availability_status', 'available')
       // Online only: within its Silver / Gold term or the host's plan (listings.live_until).
       .gt('live_until', now.toISOString());
+    // The photos in the order the host arranged them — only when this read
+    // has them. The lighter reads (the map's pins, the near-me scan, the
+    // custom filter's areas) do not, and PostgREST refuses to order an
+    // embed that is not there (PGRST108), which failed every one of them.
+    if (columns.includes('listing_photos(')) query = query.order('created_at', { referencedTable: 'listing_photos' });
     if (search.category !== 'all') query = query.eq('category', search.category);
     if (group) query = query.or(group);
     if (filter.purposes) {
@@ -391,8 +421,22 @@ function listingRowsFrom(client: SupabaseClient, search: MarketplaceSearch, size
         ? query.or(`listing_purpose.in.(${filter.purposes.join(',')}),listing_purpose.is.null`)
         : query.in('listing_purpose', filter.purposes);
     }
-    if (filter.propertyType) query = query.eq('listing_booking_details.property_type', filter.propertyType);
-    if (filter.sizeOrType) query = query.ilike('listing_booking_details.size_or_type', filter.sizeOrType);
+    // One type or bedroom option (the trail's) is an exact match; several (the panel's) are any of them.
+    if (filter.propertyTypes.length === 1) query = query.eq('listing_booking_details.property_type', filter.propertyTypes[0]);
+    else if (filter.propertyTypes.length) query = query.in('listing_booking_details.property_type', filter.propertyTypes);
+    if (filter.sizeOrTypes.length === 1) query = query.ilike('listing_booking_details.size_or_type', filter.sizeOrTypes[0]);
+    else if (filter.sizeOrTypes.length) {
+      query = query.or(filter.sizeOrTypes.map((value) => `size_or_type.ilike.${value}`).join(','), { referencedTable: 'listing_booking_details' });
+    }
+    if (panel) {
+      if (areas) query = query.or(areas);
+      if (panel.min) query = query.gte(`listing_booking_details.${price}`, panel.min);
+      if (panel.max) query = query.lte(`listing_booking_details.${price}`, panel.max);
+      if (panel.bedrooms) query = query.gte('listing_booking_details.bedrooms', panel.bedrooms);
+      if (panel.baths) query = query.gte('listing_booking_details.bathrooms', panel.baths);
+      // Keys the address parser already checked against the panel's own list.
+      if (panel.amenities.length) query = query.contains('listing_booking_details.amenities', panel.amenities);
+    }
     if (term) query = query.or(`title.ilike.%${term}%,location_text.ilike.%${term}%,category.ilike.%${term}%`);
     // A place that has not said how many guests it takes still matches (an
     // office or a shop never does): this rules out the ones too small, not the
@@ -426,7 +470,7 @@ export const PIN_SCAN_LIMIT = 1000;
  */
 const pinned = new Map<string, { rows: Promise<PinRow[]>; at: number }>();
 const pinKey = (search: MarketplaceSearch, near: ViewerPoint | null) => JSON.stringify([
-  search.q, search.category, search.guests, searchPath(search),
+  ...searchParts(search),
   near ? [Math.round(near.lat * 100) / 100, Math.round(near.lng * 100) / 100] : null,
 ]);
 
@@ -498,12 +542,40 @@ export async function fetchListingPage(client: SupabaseClient, search: Marketpla
   return { listings, total: typeof count === 'number' ? count : offset + listings.length };
 }
 
+// ---------- The custom filter's Location list ----------
+
+/**
+ * The areas with places in a category and trail, and how many each has: one
+ * light read of the location text alone. The panel's own filters are left
+ * out, so ticking one area never hides the others. Kept five minutes, and a
+ * read in flight is shared.
+ */
+const areaReads = new Map<string, { rows: Promise<AreaCount[]>; at: number }>();
+export const AREA_TTL_MS = 5 * 60 * 1000;
+
+export function fetchAreaCounts(client: SupabaseClient, search: MarketplaceSearch, now: Date = new Date()): Promise<AreaCount[]> {
+  const base: MarketplaceSearch = { q: '', category: search.category, guests: '', path: searchPath(search) };
+  const key = JSON.stringify(searchParts(base));
+  const held = areaReads.get(key);
+  if (held && now.getTime() - held.at < AREA_TTL_MS) return held.rows;
+  const { rowsFrom } = listingRowsFrom(client, base, PIN_SCAN_LIMIT, now, null);
+  const read = Promise.resolve(rowsFrom(0, PIN_SCAN_LIMIT, null, false, 'id,location_text,listing_booking_details(listing_id)')).then((result) => {
+    if (result.error) throw result.error;
+    return countAreas((result.data || []) as Array<{ location_text?: string | null }>);
+  });
+  // A failed read is not remembered, so opening the panel again tries afresh.
+  read.catch(() => areaReads.delete(key));
+  areaReads.set(key, { rows: read, at: now.getTime() });
+  if (areaReads.size > 20) areaReads.delete(areaReads.keys().next().value as string);
+  return read;
+}
+
 // Recent pages per search and interests (the order differs per client), for returning to the Marketplace (public data).
 const PAGE_TTL_MS = 2 * 60 * 1000;
 const pages = new Map<string, { page: ListingPage; at: number }>();
 
 export const pageKey = (search: MarketplaceSearch, page: number, size: number, preferred: readonly string[] = [], near: ViewerPoint | null = null) => JSON.stringify([
-  search.q, search.category, search.guests, searchPath(search), page, size, preferred,
+  ...searchParts(search), page, size, preferred,
   // Rounded: a step of a few metres is the same page of results.
   near ? [Math.round(near.lat * 100) / 100, Math.round(near.lng * 100) / 100] : null,
 ]);
@@ -526,7 +598,7 @@ export function setCachedPage(search: MarketplaceSearch, page: number, size: num
  * minutes, like the pages above.
  */
 const scrolls = new Map<string, { top: number; at: number }>();
-const scrollKey = (search: MarketplaceSearch, page: number) => JSON.stringify([search.q, search.category, search.guests, searchPath(search), page]);
+const scrollKey = (search: MarketplaceSearch, page: number) => JSON.stringify([...searchParts(search), page]);
 
 export function getListScroll(search: MarketplaceSearch, page: number, now: number = Date.now()): number | null {
   const entry = scrolls.get(scrollKey(search, page));
@@ -539,16 +611,20 @@ export function setListScroll(search: MarketplaceSearch, page: number, top: numb
   if (scrolls.size > 20) scrolls.delete(scrolls.keys().next().value as string);
 }
 
+export type SummaryKey = 'q' | 'guests' | FilterPart;
+export interface SummaryPart { key: SummaryKey; label: string; value?: string }
+
 /**
  * What the summary line says about the search, one part per removable filter.
- * The category and its steps are the breadcrumb, not chips.
+ * The category and its steps are the breadcrumb, not chips; what the trail
+ * cannot hold (two types, a price, an area) is a chip.
  */
-export function searchSummary(search: MarketplaceSearch): Array<{ key: 'q' | 'guests'; label: string }> {
-  const parts: Array<{ key: 'q' | 'guests'; label: string }> = [];
+export function searchSummary(search: MarketplaceSearch): SummaryPart[] {
+  const parts: SummaryPart[] = [];
   if (search.q.trim()) parts.push({ key: 'q', label: `“${search.q.trim()}”` });
   const guests = parseInt(search.guests, 10);
   if (guests > 0) parts.push({ key: 'guests', label: `${guests}+ guests` });
-  return parts;
+  return parts.concat(filterChips(search.category, search.filters));
 }
 
 /**
@@ -559,6 +635,7 @@ export function searchSummary(search: MarketplaceSearch): Array<{ key: 'q' | 'gu
  */
 export function emptyMessage(search: MarketplaceSearch): { title: string; text: string; building?: boolean } {
   if (search.q.trim()) return { title: 'No places found', text: `Nothing matches “${search.q.trim()}”. Try another word, an area or a city.` };
+  if (hasFilters(search.filters)) return { title: 'No places match these filters', text: 'Try fewer filters, or a wider price range.' };
   if (searchPath(search).length) return { title: 'No places here yet', text: 'Nothing listed matches every step yet. Go back a step in the trail above.', building: true };
   if (search.category !== 'all' || search.guests) return { title: 'No places here yet', text: 'Try another category, or clear the filters.', building: true };
   return { title: 'No places listed yet', text: 'New places appear here as soon as hosts publish them.', building: true };

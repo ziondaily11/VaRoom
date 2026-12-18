@@ -10,10 +10,12 @@ import { accountRole, needsOnboarding, profileLoaded } from '../lib/types/profil
 import { toggleBookmark } from '../lib/bookmarks/bookmarks';
 import { useSavedListingIds } from '../lib/bookmarks/useSavedListingIds';
 import {
-  emptyMessage, fetchListingPage, fetchListingPins, fetchListingsByIds, getCachedPage, getListScroll, orderListings, pageCount, pageFromQuery, pageSizeFor,
-  PHONE_QUERY, preferredCategories, searchFromQuery, CATEGORY_LABELS, searchPath, searchSummary, setCachedPage, setListScroll, type ListingPage, type MarketplaceListing,
-  type MarketplaceSearch,
+  emptyMessage, fetchAreaCounts, fetchListingPage, fetchListingPins, fetchListingsByIds, getCachedPage, getListScroll, orderListings, pageCount, pageFromQuery, pageSizeFor,
+  PHONE_QUERY, preferredCategories, searchFromQuery, CATEGORY_LABELS, searchParts, searchPath, searchSummary, setCachedPage, setListScroll, type ListingPage,
+  type MarketplaceListing, type MarketplaceSearch, type SummaryKey,
 } from '../lib/marketplace/marketplace';
+import { activeCount, carryFilters, filterQuery, trimChoices, withoutPart, type AreaCount } from '../lib/marketplace/filters';
+import { startListingChat } from '../lib/chat/startChat';
 import { groupPins, spotToRead, type MapPin } from '../lib/marketplace/mapPins';
 import { choose, crumbs, currentStep, encodeTrail, pathQuery } from '../lib/marketplace/drilldown';
 import { PICKER_TILES, selectedTile, stepImage } from '../lib/marketplace/categoryTiles';
@@ -34,6 +36,9 @@ import { CLIENT_SETUP } from '../lib/navigation/startPage';
 
 // A new client's interests card over this page; its code loads only when it opens.
 const InterestsOverlay = dynamic(() => import('../components/onboarding/InterestsOverlay'), { ssr: false });
+// The custom filter and its featured place: loaded when the filter is first opened.
+const FilterPanel = dynamic(() => import('../components/marketplace/FilterPanel'), { ssr: false });
+const FeaturedListing = dynamic(() => import('../components/marketplace/FeaturedListing'), { ssr: false });
 
 // Marketplace (migrated from legacy-pages/marketplace.html): every publicly
 // listed space, searchable and by category, for visitors, clients and
@@ -60,6 +65,13 @@ const InterestsOverlay = dynamic(() => import('../components/onboarding/Interest
 //
 // A new client lands here with ?setup=interests: the "What are you looking
 // for?" card opens centred over this page, and each pick re-ranks it live.
+//
+// Filters (?filters=1) opens the custom filter: on laptops and desktops the
+// panel takes the place of the shell's icon rail (hidden, not unmounted), the
+// cards go two to a row, and a column on the right features the closest
+// match — or the card picked — with a small map of the matches nearby. Under
+// FEATURED_QUERY that column slides over the page when a card is picked. On
+// phones the panel is a full-screen sheet and the cards open as usual.
 
 type LoadState = 'idle' | 'loading' | 'error';
 
@@ -72,17 +84,20 @@ const REVEAL_MS = 800;
 /** The picker's tiles (lib/marketplace/categoryTiles), as the strip draws them. */
 const CATEGORY_TILES: CategoryTile[] = PICKER_TILES.map(({ value, label, image }) => ({ value, label, image }));
 
-/** Whether the screen is a phone or tablet (the page size changes there); null before the browser says. */
-function usePhone(): boolean | null {
-  const [phone, setPhone] = useState<boolean | null>(null);
+/** Wide enough for the custom filter's featured column beside two cards and the panel. */
+const FEATURED_QUERY = '(min-width: 1280px)';
+
+/** Whether a media query matches (the phone page size, the featured column); null before the browser says. */
+function useMedia(media: string): boolean | null {
+  const [matches, setMatches] = useState<boolean | null>(null);
   useEffect(() => {
-    const query = window.matchMedia(PHONE_QUERY);
-    const update = () => setPhone(query.matches);
+    const query = window.matchMedia(media);
+    const update = () => setMatches(query.matches);
     update();
     query.addEventListener('change', update);
     return () => query.removeEventListener('change', update);
-  }, []);
-  return phone;
+  }, [media]);
+  return matches;
 }
 
 function SkeletonCard() {
@@ -100,8 +115,7 @@ function SkeletonCard() {
   );
 }
 
-const sameSearch = (a: MarketplaceSearch, b: MarketplaceSearch) => a.q === b.q && a.category === b.category && a.guests === b.guests
-  && searchPath(a).join('.') === searchPath(b).join('.');
+const sameSearch = (a: MarketplaceSearch, b: MarketplaceSearch) => JSON.stringify(searchParts(a)) === JSON.stringify(searchParts(b));
 
 /** The element that scrolls the list: Marketplace's own body on laptops, the page (or the shell) on phones. */
 function scrollParent(element: HTMLElement | null): HTMLElement | null {
@@ -117,6 +131,9 @@ const SearchIcon = () => (
 );
 const ClearIcon = () => (
   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
+);
+const FiltersIcon = () => (
+  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 6h10m4 0h2M4 12h4m4 0h8M4 18h12m4 0h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></svg>
 );
 const LocateIcon = () => (
   <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="5" /><path d="M12 1v3.4M12 19.6V23M1 12h3.4M19.6 12H23" /></svg>
@@ -146,6 +163,8 @@ export default function MarketplacePage() {
   // The map beside the results, kept in the address (?map=1) so a refresh, Back
   // and a shared link all keep it. The viewer's own position never goes there.
   const mapOpen = router.isReady && router.query.map === '1';
+  // The custom filter, in the address too (?filters=1); never with the map.
+  const filtersOpen = router.isReady && router.query.filters === '1' && !mapOpen;
   const [pins, setPins] = useState<MapPin[]>([]);
   // A chosen marker. One place is picked out among the cards; a cell holding
   // several replaces them, because those places are what the marker stands for.
@@ -160,7 +179,16 @@ export default function MarketplacePage() {
   const [revealing, setRevealing] = useState(false);
   // The page size follows the grid: three rows of its columns, or twelve on phones.
   const [columns, setColumns] = useState<number | null>(null);
-  const phone = usePhone();
+  const phone = useMedia(PHONE_QUERY);
+  const wide = useMedia(FEATURED_QUERY);
+  // The featured place: the card the guest picked, else the closest match.
+  // Beside the cards from FEATURED_QUERY; narrower, it slides over the page.
+  const [picked, setPicked] = useState<MarketplaceListing | null>(null);
+  const [featuredOpen, setFeaturedOpen] = useState(false);
+  const showFeatured = filtersOpen && phone === false;
+  const featuredVisible = showFeatured && (wide === true || featuredOpen);
+  const [areas, setAreas] = useState<AreaCount[] | null>(null);
+  const [pinsLoaded, setPinsLoaded] = useState(false);
   const pageSize = columns !== null && phone !== null ? pageSizeFor(columns, phone) : null;
   const page = router.isReady ? pageFromQuery(router.query.page) : 1;
   // Saved listings for this account, shared with the rest of the app.
@@ -169,7 +197,8 @@ export default function MarketplacePage() {
   const gridRef = useRef<HTMLDivElement>(null);
   // Beside the map the rail is narrow, so the same card aims smaller: two
   // spaces to a row, as in the list, never one very wide one.
-  useCardGrid(gridRef, { onColumns: setColumns, target: mapOpen ? MAP_CARD_TARGET : undefined });
+  // With the custom filter open, two to a row, as many as the middle column has room for.
+  useCardGrid(gridRef, { onColumns: setColumns, target: mapOpen ? MAP_CARD_TARGET : undefined, maxColumns: filtersOpen ? 2 : undefined });
 
   // A fix this tab already has (asked for before a reload or a page change).
   useEffect(() => { setNear(readViewerPoint(user?.id || null)); }, [user?.id]);
@@ -189,31 +218,56 @@ export default function MarketplacePage() {
     });
   }, [near, user?.id]);
 
-  /** In and out of the map. A new history entry, so Back closes it too. */
-  const setMap = useCallback((open: boolean) => {
+  /** In and out of the map or the custom filter, one at a time. A new history entry, so Back closes it too. */
+  const setView = useCallback((view: 'map' | 'filters', open: boolean) => {
     const query = { ...router.query };
-    if (open) query.map = '1'; else delete query.map;
+    delete query.map;
+    delete query.filters;
+    if (open) query[view] = '1';
     void router.push({ pathname: '/marketplace', query }, undefined, { shallow: true, scroll: false });
   }, [router]);
-  const openMap = useCallback(() => setMap(true), [setMap]);
-  const closeMap = useCallback(() => setMap(false), [setMap]);
+  const openMap = useCallback(() => setView('map', true), [setView]);
+  const closeMap = useCallback(() => setView('map', false), [setView]);
+  const openFilters = useCallback(() => setView('filters', true), [setView]);
 
   // Every pinned place in this search, for the map: a point and a price each,
-  // read only while the map is open. The cards stay paged, the map shows them all.
+  // read only while a map is showing (the map, or the featured column's small
+  // one). The cards stay paged, the map shows them all.
+  const wantPins = mapOpen || featuredVisible;
   useEffect(() => {
-    if (!mapOpen || !search || !accountKnown) return undefined;
+    if (!wantPins || !search || !accountKnown) return undefined;
     const client = getSupabaseClient();
     if (!client) return undefined;
     let live = true;
     fetchListingPins(client, search, undefined, near).then(
-      (rows) => { if (live) setPins(groupPins(rows)); },
+      (rows) => { if (live) { setPins(groupPins(rows)); setPinsLoaded(true); } },
       (error) => {
         console.error('Marketplace map points could not load:', error);
-        if (live) setPins([]);
+        if (live) { setPins([]); setPinsLoaded(true); }
       },
     );
     return () => { live = false; };
-  }, [mapOpen, search, accountKnown, near]);
+  }, [wantPins, search, accountKnown, near]);
+
+  // The custom filter's Location list: the areas with places in this category
+  // and trail (cached in lib/marketplace; the last list stays until the next arrives).
+  const areaKey = search ? JSON.stringify([search.category, searchPath(search)]) : '';
+  useEffect(() => {
+    if (!filtersOpen || !search) return undefined;
+    const client = getSupabaseClient();
+    if (!client) return undefined;
+    let live = true;
+    fetchAreaCounts(client, search).then(
+      (rows) => { if (live) setAreas(rows); },
+      (error) => {
+        console.error('Marketplace areas could not load:', error);
+        if (live) setAreas([]);
+      },
+    );
+    return () => { live = false; };
+    // Only the category and trail change the list (the search's other parts do not).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filtersOpen, areaKey]);
 
   // A chosen marker's places, read when the page being shown has not got them
   // (mapPins.spotToRead). Empty when the page already holds the lot, and that
@@ -237,6 +291,15 @@ export default function MarketplacePage() {
 
   // Closing the map, or searching for something else, lets the marker go.
   useEffect(() => { setSpot(null); }, [mapOpen, search]);
+  // A new search features its own closest match again.
+  useEffect(() => { setPicked(null); setFeaturedOpen(false); }, [search, filtersOpen]);
+  // The slide-over closes on Escape.
+  useEffect(() => {
+    if (!featuredOpen || wide) return undefined;
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setFeaturedOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [featuredOpen, wide]);
 
   // The search starts from the URL (client home's "Browse as Marketplace", the 404 page, the landing page).
   useEffect(() => {
@@ -251,18 +314,20 @@ export default function MarketplacePage() {
    * address; a category or step choice is a new history entry, so Back
    * returns to the step before.
    */
-  const runSearch = useCallback((next: MarketplaceSearch, { step = false }: { step?: boolean } = {}) => {
+  const runSearch = useCallback((next: MarketplaceSearch, { step = false, panel }: { step?: boolean; panel?: boolean } = {}) => {
     setSearch((current) => (current && sameSearch(current, next) ? { ...next } : next));
-    const query: Record<string, string> = {};
+    const query: Record<string, string | string[]> = {};
     if (next.q) query.q = next.q;
     if (next.category !== 'all') query.category = next.category;
     if (next.guests) query.guests = next.guests;
-    Object.assign(query, pathQuery(next.category, searchPath(next)));
+    Object.assign(query, pathQuery(next.category, searchPath(next)), filterQuery(next.filters));
     // The address is rebuilt from the search alone, so the map has to be
     // carried over: without this, picking a category, stepping into one,
     // searching or clearing would all drop out of the map and back to the
-    // list. The breadcrumb is the only way out of it.
+    // list. The breadcrumb is the only way out of it. The custom filter
+    // stays open the same way, unless this change is the one closing it.
     if (router.query.map === '1') query.map = '1';
+    if (panel ?? router.query.filters === '1') query.filters = '1';
     const go = step ? router.push : router.replace;
     void go({ pathname: '/marketplace', query }, undefined, { shallow: true, scroll: false });
   }, [router]);
@@ -424,25 +489,39 @@ export default function MarketplacePage() {
   };
 
   const active = useMemo<MarketplaceSearch>(() => search || { q: '', category: 'all', guests: '', path: [] }, [search]);
+  const path = searchPath(active);
+  /**
+   * The trail moves to a category and steps: the custom filter's choices go
+   * with it where the new place offers them, and the panel's extra types and
+   * bedrooms from the moved step down are dropped with the steps themselves.
+   */
+  const moveTo = (category: string, nextPath: string[], from: number) => runSearch({
+    ...active, category, path: nextPath, filters: trimChoices(category, carryFilters(active.filters, { category: active.category, path }, { category, path: nextPath }), from),
+  }, { step: true });
   const chooseTile = (value: string) => {
     const tile = PICKER_TILES.find((option) => option.value === value);
-    if (tile) runSearch({ ...active, category: tile.category, path: [...tile.path] }, { step: true });
+    if (tile) moveTo(tile.category, [...tile.path], 0);
   };
-  const path = searchPath(active);
   const stepRow = currentStep(active.category, path);
-  const chooseStep = (index: number, value: string) => runSearch({ ...active, path: choose(path, index, value) }, { step: true });
+  const chooseStep = (index: number, value: string) => moveTo(active.category, choose(path, index, value), index);
   const words: Record<string, string> = { q: active.q, guests: active.guests };
   const trail = crumbs(active.category, CATEGORY_LABELS[active.category] || active.category, path, words);
   /** A breadcrumb part goes back to that step here (Marketplace, the category, then each step). */
   const backTo = (index: number) => {
-    if (index === 0) runSearch({ ...active, category: 'all', path: [] }, { step: true });
-    else runSearch({ ...active, path: path.slice(0, index - 1) }, { step: true });
+    if (index === 0) moveTo('all', [], 0);
+    else moveTo(active.category, path.slice(0, index - 1), index - 1);
   };
   const submit = () => runSearch({ ...active, q: draft.trim() });
   const clearSearch = () => { setDraft(''); runSearch({ ...active, q: '' }); };
-  const removePart = (key: 'q' | 'guests') => {
+  const removePart = (key: SummaryKey, value?: string) => {
     if (key === 'q') { clearSearch(); return; }
-    runSearch({ ...active, guests: '' });
+    if (key === 'guests') { runSearch({ ...active, guests: '' }); return; }
+    runSearch({ ...active, filters: withoutPart(active.filters, key, value) });
+  };
+  /** Closes the custom filter, with the panel's last change if it had not been applied yet (one address change). */
+  const closeFilters = (pending: MarketplaceSearch | null) => {
+    if (pending) runSearch(pending, { step: true, panel: false });
+    else setView('filters', false);
   };
   const clearAll = () => { setDraft(''); runSearch({ q: '', category: 'all', guests: '', path: [] }, { step: true }); };
   const ordered = useMemo(
@@ -458,11 +537,37 @@ export default function MarketplacePage() {
   const railCards = spotTakesRail ? spotCards : ordered;
   /** The one place picked out among the cards (a marker whose place is on this page). */
   const chosenId = spot && !spotTakesRail ? spot.ids[0] : null;
+  /** The custom filter's featured place: the card picked, else the closest match (the top of the list). */
+  const featured = showFeatured ? picked || railCards[0] || null : null;
+  const outlinedId = showFeatured ? (featured ? featured.id : null) : chosenId;
+  /** A card picked with the custom filter open: shown in the featured column (sliding it over narrower screens). */
+  const feature = (listing: MarketplaceListing) => { setPicked(listing); setFeaturedOpen(true); };
+  /** A marker on the featured column's map: its first place, from the page or read by its id. */
+  const featurePin = (pin: MapPin) => {
+    const id = pin.ids[0];
+    const onPage = railCards.find((listing) => listing.id === id);
+    if (onPage) { setPicked(onPage); return; }
+    const client = getSupabaseClient();
+    if (!client || !id) return;
+    fetchListingsByIds(client, [id]).then(
+      (rows) => { if (rows[0]) setPicked(rows[0]); },
+      (error) => console.error('The place at this marker could not load:', error),
+    );
+  };
+  /** Contact host: the chat about this listing (signing in first). */
+  const contactHost = async (listing: MarketplaceListing) => {
+    if (!userId) { await router.push(loginUrl(router.asPath || '/marketplace')); return; }
+    await router.push(await startListingChat(listing.id));
+  };
+  // A newly featured place is read from the top of its column.
+  const featuredRef = useRef<HTMLElement>(null);
+  useEffect(() => { if (featuredRef.current) featuredRef.current.scrollTop = 0; }, [featured?.id]);
   /** The map fits its view to the places when the search changes, not otherwise. */
   const fitKey = `${active.category}|${searchPath(active).join('.')}|${active.q}|${active.guests}|${near ? 'near' : ''}`;
   // The cards glide to their new places as the client picks.
   useCardMoves(gridRef, settingUp, railCards.map((listing) => listing.id).join(','));
   const summary = searchSummary(active);
+  const filterCount = activeCount(active.filters, active.guests) + path.length;
   const isPublic = status === 'signed-out';
 
   /**
@@ -521,8 +626,8 @@ export default function MarketplacePage() {
     );
   } else {
     grid = railCards.map((listing) => (
-      <MarketplaceCard key={listing.id} listing={listing} saved={saved.has(listing.id)} token={token} onOpen={openListing} onSave={save}
-        distance={distanceLabel(listingDistanceKm(listing, near))} chosen={listing.id === chosenId} />
+      <MarketplaceCard key={listing.id} listing={listing} saved={saved.has(listing.id)} token={token} onOpen={showFeatured ? () => feature(listing) : openListing} onSave={save}
+        distance={distanceLabel(listingDistanceKm(listing, near))} chosen={listing.id === outlinedId} />
     ));
   }
 
@@ -532,7 +637,7 @@ export default function MarketplacePage() {
         <title>Marketplace · VaRoom</title>
       </Head>
       <style dangerouslySetInnerHTML={{ __html: MARKETPLACE_STYLES + TRAIL_STYLES }} />
-      <div className={`marketplace-page${isPublic ? ' public-marketplace' : ''}${canMap || mapOpen ? ' can-map' : ''}${mapOpen ? ' map-open' : ''}`}>
+      <div className={`marketplace-page${isPublic ? ' public-marketplace' : ''}${canMap || mapOpen ? ' can-map' : ''}${mapOpen ? ' map-open' : ''}${filtersOpen ? ' filters-open' : ''}`}>
         {isPublic && (
           <div className="mkt-visitor">
             <Link href="/" className="logo" aria-label="VaRoom home"><span className="va">Va</span><span className="room">Room</span></Link>
@@ -541,6 +646,21 @@ export default function MarketplacePage() {
               <Link href="/?auth=signup" className="pill-btn primary">Sign up</Link>
             </div>
           </div>
+        )}
+        {filtersOpen && (
+          <aside className="mkt-filter-col">
+            <FilterPanel
+              search={active}
+              areas={areas}
+              near={Boolean(near)}
+              locating={locating}
+              nearNote={nearProblem || (near ? 'Closest first, within 50 km. Places are shown to about a kilometre.' : '')}
+              onNear={toggleNear}
+              total={loadState === 'idle' ? total : null}
+              onChange={(next) => runSearch(next)}
+              onClose={closeFilters}
+            />
+          </aside>
         )}
         <header className="mkt-header">
           <div className="mkt-title-row">
@@ -571,6 +691,12 @@ export default function MarketplacePage() {
               />
               {draft && <button type="button" className="mkt-search-clear" aria-label="Clear search" onClick={clearSearch}><ClearIcon /></button>}
             </form>
+            )}
+            {!mapOpen && (
+              <button type="button" className={`mkt-filters-btn${filtersOpen ? ' is-on' : ''}`} aria-pressed={filtersOpen} onClick={filtersOpen ? () => closeFilters(null) : openFilters}>
+                <FiltersIcon /><span>Filters</span>
+                {filterCount > 0 && <span className="mkt-filters-count" aria-label={`${filterCount} on`}>{filterCount}</span>}
+              </button>
             )}
           </div>
           {/* The picker is here, or on the map — never in both places at once.
@@ -657,7 +783,7 @@ export default function MarketplacePage() {
               <div className="mkt-summary" aria-live="polite">
                 <span className="mkt-summary-label">Showing</span>
                 {summary.map((part) => (
-                  <button key={part.key} type="button" className="mkt-summary-chip" aria-label={`Remove ${part.label}`} onClick={() => removePart(part.key)}>
+                  <button key={`${part.key}:${part.value || ''}`} type="button" className="mkt-summary-chip" aria-label={`Remove ${part.label}`} onClick={() => removePart(part.key, part.value)}>
                     {part.label}<ClearIcon />
                   </button>
                 ))}
@@ -674,6 +800,26 @@ export default function MarketplacePage() {
               )}
             </div>
           </main>
+          {showFeatured && (
+            <aside className={`mkt-featured-col${featuredOpen ? ' is-open' : ''}`} ref={featuredRef} aria-label="The closest match">
+              {featuredVisible && (
+                <FeaturedListing
+                  listing={featured}
+                  loading={loadState === 'loading'}
+                  pins={pinsLoaded ? pins : null}
+                  isOwner={Boolean(featured && userId && featured.host_id === userId)}
+                  onOpen={() => { if (featured) openListing(`/booking?listing=${featured.id}`); }}
+                  onContact={() => (featured ? contactHost(featured) : Promise.resolve())}
+                  onPickPin={featurePin}
+                  onOpenMap={openMap}
+                  onClose={wide ? undefined : () => setFeaturedOpen(false)}
+                />
+              )}
+            </aside>
+          )}
+          {showFeatured && featuredOpen && !wide && (
+            <button type="button" className="mkt-featured-backdrop" aria-label="Close the place" onClick={() => setFeaturedOpen(false)} />
+          )}
         </div>
 
       </div>
