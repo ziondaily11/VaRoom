@@ -29,6 +29,8 @@ export function gridColumns(width: number, gap: number, target: number = CARD_TA
 export interface CardGridOptions {
   /** Fewest columns at any width (default MIN_COLUMNS). */
   minColumns?: number;
+  /** Most columns at any width (the Marketplace's custom filter shows two). */
+  maxColumns?: number;
   /**
    * The width a card aims for (default CARD_TARGET_WIDTH). The Marketplace's
    * map mode asks for a narrower one, so the rail beside the map still holds
@@ -49,7 +51,7 @@ export interface CardGridOptions {
 // Layout before paint in the browser; a no-op during server rendering.
 const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
-export function useCardGrid(gridRef: RefObject<HTMLElement | null>, { minColumns = MIN_COLUMNS, target = CARD_TARGET_WIDTH, singleColumnQuery = SINGLE_COLUMN_QUERY, onColumns }: CardGridOptions = {}): void {
+export function useCardGrid(gridRef: RefObject<HTMLElement | null>, { minColumns = MIN_COLUMNS, maxColumns = Infinity, target = CARD_TARGET_WIDTH, singleColumnQuery = SINGLE_COLUMN_QUERY, onColumns }: CardGridOptions = {}): void {
   // The latest callback, without re-creating the observer when it changes.
   const onColumnsRef = useRef(onColumns);
   onColumnsRef.current = onColumns;
@@ -64,7 +66,7 @@ export function useCardGrid(gridRef: RefObject<HTMLElement | null>, { minColumns
       lastWidth = width;
       const gap = parseFloat(getComputedStyle(grid).columnGap) || 0;
       const single = Boolean(singleColumnQuery && window.matchMedia && window.matchMedia(singleColumnQuery).matches);
-      const columns = single ? 1 : gridColumns(width, gap, target, minColumns);
+      const columns = single ? 1 : Math.min(maxColumns, gridColumns(width, gap, target, minColumns));
       if (columns !== lastColumns) {
         lastColumns = columns;
         grid.style.setProperty('--mkt-cols', String(columns));
@@ -83,5 +85,5 @@ export function useCardGrid(gridRef: RefObject<HTMLElement | null>, { minColumns
     });
     observer.observe(grid);
     return () => observer.disconnect();
-  }, [gridRef, minColumns, target, singleColumnQuery]);
+  }, [gridRef, minColumns, maxColumns, target, singleColumnQuery]);
 }

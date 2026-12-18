@@ -219,6 +219,56 @@ export const MARKETPLACE_STYLES = `
   .marketplace-page .mkt-map-you{ position:absolute; top:0; left:0; width:54px; height:54px; border-radius:50%; background:rgba(42,112,196,.16); display:grid; place-items:center; pointer-events:none; }
   .marketplace-page .mkt-map-you span{ width:16px; height:16px; border-radius:50%; background:#2A70C4; border:2.5px solid #FFFFFF; box-shadow:0 1px 4px rgba(0,0,0,.3); }
 
+  /* ---------- The custom filter (?filters=1) ---------- */
+  /* The Filters button sits with the search, at the right of the title row. */
+  .marketplace-page .mkt-title-row .mkt-search{ margin-left:auto; }
+  .marketplace-page .mkt-filters-btn{
+    flex:none; display:inline-flex; align-items:center; gap:7px; height:42px; padding:0 16px; border-radius:999px;
+    border:1px solid var(--line-strong); background:var(--card); color:var(--ink); font-size:.88rem; font-weight:600;
+    transition:background var(--motion-micro,150ms) var(--ease-out,ease), transform var(--motion-press,120ms) var(--ease-out,ease);
+  }
+  .marketplace-page .mkt-filters-btn.is-on{ background:var(--ink); border-color:var(--ink); color:var(--paper); }
+  .marketplace-page .mkt-filters-btn:active{ transform:scale(var(--press-scale,.97)); }
+  @media (hover:hover){ .marketplace-page .mkt-filters-btn:not(.is-on):hover{ background:var(--soft); } }
+  .marketplace-page .mkt-filters-count{ display:inline-grid; place-items:center; min-width:20px; height:20px; padding:0 6px; border-radius:999px; background:var(--red); color:#fff; font-size:.72rem; font-weight:700; }
+
+  @media (min-width:861px){
+    /* The panel takes the icon rail's place. The shell's sidebar stays mounted
+       (nothing reloads); it is only hidden while the panel is open. */
+    .shell-rail-layout:has(.marketplace-page.filters-open){ grid-template-columns:minmax(0, 1fr); }
+    .shell-rail-layout:has(.marketplace-page.filters-open) > .sidebar{ display:none; }
+
+    .marketplace-page.filters-open{
+      display:grid; grid-template-columns:clamp(250px, 19vw, 290px) minmax(0, 1fr); grid-template-rows:auto auto minmax(0, 1fr);
+    }
+    .marketplace-page.filters-open > .mkt-visitor{ grid-row:1; grid-column:1 / -1; }
+    .marketplace-page.filters-open > .mkt-filter-col{ grid-row:2 / 4; grid-column:1; min-height:0; overflow:hidden; border-right:1px solid var(--line); }
+    .marketplace-page.filters-open > .mkt-header{ grid-row:2; grid-column:2; }
+    .marketplace-page.filters-open > .mkt-body{ grid-row:3; grid-column:2; display:flex; padding:0; overflow:hidden; }
+    /* Near me is in the panel's Location. */
+    .marketplace-page.filters-open .mkt-near{ display:none; }
+    .marketplace-page.filters-open .results-col{ flex:1 1 auto; min-width:0; padding-top:16px; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; }
+    .marketplace-page.filters-open .mkt-featured-col{
+      flex:0 0 clamp(340px, 27vw, 420px); min-height:0; overflow-y:auto; overscroll-behavior:contain;
+      padding:16px clamp(12px, 1.4vw, 20px) 28px; border-left:1px solid var(--line); background:var(--paper);
+    }
+  }
+  /* Too narrow for a third column: the featured place slides over the page when a card is picked. */
+  @media (min-width:861px) and (max-width:1279px){
+    .marketplace-page.filters-open .mkt-featured-col{
+      position:fixed; top:0; right:0; bottom:0; z-index:160; width:min(400px, 92vw); padding-top:22px; border-left:0;
+      box-shadow:-12px 0 40px rgba(26,18,16,.18); transform:translateX(105%); visibility:hidden;
+      transition:transform var(--motion-standard,250ms) var(--ease-out,ease), visibility 0s linear var(--motion-standard,250ms);
+    }
+    .marketplace-page.filters-open .mkt-featured-col.is-open{ transform:none; visibility:visible; transition:transform var(--motion-standard,250ms) var(--ease-out,ease); }
+    .marketplace-page .mkt-featured-backdrop{ position:fixed; inset:0; z-index:150; border:0; padding:0; background:rgba(26,18,16,.28); cursor:default; }
+  }
+  @media (max-width:860px){
+    /* Phones: a full-screen sheet over the list; its own button goes back to the places. */
+    .marketplace-page .mkt-filter-col{ position:fixed; inset:0; z-index:250; background:var(--card); }
+    html:has(.marketplace-page.filters-open), body:has(.marketplace-page.filters-open){ overflow:hidden; }
+  }
+
   /* ---------- Laptops: the header stays, the listings scroll ---------- */
   @media (min-width:861px){
     .marketplace-page{ display:flex; flex-direction:column; height:100vh; overflow:hidden; }
@@ -233,7 +283,10 @@ export const MARKETPLACE_STYLES = `
       background:color-mix(in srgb, var(--paper) 86%, transparent); -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px);
       border-bottom:1px solid var(--line);
     }
-    .marketplace-page .mkt-title-row{ flex-direction:column; align-items:stretch; gap:10px; margin-bottom:10px; }
+    /* The title on its own line; the search and the Filters button share the next. */
+    .marketplace-page .mkt-title-row{ display:grid; grid-template-columns:minmax(0, 1fr) auto; align-items:center; gap:10px; margin-bottom:10px; }
+    .marketplace-page .mkt-heading{ grid-column:1 / -1; }
+    .marketplace-page .mkt-title-row .mkt-search{ margin-left:0; }
     .marketplace-page .mkt-title-row h1{ font-size:1.4rem; }
     .marketplace-page .mkt-search{ flex:1 1 auto; }
     .marketplace-page .category-strip{ margin:0 -16px; }
@@ -294,7 +347,7 @@ export const MARKETPLACE_STYLES = `
 
   @media (prefers-reduced-motion:reduce){
     .marketplace-page .grid.is-revealing > .card, .marketplace-page .mkt-search-clear, .marketplace-page .skeleton{ animation:none; }
-    .marketplace-page .pill-btn, .marketplace-page .mkt-summary-chip{ transition:none; }
-    .marketplace-page .pill-btn:active, .marketplace-page .mkt-summary-chip:active{ transform:none; }
+    .marketplace-page .pill-btn, .marketplace-page .mkt-summary-chip, .marketplace-page .mkt-filters-btn, .marketplace-page.filters-open .mkt-featured-col{ transition:none; }
+    .marketplace-page .pill-btn:active, .marketplace-page .mkt-summary-chip:active, .marketplace-page .mkt-filters-btn:active{ transform:none; }
   }
 `;

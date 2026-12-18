@@ -71,10 +71,15 @@ export interface MarketplaceMapProps {
   near: ViewerPoint | null;
   /** Changes when the search does: the view then fits the new places. */
   fitKey: string;
+  /**
+   * A place to open on instead of fitting every marker: the custom filter's
+   * small map centres on the featured place, with its neighbours around it.
+   */
+  focus?: ViewerPoint | null;
   onPick: (pin: MapPin) => void;
 }
 
-export default function MarketplaceMap({ pins, selectedKey, near, fitKey, onPick }: MarketplaceMapProps) {
+export default function MarketplaceMap({ pins, selectedKey, near, fitKey, focus = null, onPick }: MarketplaceMapProps) {
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const [live, setLive] = useState<LiveState>('pending');
   // The overlay's own element, once Google has put it in a pane: the portal's host.
@@ -85,8 +90,8 @@ export default function MarketplaceMap({ pins, selectedKey, near, fitKey, onPick
   const nodes = useRef(new Map<string, HTMLElement>());
   const dotRef = useRef<HTMLDivElement | null>(null);
   // What draw() places. A ref, because draw() is called by Google, not by React.
-  const placed = useRef<{ pins: MapPin[]; near: ViewerPoint | null }>({ pins, near });
-  placed.current = { pins, near };
+  const placed = useRef<{ pins: MapPin[]; near: ViewerPoint | null; focus: ViewerPoint | null }>({ pins, near, focus });
+  placed.current = { pins, near, focus };
 
   // The map itself: made once, and kept for as long as the map is open.
   useEffect(() => {
@@ -97,10 +102,10 @@ export default function MarketplaceMap({ pins, selectedKey, near, fitKey, onPick
       const canvas = canvasRef.current;
       if (cancelled || !canvas) return;
       if (!ok || !sdk) { setLive('unavailable'); return; }
-      const center = openingCenter(placed.current.pins, placed.current.near) || NAIROBI;
+      const center = placed.current.focus || openingCenter(placed.current.pins, placed.current.near) || NAIROBI;
       const map = new sdk.Map(canvas, {
         center,
-        zoom: placed.current.near || placed.current.pins.length ? CELL_ZOOM - 1 : WIDE_ZOOM,
+        zoom: placed.current.focus || placed.current.near || placed.current.pins.length ? CELL_ZOOM - 1 : WIDE_ZOOM,
         disableDefaultUI: true,
         zoomControl: true,
         gestureHandling: 'greedy',
@@ -155,6 +160,11 @@ export default function MarketplaceMap({ pins, selectedKey, near, fitKey, onPick
     const map = mapRef.current;
     const sdk = mapsSdk();
     if (!map || !sdk) return;
+    if (focus) {
+      map.setCenter(focus);
+      map.setZoom(CELL_ZOOM - 1);
+      return;
+    }
     if (pins.length > 1) {
       const box = pins.reduce((edges, pin) => ({
         south: Math.min(edges.south, pin.lat), west: Math.min(edges.west, pin.lng),

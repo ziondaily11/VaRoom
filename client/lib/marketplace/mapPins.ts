@@ -1,5 +1,6 @@
 import { formatPrice, type MarketplaceListing, type PinRow } from './marketplace';
 import { listingPoint, type ViewerPoint } from './nearMe';
+import { shortPrice } from './filters';
 
 // The Marketplace map's markers.
 //
@@ -23,17 +24,11 @@ export interface MapPin {
 }
 
 /**
- * A short price for a marker: "KSh 45K", "KSh 1.2M". A marker has room for a
- * few characters, and the cell it sits on is only good to about a kilometre,
- * so a figure to the shilling would claim a precision the position lacks.
+ * A marker's price is short ("KSh 45K", "KSh 1.2M"): the cell it sits on is
+ * only good to about a kilometre, so a figure to the shilling would claim a
+ * precision the position lacks. The price filter's chips use the same one.
  */
-export function shortPrice(amount: number): string {
-  if (!Number.isFinite(amount) || amount <= 0) return '';
-  const strip = (value: number) => String(Number(value.toFixed(1)));
-  if (amount >= 1_000_000) return `KSh ${strip(amount / 1_000_000)}M`;
-  if (amount >= 1_000) return `KSh ${strip(amount / 1_000)}K`;
-  return `KSh ${Math.round(amount)}`;
-}
+export { shortPrice };
 
 /** A pinned row's point, rounded to the cell it shares with its neighbours (~11 m). */
 const cellKey = (lat: number, lng: number) => `${lat.toFixed(4)},${lng.toFixed(4)}`;

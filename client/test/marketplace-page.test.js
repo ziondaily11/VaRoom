@@ -320,7 +320,8 @@ test('page: wording; the shared shell sidebar; the shared shell sidebar; the hid
   assert.doesNotMatch(page, /price-min|verified-only|filters-reset/);
   assert.equal(fs.existsSync(path.join(root, 'components', 'marketplace', 'MarketplaceNav.tsx')), false, 'the role sidebar comes from the shared shell');
   assert.doesNotMatch(page, /desktop-sidebar|RoleSidebarLinks|MarketplaceBottomNav/);
-  assert.doesNotMatch(read('components', 'marketplace', 'marketplaceStyles.ts'), /\.filters\b|\.filter-rail|\.price-inputs/);
+  // The legacy page's hidden filter classes. The custom filter (FilterPanel, .filters-open) is its own, visible one.
+  assert.doesNotMatch(read('components', 'marketplace', 'marketplaceStyles.ts'), /\.filters(?![\w-])|\.filter-rail|\.price-inputs/);
   assert.equal(fs.existsSync(path.join(root, 'legacy-pages', 'marketplace.html')), false);
   assert.match(read('next.config.js'), /source: '\/marketplace\.html',\s*destination: '\/marketplace'/);
   const server = fs.readFileSync(path.join(root, '..', 'server', 'server.js'), 'utf8');

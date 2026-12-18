@@ -101,8 +101,9 @@ test('the map is offered only when there is something to draw, and remembered in
   assert.match(page, /const mapOpen = router\.isReady && router\.query\.map === '1'/);
   // The viewer's own position is never put in the address.
   assert.ok(!/query\.(lat|lng)/.test(page), 'the viewer’s position stays out of the address');
-  // The points are read only while the map is open.
-  assert.match(page, /if \(!mapOpen \|\| !search \|\| !accountKnown\) return undefined;/);
+  // The points are read only while a map is showing: the map, or the custom filter's small one.
+  assert.match(page, /const wantPins = mapOpen \|\| featuredVisible;/);
+  assert.match(page, /if \(!wantPins \|\| !search \|\| !accountKnown\) return undefined;/);
 });
 
 test('the picker is in one place at a time, and the card is the same card', () => {
@@ -175,7 +176,8 @@ test('choosing a category on the map filters the map, it does not leave it', () 
   assert.match(run, /if \(router\.query\.map === '1'\) query\.map = '1';/);
   // The picker on the map is the same one, so this is what keeps its steps there.
   assert.match(page, /const chooseTile = \(value: string\) => \{/);
-  assert.match(page, /runSearch\(\{ \.\.\.active, category: tile\.category, path: \[\.\.\.tile\.path\] \}, \{ step: true \}\)/);
+  assert.match(page, /if \(tile\) moveTo\(tile\.category, \[\.\.\.tile\.path\], 0\);/);
+  assert.match(page, /const moveTo = \(category: string, nextPath: string\[\], from: number\) => runSearch\(\{[\s\S]*?\}, \{ step: true \}\);/);
   // The breadcrumb stays the one way out.
   assert.match(page, /onClick=\{closeMap\}/);
 });
