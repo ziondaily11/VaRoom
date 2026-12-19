@@ -20,7 +20,7 @@ export const RESERVED_USERNAMES: readonly string[] = [
   '404', '500', '_app', '_document', '_error', '_next', 'index',
   'admin', 'analytics', 'api', 'booking', 'bookings', 'calendar', 'chats', 'host', 'list',
   'map', 'marketplace', 'notifications', 'onboarding', 'pricing', 'privacy',
-  'profile', 'properties', 'settings', 'support', 'terms',
+  'profile', 'properties', 'settings', 'stays', 'support', 'terms',
   // Redirects (client/next.config.js) and server paths (server/server.js).
   'chat', 'elie', 'login', 'register', 'varoomadmin',
   // Public folders (client/public).

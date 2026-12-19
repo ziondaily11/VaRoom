@@ -17,6 +17,9 @@ export const CACHE_NAMESPACES = {
   hostAnalytics: 'varoom:analytics:v2:',
   // Written by lib/chatCache.ts (kept import-free); per-user prefetch stamp.
   chatPrefetch: 'varoom:chat:prefetch:v1:',
+  // localStorage, per account: the Marketplace side used last (lib/marketplace/sides.ts).
+  // Only "stays" or "properties", so it is kept after sign-out.
+  marketplaceSide: 'varoom:marketplace-side:v1:',
   // VaRoomDataCache stores "account:<id>:..." keys URL-encoded.
   dataCacheAccount: 'varoom:data-cache:v1:' + encodeURIComponent('account:'),
 } as const;
