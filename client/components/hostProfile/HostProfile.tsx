@@ -25,6 +25,7 @@ import PrivateProfileNotice from './PrivateProfileNotice';
 import ProfileBanner from './ProfileBanner';
 import { VerifiedBadge } from '../ui/VerifiedMarks';
 import ProfileCategoryNav, { type ProfileTab } from './ProfileCategoryNav';
+import { openListingTab } from '../../lib/navigation/listingTab';
 
 // A host's public profile: varoom.co.ke/<username> (or /host/<id> for a host
 // without a username). One page for every visitor, merged from the in-app
@@ -379,7 +380,7 @@ export default function HostProfile({ hostKey }: {
       window.alert(error instanceof Error ? error.message : String(error));
     }
   };
-  const openListing = (href: string) => { void router.push(viewerId ? href : loginUrl(href)); };
+  const openListing = (href: string) => { if (viewerId) openListingTab(href); else void router.push(loginUrl(href)); };
   const saveListing = (listingId: string) => {
     if (!viewerId || !client) { void router.push(loginUrl(here())); return; }
     toggleBookmark(client, viewerId, listingId).catch((error) => console.error('Listing bookmark could not be updated:', error));

@@ -121,7 +121,7 @@ test('wiring: the step tabs and breadcrumb on the Marketplace, the trail on the 
   assert.match(page, /currentStep\(active\.category, path\)/);
   assert.match(page, /<TrailNav crumbs=\{trail\} onBack=\{backTo\} \/>/);
   assert.match(page, /const go = step \? router\.push : router\.replace;/, 'a step is a history entry, typing is not');
-  assert.match(page, /encodeTrail\(search\.category, searchPath\(search\)\) \|\| search\.side/, 'from All the trail is the side');
+  assert.match(page, /const trail = search \? encodeTrail\(search\.category, searchPath\(search\)\) : '';/, 'from All there is no trail');
   const booking = read('pages', 'booking.tsx');
   assert.match(booking, /decodeTrail\(router\.query\.trail/);
   assert.match(booking, /<TrailNav crumbs=\{trail\} current=\{listing\.title\} \/>/);

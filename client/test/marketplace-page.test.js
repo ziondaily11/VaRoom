@@ -338,7 +338,7 @@ test('page: wording; the shared shell sidebar; the shared shell sidebar; the hid
     assert.ok(page.includes(text), text);
   }
   assert.ok(read('components', 'marketplace', 'SearchBox.tsx').includes('Search by area, city or name'));
-  assert.match(page, /router\.push\(userId \? target : loginUrl\(target\)\)/, 'visitors sign in first, then return to the listing (with its trail)');
+  assert.match(page, /if \(userId\) openListingTab\(target\);\s*else router\.push\(loginUrl\(target\)\);/, 'a new tab; visitors sign in first, then return to the listing (with its trail)');
   assert.match(page, /<div className="mkt-heading">\s*<MenuButton \/>/, 'phones: the hamburger opens the sidebar');
   assert.match(page, /<h1>\{SIDES\[side\]\.label\}<\/h1>/, 'the page is titled Stays or Properties');
   assert.doesNotMatch(page, /price-min|verified-only|filters-reset/);

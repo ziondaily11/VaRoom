@@ -55,11 +55,13 @@ function useLocation(target: MapTarget | null | undefined): { state: PanelState;
   return { state, retry: () => setAttempt((n) => n + 1) };
 }
 
-export default function LocationPanel({ target, titleId, children }: {
+export default function LocationPanel({ target, titleId, cooperative = false, children }: {
   /** The location to show; null shows "No property specified"; undefined while the address is not read yet. */
   target: MapTarget | null | undefined;
   /** The label's id, so a dialog can name itself after the place. */
   titleId?: string;
+  /** A map inside a page that scrolls: the page keeps the wheel and one-finger swipes. */
+  cooperative?: boolean;
   /** Controls placed over the map's top-right corner (the card's close button). */
   children?: React.ReactNode;
 }) {
@@ -71,7 +73,7 @@ export default function LocationPanel({ target, titleId, children }: {
   return (
     <div className="vr-loc">
       <style dangerouslySetInnerHTML={{ __html: LOCATION_PANEL_STYLES }} />
-      <LocationMap view={view} loadingText={loading ? 'Loading the location…' : null} />
+      <LocationMap view={view} loadingText={loading ? 'Loading the location…' : null} cooperative={cooperative} />
       <div className="vr-loc-top">
         {view && (
           <div className="vr-loc-label">

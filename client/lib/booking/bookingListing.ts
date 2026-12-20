@@ -521,6 +521,19 @@ export function pickStayDay(dates: CalendarDates, start: string | null, end: str
   return { start: day, end: null, blocked: false };
 }
 
+/**
+ * The first stay of `nights` nights that can be booked, from the earliest open
+ * day: every night open, the cleaning days after it free. Null when none fits.
+ */
+export function firstStay(dates: CalendarDates, nights: number, turnover = 0): { start: string; end: string } | null {
+  for (const start of Array.from(dates.open).sort()) {
+    let end = start;
+    for (let night = 0; night < nights; night += 1) end = nextDay(end);
+    if (rangeIsOpen(dates, start, end) && turnoverFree(dates, end, turnover)) return { start, end };
+  }
+  return null;
+}
+
 // ---------- Booking rules (the database enforces the same ones) ----------
 
 const dayString = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;

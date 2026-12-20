@@ -53,13 +53,15 @@ const PinMark = () => (
   </svg>
 );
 
-export default function MapIllustration({ exact, showMarker, notice }: {
+export default function MapIllustration({ exact, showMarker, notice, cooperative = false }: {
   /** A pin for an exact location, a circle for the general area. */
   exact: boolean;
   /** False while the location is still loading or can't be shown. */
   showMarker: boolean;
   /** Text over the drawing ("Live map coming soon", "Loading…"); none when the live map covers it. */
   notice: React.ReactNode | null;
+  /** In a page that scrolls: only Ctrl/⌘ + wheel zooms, and vertical swipes scroll the page. */
+  cooperative?: boolean;
 }) {
   const frameRef = useRef<HTMLDivElement | null>(null);
   const [pan, setPan] = useState<Pan>({ scale: 1, x: 0, y: 0 });
@@ -83,12 +85,13 @@ export default function MapIllustration({ exact, showMarker, notice }: {
     const frame = frameRef.current;
     if (!frame) return undefined;
     const onWheel = (event: WheelEvent) => {
+      if (cooperative && !event.ctrlKey && !event.metaKey) return;
       event.preventDefault();
       zoomBy(event.deltaY < 0 ? 0.25 : -0.25);
     };
     frame.addEventListener('wheel', onWheel, { passive: false });
     return () => frame.removeEventListener('wheel', onWheel);
-  }, [zoomBy]);
+  }, [zoomBy, cooperative]);
 
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || (event.target as HTMLElement).closest('button')) return;
@@ -110,7 +113,7 @@ export default function MapIllustration({ exact, showMarker, notice }: {
 
   return (
     <div
-      className={`vr-loc-illustration${dragging ? ' is-dragging' : ''}`}
+      className={`vr-loc-illustration${dragging ? ' is-dragging' : ''}${cooperative ? ' is-cooperative' : ''}`}
       ref={frameRef}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}

@@ -12,39 +12,12 @@ import { isMarkedStatus, statusLabel } from '../../lib/listings/listingAction';
 import { MarkedText, VerifiedListingMark } from '../ui/VerifiedMarks';
 import { orderedPhotos } from '../../lib/listings/photoOrder';
 import { amenityIcon } from '../../lib/marketplace/amenityIcons';
+import { observeNearView } from '../../lib/media/nearView';
 
 // One Marketplace listing card: a full-bleed photo (or the listing's muted
 // looping video once the card is near the viewport), a category tag, and a
 // floating panel: the title, location and save button, a rule, then the price
 // with up to five features beside it (beds, baths, main amenities).
-
-// One observer for every card on the page.
-const nearViewCallbacks = new Map<Element, () => void>();
-let nearViewObserver: IntersectionObserver | null = null;
-
-function observeNearView(element: Element, callback: () => void): () => void {
-  if (typeof IntersectionObserver === 'undefined') {
-    callback();
-    return () => {};
-  }
-  if (!nearViewObserver) {
-    nearViewObserver = new IntersectionObserver((entries) => {
-      entries.forEach((entry) => {
-        if (!entry.isIntersecting) return;
-        const run = nearViewCallbacks.get(entry.target);
-        nearViewCallbacks.delete(entry.target);
-        nearViewObserver?.unobserve(entry.target);
-        run?.();
-      });
-    }, { rootMargin: '240px' });
-  }
-  nearViewCallbacks.set(element, callback);
-  nearViewObserver.observe(element);
-  return () => {
-    nearViewCallbacks.delete(element);
-    nearViewObserver?.unobserve(element);
-  };
-}
 
 const svg = (markup: string) => ({ __html: markup });
 

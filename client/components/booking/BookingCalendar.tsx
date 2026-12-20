@@ -39,6 +39,13 @@ export default function BookingCalendar({ dates, start, end, lastDay, nightly = 
   const last = lastDay ? monthOf(lastDay) : null;
   const [view, setView] = useState(first);
   const [direction, setDirection] = useState<'next' | 'prev' | null>(null);
+  // A stay chosen for the guest (the first open one) may start in a later
+  // month: show that month. A tapped day is always in the month on show.
+  const [shownStart, setShownStart] = useState(start);
+  if (start !== shownStart) {
+    setShownStart(start);
+    if (start && monthIndex(monthOf(start)) !== monthIndex(view)) setView(monthOf(start));
+  }
   const month = calendarMonth(view.year, view.month);
   const canGoBack = monthIndex(view) > monthIndex(first);
   const canGoForward = !last || monthIndex(view) < monthIndex(last);
