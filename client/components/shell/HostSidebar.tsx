@@ -6,10 +6,10 @@ import { HOST_MORE_ITEMS, hostActiveNav } from '../../lib/navigation/activeNav';
 import { SIDE_KEYS, SIDES } from '../../lib/marketplace/sides';
 import SideIcon from './SideIcon';
 import { useCounts } from '../../lib/counts/countsStore';
-import { useLinkedAccounts, type LinkedAccount } from '../../lib/account/accountActions';
-import { logout, openAddAccountModal, switchToAccount, useShellChrome, useShellIdentity } from './useShellChrome';
+import { useShellChrome, useShellIdentity } from './useShellChrome';
+import AccountMenuList from './AccountMenuList';
 import { HOST_FALLBACK_IDENTITY, hostInitialIdentity } from '../../lib/shell/shellIdentity';
-import { personAvatarUrl, resolveAvatarUrl } from '../resolveStoredPhotoUrl';
+import { resolveAvatarUrl } from '../resolveStoredPhotoUrl';
 import type { HostStartPage } from '../../lib/navigation/startPage';
 import { PinIcon, PinnableRow, StartPageMenu, StartPageToast, useStartPage, type MenuRequest } from './StartPagePin';
 import { MarkedText, VerifiedBadge } from '../ui/VerifiedMarks';
@@ -41,7 +41,6 @@ export default function HostSidebar({ activeNav: explicitActiveNav, rail = false
   const { user, hasMounted } = useShellIdentity(hostInitialIdentity(), HOST_FALLBACK_IDENTITY);
   // Shared counts store (one realtime channel for the app); no sidebar polling.
   const unreadCount = useCounts().notifications;
-  const linkedAccounts = useLinkedAccounts();
   const {
     moreOpen, setMoreOpen,
     accountOpen, setAccountOpen,
@@ -97,22 +96,6 @@ export default function HostSidebar({ activeNav: explicitActiveNav, rail = false
     }
 
     router.push(path);
-  };
-
-  // Shared logout: clears this account's private data, signs out, informs
-  // other tabs and goes to the login panel.
-  const handleLogout = async () => {
-    try { sessionStorage.removeItem('varoom_user_role'); } catch { /* storage unavailable */ }
-    await logout();
-  };
-
-  const handleSwitchAccount = (targetAcct: LinkedAccount) => {
-    if (targetAcct) void switchToAccount(targetAcct.id);
-  };
-
-  const handleAddAccount = () => {
-    setAccountOpen(false);
-    openAddAccountModal();
   };
 
   const supabaseClient = typeof window !== 'undefined' ? window.supabaseClient : null;
@@ -398,86 +381,12 @@ export default function HostSidebar({ activeNav: explicitActiveNav, rail = false
           aria-label="Account menu"
           hidden={!accountOpen}
         >
-          <div id="account-menu-list" className="account-menu-list">
-            {linkedAccounts.length > 0 ? (
-              linkedAccounts.map((acct) => {
-                const isActive = acct.id === user?.id;
-                const acctAvatar = personAvatarUrl(acct.avatar_url, acct.role, supabaseClient);
-                return (
-                  <button
-                    key={acct.id}
-                    type="button"
-                    className={`account-menu-row ${isActive ? 'active' : ''}`}
-                    onClick={() => { if (!isActive) handleSwitchAccount(acct); }}
-                  >
-                    <span className="account-menu-row-avatar">
-                      {acctAvatar ? (
-                        <img src={acctAvatar} alt="" />
-                      ) : (
-                        getInitial(acct.full_name)
-                      )}
-                    </span>
-                    <span className="account-menu-row-info">
-                      <span className="account-menu-row-name">
-                        <MarkedText mark={<VerifiedBadge verified={acct.verified} size={14} />}>{acct.full_name || 'VaRoom member'}</MarkedText>
-                      </span>
-                      <span className="account-menu-row-username">
-                        {acct.username ? `@${acct.username}` : acct.email || ''}
-                      </span>
-                    </span>
-                    {isActive && (
-                      <span className="account-menu-row-check" aria-label="Active account">
-                        ✓
-                      </span>
-                    )}
-                  </button>
-                );
-              })
-            ) : user ? (
-              <div className="account-menu-row active">
-                <span className="account-menu-row-avatar">
-                  {userAvatarUrl ? (
-                    <img src={userAvatarUrl} alt="" />
-                  ) : (
-                    getInitial(user.full_name)
-                  )}
-                </span>
-                <span className="account-menu-row-info">
-                  <span className="account-menu-row-name"><MarkedText mark={<VerifiedBadge verified={user?.verified} size={14} />}>{displayName}</MarkedText></span>
-                  <span className="account-menu-row-username">{displayUsername}</span>
-                </span>
-                <span className="account-menu-row-check" aria-label="Active account">
-                  ✓
-                </span>
-              </div>
-            ) : null}
-          </div>
-          <div className="account-menu-divider" />
-          <button
-            type="button"
-            className={`account-menu-action ${linkedAccounts.length >= 3 ? 'disabled' : ''}`}
-            id="account-add-btn"
-            disabled={linkedAccounts.length >= 3}
-            onClick={handleAddAccount}
-          >
-            {linkedAccounts.length >= 3 ? 'Account limit reached (3/3)' : 'Add an existing account'}
-          </button>
-          <a
-            href="/settings"
-            className="account-menu-action"
-            id="account-manage-btn"
-            onClick={(e) => handleNav(e, '/settings')}
-          >
-            Manage accounts
-          </a>
-          <button
-            type="button"
-            className="account-menu-action account-menu-logout"
-            id="account-logout-btn"
-            onClick={handleLogout}
-          >
-            Log out {user?.username ? `@${user.username}` : ''}
-          </button>
+          <AccountMenuList
+            current={user ? { id: user.id || null, name: displayName, handle: displayUsername, avatar: userAvatarUrl, verified: user.verified } : null}
+            logoutLabel={user?.username ? `Log out @${user.username}` : 'Log out'}
+            onNav={handleNav}
+            onClose={() => setAccountOpen(false)}
+          />
         </div>
 
         {/* Account identity button at bottom */}

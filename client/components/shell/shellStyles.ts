@@ -717,3 +717,98 @@ export const SIDEBAR_EXTRA_STYLES = `
     .start-page-toast, .host-app-layout .nav-pin { transition: none; }
   }
 `;
+
+/**
+ * The top bar (components/shell/TopBar.tsx) in the sidebar's place on Stays
+ * and Properties, laptops and up. The sidebar stays mounted, hidden, as the
+ * phone drawer. --shell-top is the bar's height, which pages that fill the
+ * screen take off theirs.
+ */
+export const TOP_BAR_STYLES = `
+  .va-topbar { display: none; }
+  @media (min-width: 861px) {
+    .shell-topbar-layout { --shell-top: 72px; grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--shell-top) minmax(0, 1fr); }
+    .shell-topbar-layout > .sidebar { display: none; }
+    .shell-topbar-layout > main { height: auto; min-height: 0; }
+    .va-topbar {
+      display: flex; align-items: center; gap: 28px; height: var(--shell-top); padding: 0 32px; box-sizing: border-box;
+      position: relative; z-index: 60; background: var(--paper, var(--layout-bg)); color: var(--ink, var(--layout-ink));
+      border-bottom: 1px solid var(--layout-rule, var(--layout-line));
+    }
+  }
+  .va-topbar .va-topbar-logo { flex: 0 0 auto; padding: 0; margin: 0; font-size: 1.65rem; }
+  .va-topbar-nav { display: flex; align-items: stretch; gap: 26px; height: 100%; min-width: 0; }
+  .va-topbar-drop { position: relative; display: flex; align-items: stretch; }
+  .va-topbar-actions .va-topbar-drop { align-items: center; }
+  .va-topbar-link {
+    position: relative; display: inline-flex; align-items: center; gap: 6px; height: 100%; padding: 0; border: 0; background: none; cursor: pointer;
+    color: var(--ink, var(--layout-ink)); font: inherit; font-size: 1.15rem; font-weight: 700; letter-spacing: -.015em; text-decoration: none; white-space: nowrap;
+  }
+  /* The underline sits on the bar's bottom edge: the page's item in red, the one under the pointer in grey. */
+  .va-topbar-link::after {
+    content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; border-radius: 3px 3px 0 0;
+    background: transparent; transition: background .15s ease;
+  }
+  .va-topbar-link:hover::after, .va-topbar-link[aria-expanded="true"]::after { background: var(--layout-muted); }
+  .va-topbar-link[aria-current="page"]::after { background: var(--red, #C41E3A); }
+  .va-topbar-link:focus-visible, .va-topbar-cta:focus-visible, .va-topbar-icon:focus-visible, .va-topbar-avatar:focus-visible { outline: 2px solid var(--red, #C41E3A); outline-offset: 2px; }
+  .va-topbar-chevron { transition: transform .15s ease; }
+  .va-topbar-link[aria-expanded="true"] .va-topbar-chevron { transform: rotate(180deg); }
+  .va-topbar-rule { align-self: center; width: 1px; height: 28px; background: var(--layout-rule, var(--layout-line)); }
+
+  .va-topbar-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; flex: 0 0 auto; }
+  .va-topbar-cta {
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 44px; padding: 0 22px; margin-right: 8px; border-radius: 10px;
+    background: var(--red, #C41E3A); color: #fff; font-size: .98rem; font-weight: 700; text-decoration: none; white-space: nowrap;
+    box-shadow: 0 2px 10px rgba(196, 30, 58, .28); transition: filter .15s ease, transform .12s ease;
+  }
+  .va-topbar-cta:hover { filter: brightness(1.08); }
+  .va-topbar-cta:active { transform: scale(.97); }
+  .va-topbar-avatar, .va-topbar-icon {
+    position: relative; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
+    width: 42px; height: 42px; padding: 0; border: 0; border-radius: 50%; cursor: pointer; text-decoration: none;
+    color: var(--ink, var(--layout-ink)); background: none; transition: background .15s ease;
+  }
+  .va-topbar-icon:hover { background: var(--layout-control-hover); }
+  .va-topbar-avatar { overflow: hidden; background: var(--layout-control-active); font-weight: 700; font-size: 1rem; }
+  .va-topbar-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .va-topbar-badge {
+    position: absolute; top: 2px; right: 0; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 999px;
+    background: var(--red, #C41E3A); color: #fff; font-size: .66rem; font-weight: 800; line-height: 18px; text-align: center;
+    box-shadow: 0 0 0 2px var(--paper, var(--layout-bg));
+  }
+
+  .va-topbar-menu {
+    position: absolute; z-index: 100; padding: .5rem; border-radius: 16px; box-sizing: border-box;
+    background: var(--layout-popover-bg); color: var(--layout-ink); border: 1px solid var(--layout-popover-border); box-shadow: var(--layout-popover-shadow);
+  }
+  .va-topbar-sides { top: calc(100% + 6px); left: -12px; width: 250px; display: flex; flex-direction: column; gap: 2px; }
+  .va-topbar-side-item {
+    display: flex; align-items: center; gap: 12px; padding: 7px 8px; border-radius: 10px;
+    color: var(--layout-ink); font-size: .95rem; font-weight: 650; text-decoration: none;
+  }
+  .va-topbar-side-item:hover { background: var(--layout-control-hover); }
+  .va-topbar-side-item img { width: 46px; height: 34px; border-radius: 7px; object-fit: cover; flex: 0 0 auto; }
+  .va-topbar .account-menu.va-topbar-account { position: absolute; top: calc(100% + 10px); right: 0; left: auto; bottom: auto; width: 310px; max-height: calc(100vh - 100px); overflow-y: auto; }
+
+  /* Smaller laptops: the same bar, tighter, and List a space as a round + button. */
+  @media (min-width: 861px) and (max-width: 1180px) {
+    .va-topbar { gap: 20px; padding: 0 20px; }
+    .va-topbar-nav { gap: 18px; }
+    .va-topbar-link { font-size: 1rem; }
+  }
+  @media (min-width: 861px) and (max-width: 1040px) {
+    .va-topbar { gap: 16px; padding: 0 16px; }
+    .va-topbar-nav { gap: 14px; }
+    .va-topbar-link { font-size: .92rem; }
+    .va-topbar .va-topbar-logo { font-size: 1.4rem; }
+    .va-topbar-actions { gap: 2px; }
+    .va-topbar-cta { width: 42px; height: 42px; padding: 0; margin-right: 6px; }
+    .va-topbar-cta span { display: none; }
+    .va-topbar-avatar, .va-topbar-icon { width: 38px; height: 38px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .va-topbar-link::after, .va-topbar-chevron, .va-topbar-cta, .va-topbar-icon { transition: none; }
+    .va-topbar-cta:active { transform: none; }
+  }
+`;

@@ -6,8 +6,8 @@ import { clientActiveNav } from '../../lib/navigation/activeNav';
 import { SIDE_KEYS, SIDES } from '../../lib/marketplace/sides';
 import SideIcon from './SideIcon';
 import { useCounts } from '../../lib/counts/countsStore';
-import { useLinkedAccounts, type LinkedAccount } from '../../lib/account/accountActions';
-import { logout, openAddAccountModal, switchToAccount, useShellChrome, useShellIdentity } from './useShellChrome';
+import { useShellChrome, useShellIdentity } from './useShellChrome';
+import AccountMenuList from './AccountMenuList';
 import { clientInitialIdentity } from '../../lib/shell/shellIdentity';
 import { DEFAULT_CLIENT_AVATAR, resolveAvatarUrl } from '../resolveStoredPhotoUrl';
 import { BECOME_HOST_HREF } from '../../lib/becomeHost/becomeHost';
@@ -54,7 +54,6 @@ export default function ClientSidebar({ activeNav: explicitActiveNav, rail = fal
   const { user, hasMounted } = useShellIdentity(clientInitialIdentity(), clientInitialIdentity());
   // Shared counts store (one realtime channel for the app); no sidebar polling.
   const unreadCount = useCounts().notifications;
-  const linkedAccounts = useLinkedAccounts();
   const {
     accountOpen, setAccountOpen,
     mobileOpen, setMobileOpen,
@@ -75,25 +74,6 @@ export default function ClientSidebar({ activeNav: explicitActiveNav, rail = fal
       setAccountOpen(false);
       router.push(path);
     }
-  };
-
-  // Account switching handler
-  const handleSwitchAccount = (targetAccount: LinkedAccount) => {
-    if (!targetAccount || targetAccount.id === user?.id) return;
-    void switchToAccount(targetAccount.id);
-  };
-
-  // Add existing account handler
-  const handleAddAccount = () => {
-    setAccountOpen(false);
-    openAddAccountModal();
-  };
-
-  // Shared logout: clears this account's private data, signs out, informs
-  // other tabs and goes to the login panel.
-  const handleSignOut = async () => {
-    setAccountOpen(false);
-    await logout();
   };
 
   const displayName = hasMounted ? (user?.full_name || 'VaRoom Member') : 'VaRoom Member';
@@ -274,79 +254,12 @@ export default function ClientSidebar({ activeNav: explicitActiveNav, rail = fal
           aria-label="Account menu"
           hidden={!accountOpen}
         >
-          <div id="account-menu-list" className="account-menu-list">
-            {linkedAccounts.length > 0 ? (
-              linkedAccounts.map((acct) => {
-                const isActive = acct.id === user?.id;
-                const acctInitial = getInitial(acct.full_name || acct.username || acct.email);
-                const acctAvatar = resolveAvatarUrl(acct.avatar_url) || resolveAvatar(acct.avatar_url) || (acct.role === 'client' ? DEFAULT_CLIENT_AVATAR : null);
-                return (
-                  <button
-                    key={acct.id}
-                    type="button"
-                    className={`account-menu-row ${isActive ? 'active' : ''}`}
-                    onClick={() => !isActive && handleSwitchAccount(acct)}
-                  >
-                    <span className="account-menu-row-avatar">
-                      {acctAvatar ? <img src={acctAvatar} alt="" /> : acctInitial}
-                    </span>
-                    <span className="account-menu-row-info">
-                      <span className="account-menu-row-name">
-                        {acct.full_name || 'VaRoom Member'}
-                      </span>
-                      <span className="account-menu-row-username">
-                        {acct.username ? `@${acct.username.replace(/^@/, '')}` : (acct.email || '')}
-                      </span>
-                    </span>
-                    {isActive && (
-                      <span className="account-menu-row-check" aria-label="Active account">
-                        ✓
-                      </span>
-                    )}
-                  </button>
-                );
-              })
-            ) : (
-              <button type="button" className="account-menu-row active">
-                <span className="account-menu-row-avatar">
-                  {avatarSrc ? <img src={avatarSrc} alt="" /> : initial}
-                </span>
-                <span className="account-menu-row-info">
-                  <span className="account-menu-row-name">{displayName}</span>
-                  <span className="account-menu-row-username">{displayHandle}</span>
-                </span>
-                <span className="account-menu-row-check" aria-label="Active account">
-                  ✓
-                </span>
-              </button>
-            )}
-          </div>
-          <div className="account-menu-divider" />
-          <button
-            type="button"
-            className={`account-menu-action ${linkedAccounts.length >= 3 ? 'disabled' : ''}`}
-            id="account-add-btn"
-            disabled={linkedAccounts.length >= 3}
-            onClick={handleAddAccount}
-          >
-            {linkedAccounts.length >= 3 ? 'Account limit reached (3/3)' : 'Add an existing account'}
-          </button>
-          <a
-            href="/settings"
-            className="account-menu-action"
-            id="account-manage-btn"
-            onClick={(e) => handleNav(e, '/settings')}
-          >
-            Manage accounts
-          </a>
-          <button
-            type="button"
-            className="account-menu-action account-menu-logout"
-            id="account-logout-btn"
-            onClick={handleSignOut}
-          >
-            Log out
-          </button>
+          <AccountMenuList
+            current={{ id: user?.id || null, name: displayName, handle: displayHandle, avatar: avatarSrc }}
+            logoutLabel="Log out"
+            onNav={handleNav}
+            onClose={() => setAccountOpen(false)}
+          />
         </div>
 
         {/* Collapsed Account Identity Footer */}

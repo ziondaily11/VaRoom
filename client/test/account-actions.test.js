@@ -140,13 +140,15 @@ test('switching to the account already active keeps its data; no client or switc
   assert.deepEqual(none.log, []);
 });
 
-test('both sidebars use the shared actions and keep no tokens in state', () => {
+test('both sidebars and the top bar use the shared account menu, which uses the shared actions and keeps no tokens in state', () => {
   // Wiring only (components cannot be rendered here); the actions are tested above.
-  for (const file of ['shell/HostSidebar.tsx', 'shell/ClientSidebar.tsx']) {
+  const menu = fs.readFileSync(path.join(root, 'components', 'shell', 'AccountMenuList.tsx'), 'utf8');
+  assert.match(menu, /useLinkedAccounts\(\)/);
+  assert.match(menu, /void logout\(\);/);
+  assert.match(menu, /if \(!active\) void switchToAccount\(account\.id\);/);
+  for (const file of ['shell/AccountMenuList.tsx', 'shell/HostSidebar.tsx', 'shell/ClientSidebar.tsx', 'shell/TopBar.tsx']) {
     const source = fs.readFileSync(path.join(root, 'components', file), 'utf8');
-    assert.match(source, /useLinkedAccounts\(\)/, file);
-    assert.match(source, /await logout\(\);/, file);
-    assert.match(source, /switchToAccount\((targetAcct|targetAccount)\.id\)/, file);
+    if (file !== 'shell/AccountMenuList.tsx') assert.match(source, /<AccountMenuList/, file);
     assert.doesNotMatch(source, /auth\.signOut\(\)/, file);
     assert.doesNotMatch(source, /VaRoomAccountSwitcher\.switchAccount|getLinkedAccounts\(\)|getActiveAccount/, file);
   }

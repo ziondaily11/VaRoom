@@ -20,7 +20,7 @@ import { installAccountActions } from '../lib/account/accountActions';
 import { CountsBridge, installCounts } from '../lib/counts/CountsBridge';
 import { installAppLinks } from '../lib/navigation/appLinks';
 import { applyTheme, LIGHT_WHITE } from '../lib/theme';
-import { getAccountLayout, getSessionBoundCachedRole, homeShellHint, usesIconRail } from '../lib/accountRoleLayout';
+import { getAccountLayout, getSessionBoundCachedRole, homeShellHint, usesIconRail, usesTopBar } from '../lib/accountRoleLayout';
 import '../styles/admin.css';
 import '../styles/spinner.css';
 import '../styles/motion.css';
@@ -458,9 +458,9 @@ function AccountLayout({ Component, pageProps }: { Component: AppPage; pageProps
 
   let layout: ReactNode = pageElement;
   if (Component.getLayout) layout = Component.getLayout(pageElement);
-  // The rail is a class on the same AppShell, so the sidebar is not remounted
-  // when moving between rail and full-sidebar routes.
-  else if (isShellRoute) layout = <AppShell variant={accountLayout === 'none' ? null : accountLayout} rail={usesIconRail(path, asPath)}>{pageElement}</AppShell>;
+  // The rail and the top bar are classes on the same AppShell, so the sidebar
+  // is not remounted when moving between them and full-sidebar routes.
+  else if (isShellRoute) layout = <AppShell variant={accountLayout === 'none' ? null : accountLayout} rail={usesIconRail(path, asPath)} topBar={usesTopBar(path, asPath)}>{pageElement}</AppShell>;
 
   return (
     <>

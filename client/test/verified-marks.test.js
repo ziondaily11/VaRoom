@@ -77,7 +77,7 @@ test('a long title or name is cut with "…" while its mark stays visible after 
   const uses = {
     'components/marketplace/MarketplaceCard.tsx': '<div className="card-title"><MarkedText mark={<VerifiedListingMark verified={listing.host?.verified && listing.rights_verified} size={14} />}>{title}</MarkedText></div>',
     'components/bookings/BookingDetail.tsx': '<h3 className="booking-detail-property-title"><MarkedText mark={<VerifiedListingMark verified={host.verified && listing.rights_verified} size={16} />}>{title}</MarkedText></h3>',
-    'components/shell/HostSidebar.tsx': '<span className="account-menu-row-name"><MarkedText mark={<VerifiedBadge verified={user?.verified} size={14} />}>{displayName}</MarkedText></span>',
+    'components/shell/AccountMenuList.tsx': '<span className="account-menu-row-name"><MarkedText mark={<VerifiedBadge verified={verified} size={14} />}>{name}</MarkedText></span>',
   };
   for (const [file, use] of Object.entries(uses)) assert.ok(read(file).includes(use), file);
   assert.ok(read('components/bookings/BookingDetail.tsx').includes('<div className="booking-detail-host-name"><MarkedText mark={<VerifiedBadge verified={host.verified} size={15} />}>{hostName}</MarkedText></div>'));

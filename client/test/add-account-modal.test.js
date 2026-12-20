@@ -136,11 +136,10 @@ test('AddAccountModal wiring: the shared steps, both flows finish the same way, 
   assert.doesNotMatch(addAccountModalCode, /eyJhbGciOi/, 'no hard-coded anon key');
 });
 
-test('both sidebars open the in-app modal instead of redirecting to a login page', () => {
-  for (const file of ['ClientSidebar.tsx', 'HostSidebar.tsx']) {
-    const source = read('components', 'shell', file);
-    assert.match(source, /openAddAccountModal\(\)/, file);
-    assert.doesNotMatch(source, /login\.html\?mode=add/, file);
+test('the account menu (both sidebars and the top bar) opens the in-app modal instead of redirecting to a login page', () => {
+  assert.match(read('components', 'shell', 'AccountMenuList.tsx'), /onClick=\{\(\) => \{ onClose\(\); openAddAccountModal\(\); \}\}/);
+  for (const file of ['ClientSidebar.tsx', 'HostSidebar.tsx', 'TopBar.tsx', 'AccountMenuList.tsx']) {
+    assert.doesNotMatch(read('components', 'shell', file), /login\.html\?mode=add/, file);
   }
 });
 
