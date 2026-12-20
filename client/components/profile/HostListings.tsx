@@ -11,6 +11,7 @@ import type { ListingPatch, ToastAction } from '../../lib/listings/hostListingAc
 import SegmentedTabs from '../ui/SegmentedTabs';
 import { CardGrid, CardSkeletons, DraftCard, EmptyState } from './ProfileCards';
 import SavedListings, { SavedTab } from './SavedListings';
+import { openListingTab } from '../../lib/navigation/listingTab';
 
 // A host's listings on their own profile: category tabs (owners manage
 // them), the same listing cards as the public profile with the owner's
@@ -187,7 +188,7 @@ export default function HostListings(props: HostListingsProps) {
                     listing={listing}
                     saved={false}
                     token={token}
-                    onOpen={(href) => { void router.push(href); }}
+                    onOpen={(href) => { if (href.startsWith('/booking')) openListingTab(href); else void router.push(href); }}
                     onSave={() => undefined}
                     owner={{
                       href: draft ? `/list?draft=${encodeURIComponent(draft.id)}` : undefined,

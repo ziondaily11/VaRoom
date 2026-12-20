@@ -25,6 +25,7 @@ export const LOCATION_PANEL_STYLES = `
   /* The drawn map: zoom and drag. */
   .vr-loc-illustration { position:absolute; inset:0; overflow:hidden; background:var(--il-land); cursor:grab; touch-action:none; user-select:none; }
   .vr-loc-illustration.is-dragging { cursor:grabbing; }
+  .vr-loc-illustration.is-cooperative { touch-action:pan-y; }
   .vr-loc-canvas { position:absolute; inset:-20%; transform-origin:50% 50%; transition:transform var(--motion-quick, 200ms) var(--ease-out, ease-out); will-change:transform; }
   .vr-loc-illustration.is-dragging .vr-loc-canvas, .vr-loc-illustration.is-dragging .vr-loc-marker { transition:none; }
   .vr-loc-art { width:100%; height:100%; display:block; }

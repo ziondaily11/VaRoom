@@ -1,8 +1,8 @@
 // Styles for /booking, scoped to the page (.booking-page) and its sheet
 // (.booking-layer.booking-page): nothing here reaches :root, html, body or
 // another page. The look follows Settings and Bookings (soft paper, white
-// rounded cards, system fonts). The page sits inside the app shell beside the
-// shared sidebar (icon rail). From 960 px the listing and the booking widget
+// rounded cards, system fonts). The page has no app shell (it opens in a tab
+// of its own) and takes the whole width. From 960 px the listing and the booking widget
 // scroll in two columns; below that the page scrolls as one, and a bar at the
 // bottom keeps the price and a way to the widget in reach.
 //
@@ -116,8 +116,25 @@ export const BOOKING_STYLES = `
   /* Phones: the close button sits where the photo counter would. */
   .booking-page .gallery-index-pill{ display:none; }
   @media (max-width:959px){ .booking-page .gallery-nav{ display:none; } }
+  /* Every slide as a square under the gallery; the shown one is ringed. */
+  .booking-page .gallery-thumbs{
+    position:relative; display:flex; gap:8px; margin-top:12px; padding:2px 2px 6px; overflow-x:auto; overscroll-behavior-x:contain;
+    scrollbar-width:thin; scrollbar-color:var(--line-strong) transparent;
+  }
+  .booking-page .gallery-thumb{
+    position:relative; flex:0 0 56px; width:56px; height:56px; border-radius:10px; overflow:hidden; background:var(--soft); opacity:.62;
+    transition:opacity var(--motion-micro,150ms) var(--ease-out,ease), transform var(--motion-press,120ms) var(--ease-out,ease);
+  }
+  .booking-page .gallery-thumb img{ width:100%; height:100%; object-fit:cover; display:block; -webkit-user-drag:none; user-select:none; }
+  .booking-page .gallery-thumb svg{ position:absolute; inset:0; margin:auto; width:20px; height:20px; color:#fff; filter:drop-shadow(0 1px 3px rgba(0,0,0,.5)); }
+  .booking-page .gallery-thumb.active{ opacity:1; box-shadow:0 0 0 2px var(--ink); }
+  .booking-page .gallery-thumb:active{ transform:scale(var(--press-scale,.97)); }
+  @media (hover:hover){ .booking-page .gallery-thumb:hover{ opacity:1; } }
   @media (min-width:960px){
     .booking-page .gallery-carousel{ height:auto; aspect-ratio:16 / 9; border-radius:20px; margin-bottom:20px; background:var(--soft); }
+    .booking-page .gallery-carousel.has-thumbs{ margin-bottom:0; }
+    .booking-page .gallery-thumbs{ margin-bottom:14px; }
+    .booking-page .gallery-thumb{ flex-basis:64px; width:64px; height:64px; }
     .booking-page .gallery-slide > .gallery-slide-background{ display:block; position:absolute; inset:0; z-index:0; object-fit:cover; filter:blur(18px); transform:scale(1.08); opacity:.7; pointer-events:none; }
     .booking-page .gallery-slide > img:not(.gallery-slide-background){ position:relative; z-index:1; object-fit:contain; }
     .booking-page .gallery-close-btn{ display:none; }
@@ -184,6 +201,13 @@ export const BOOKING_STYLES = `
   .booking-page .amenity-item{ display:flex; align-items:center; gap:10px; font-size:.86rem; }
   .booking-page .amenity-item svg{ width:18px; height:18px; color:var(--ink); }
   .booking-page .about-block .section-title{ margin-top:22px !important; }
+
+  /* The map under the description ("View on map" scrolls here). */
+  .booking-page .listing-map-section{ scroll-margin-top:16px; }
+  .booking-page .listing-map{ position:relative; height:260px; border-radius:16px; overflow:hidden; border:1px solid var(--line); isolation:isolate; }
+  @media (min-width:960px){ .booking-page .listing-map{ height:320px; } }
+  /* The page's button reset would take the map's Try again button's colour. */
+  .booking-page .listing-map .vr-loc-retry{ padding:9px 18px; background:var(--loc-red); color:#fff; }
 
   /* Offices and shops */
   .booking-page .commercial-section{ margin-top:18px; }

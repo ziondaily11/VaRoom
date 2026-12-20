@@ -52,9 +52,9 @@ test('Chats: the listing card waits above the composer, goes with the next messa
   assert.match(source, /listingId: currentEnquiry \? currentEnquiry\.listing\.id : undefined,/);
   assert.match(source, /if \(currentEnquiry\) dropEnquiry\(\);/);
   assert.match(source, /\{m\.listing && <ListingEnquiryCard listing=\{m\.listing\} \/>\}\s*\{replyReference\}/);
-  // Opening a card goes to the listing: /booking reads ?listing= (never ?id=).
+  // Opening a card opens the listing in a new tab: /booking reads ?listing= (never ?id=).
   const media = read('components', 'chat', 'MessageMedia.tsx');
-  assert.equal((media.match(/router\.push\(`\/booking\?listing=\$\{encodeURIComponent\(listing\.id\)\}`\)/g) || []).length, 3);
+  assert.equal((media.match(/openListingTab\(`\/booking\?listing=\$\{encodeURIComponent\(listing\.id\)\}`\)/g) || []).length, 3);
   assert.doesNotMatch(media, /booking\?id=/);
   assert.match(read('pages', 'booking.tsx'), /router\.query\.listing/);
 });
