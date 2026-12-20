@@ -32,14 +32,17 @@ function fakeClient(answers = {}) {
 test('hosts get five photo tiles, clients six (buy and rent apart); every photo exists', () => {
   assert.deepEqual(ob.CATEGORIES.map((c) => c.value), ['airbnb', 'hotel', 'property', 'office', 'venue']);
   assert.deepEqual(ob.CATEGORIES.map((c) => c.title), ['Airbnbs', 'Hotels', 'Property', 'Shops & offices', 'Event venues']);
-  assert.deepEqual(ob.INTERESTS.map((c) => c.value), ['airbnb', 'hotel', 'buy', 'rent', 'office', 'venue']);
-  assert.deepEqual(ob.INTERESTS.map((c) => c.title), ['Airbnbs', 'Hotels', 'Buy a property', 'Rent a property', 'Shops & offices', 'Event venues']);
+  assert.deepEqual(ob.INTERESTS.map((c) => c.value), ['airbnb', 'hotel', 'venue', 'buy', 'rent', 'office']);
+  assert.deepEqual(ob.INTERESTS.map((c) => c.title), ['Airbnbs', 'Hotels', 'Event venues', 'Buy a property', 'Rent a property', 'Shops & offices']);
+  // Shown under their side: Stays' three, then Properties' three.
+  assert.deepEqual(ob.INTEREST_GROUPS.map((group) => [group.side, group.tiles.map((tile) => tile.value)]),
+    [['stays', ['airbnb', 'hotel', 'venue']], ['properties', ['buy', 'rent', 'office']]]);
   for (const tile of [...ob.CATEGORIES, ...ob.INTERESTS]) assert.ok(fs.existsSync(path.join(root, 'public', tile.image)), tile.image);
   assert.equal(ob.TIMELINES, undefined, 'clients are no longer asked when they are looking');
   assert.equal(ob.CITY_SUGGESTIONS[0], 'Nairobi, Kenya');
   assert.deepEqual(ob.initialInterests(['venue', 'bogus', ' Hotel ']), ['hotel', 'venue'], 'tile order, unknown values dropped');
   assert.deepEqual(ob.initialInterests(['property', 'airbnb']), ['airbnb', 'buy', 'rent'], 'an older property pick becomes buy and rent');
-  assert.deepEqual(ob.orderedInterests(['venue', 'rent', 'airbnb']), ['airbnb', 'rent', 'venue']);
+  assert.deepEqual(ob.orderedInterests(['venue', 'rent', 'airbnb']), ['airbnb', 'venue', 'rent']);
   assert.equal(ob.initialNiche(['property']), 'property');
   assert.equal(ob.initialNiche(['property', 'hotel']), null, 'prefilled only for a single niche');
 });
@@ -135,7 +138,7 @@ test('page: AuthProvider profile, safe redirect, centred layout, legacy page and
   for (const text of ['When are you looking?', 'Looking soon', 'Just browsing']) assert.ok(!steps.includes(text), `${text} is gone`);
   assert.match(steps, /disabled=\{!valid \|\| Boolean\(busy\)\}/, 'Continue waits for a valid form');
   assert.match(steps, /<TileGrid tiles=\{CATEGORIES\}[^>]*multiple=\{false\}/, 'hosts pick one tile');
-  assert.match(steps, /<TileGrid tiles=\{INTERESTS\}[^>]*multiple /, 'clients pick several');
+  assert.match(steps, /<TileGrid tiles=\{tiles\} picked=\{interests\} multiple label=\{SIDES\[side\]\.label\}/, 'clients pick several, under each side');
   assert.match(page, /onBack=\{step === 2 \? \(\) => goToStep\(1\) : undefined\}/, 'the back arrow returns to the profile');
   const styles = read('components', 'onboarding', 'onboardingStyles.ts');
   assert.match(styles, /color-scheme:light/, 'the form side stays light in dark mode');
@@ -276,7 +279,8 @@ test('clients: the interests card opens centred over the real Marketplace, whose
   assert.match(mkt, /const preferredKey = \(settingUp \? picks : preferredCategories\(profile\)\)\.filter\(\(key\) => sideOfInterest\(key\) === side\)\.join\(','\);/, 'the picks rank the side until saved, each side by its own');
   assert.match(mkt, /\{settingUp && <InterestsOverlay onPicks=\{setPicks\} \/>\}/);
   assert.match(mkt, /dynamic\(\(\) => import\('\.\.\/onboarding\/InterestsOverlay'\), \{ ssr: false \}\)/, 'its code loads only when it opens');
-  assert.match(mkt, /if \(status !== 'loading' && !settingUp\) rememberSide\(userId, side\);/, 'the side is remembered, but not while a new client is choosing');
+  assert.match(mkt, /const choosing = router\.query\.setup === CLIENT_SETUP;/);
+  assert.match(mkt, /if \(status !== 'loading' && !choosing\) rememberSide\(userId, side\);/, 'the page behind the card never overwrites the side chosen on it');
   assert.match(mkt, /useCardMoves\(gridRef, settingUp, /, 'the cards glide to their new places');
   assert.match(mkt, /const picking = pickingRef\.current && shownRef\.current;/, 'the listings stay on screen while re-ranking');
   assert.match(mkt, /const timer = window\.setTimeout\(\(\) => \{ void load\(\); \}, PICK_DELAY_MS\);\s*return \(\) => window\.clearTimeout\(timer\);/, 'picks close together share one request');
@@ -294,9 +298,20 @@ test('clients: the interests card opens centred over the real Marketplace, whose
   assert.match(overlay, /const redirect = onboardingRedirect\(router\.query\.redirect\);/);
   assert.match(overlay, /await refreshProfile\(\)/);
   assert.match(overlay, /const \{ setup: _setup, redirect: _redirect, \.\.\.rest \} = router\.query;/);
-  // …on the side most of the picks belong to (this one on a tie).
-  assert.match(overlay, /const side = sideOfInterests\(picks\.current\);/);
-  assert.match(overlay, /pathname: side \? SIDES\[side\]\.path : router\.pathname/);
+  // …on the side the client chose, remembered for /marketplace.
+  assert.match(overlay, /if \(user\) rememberSide\(user\.id, side\);/);
+  assert.match(overlay, /pathname: SIDES\[side\]\.path, query: rest/);
+  assert.match(overlay, /onDone=\{\(side\) => \{ void finish\(side\); \}\}/);
+  // The card names the side most picks belong to, offers the other, and asks on a tie.
+  const steps = read('components', 'onboarding', 'OnboardingSteps.tsx');
+  assert.match(steps, /const lead = sideOfInterests\(interests\);/);
+  assert.match(steps, /lead \? `Continue to \$\{SIDES\[lead\]\.label\}` : 'Pick 1 or more to continue'/);
+  assert.match(steps, /onClick=\{\(\) => \{ void save\(otherSide\(lead\)\); \}\}/);
+  assert.match(steps, /`Start in \$\{SIDES\[otherSide\(lead\)\]\.label\} instead`/);
+  assert.match(steps, /\{interests\.length && !lead \? \(/, 'only a tie asks');
+  assert.match(steps, /'Where should we start\?'/);
+  assert.match(steps, /Pick as many as you like\. We show these first\./);
+  assert.doesNotMatch(steps, /Marketplace shows/);
   const styles = read('components', 'onboarding', 'onboardingStyles.ts');
   assert.match(styles, /\.onb-int-layer\{ position:fixed; inset:0; z-index:1200; display:flex; align-items:center; justify-content:center;/, 'centred');
   assert.match(styles, /\.onb-int-panel\{[^}]*border-radius:8px; background:#FAFAFA;/);

@@ -3,11 +3,13 @@ import { getSafeRedirect } from '../safeRedirect';
 import { isReservedUsername, normalizeUsername, RESERVED_USERNAME_MESSAGE } from '../profile/usernames';
 import { normalizeInterests } from '../clientInterests';
 import { signInHome } from '../navigation/startPage';
+import { SIDE_KEYS, sideOfInterest, type Side } from '../marketplace/sides';
 
 // Onboarding (migrated from legacy-pages/onboarding.html): the choices, the
 // field rules and wording, the saves, and where each role goes when done.
 // Hosts: profile (photo, username, phone, location), then what they list and
-// their Discover name. Clients: only what they're looking for, then Marketplace.
+// their Discover name. Clients: only what they're looking for, then Stays or
+// Properties (lib/marketplace/sides).
 
 export type Category = 'airbnb' | 'hotel' | 'property' | 'office' | 'venue';
 /** A client's picks: the categories, with property split into buying and renting. */
@@ -34,15 +36,19 @@ export const CATEGORIES: Array<Tile<Category>> = [
   { value: 'venue', title: 'Event venues', image: IMAGES.venue },
 ];
 
-/** What clients look for: six tiles (buy and rent apart), one or more picked. */
+/** What clients look for: six tiles (buy and rent apart), one or more picked, Stays' then Properties'. */
 export const INTERESTS: Array<Tile<Interest>> = [
   { value: 'airbnb', title: 'Airbnbs', image: IMAGES.airbnb },
   { value: 'hotel', title: 'Hotels', image: IMAGES.hotel },
+  { value: 'venue', title: 'Event venues', image: IMAGES.venue },
   { value: 'buy', title: 'Buy a property', image: IMAGES.home },
   { value: 'rent', title: 'Rent a property', image: IMAGES.apartment },
   { value: 'office', title: 'Shops & offices', image: IMAGES.office },
-  { value: 'venue', title: 'Event venues', image: IMAGES.venue },
 ];
+
+/** The interest tiles under their side, as the card shows them. */
+export const INTEREST_GROUPS: Array<{ side: Side; tiles: Array<Tile<Interest>> }> = SIDE_KEYS
+  .map((side) => ({ side, tiles: INTERESTS.filter((tile) => sideOfInterest(tile.value) === side) }));
 
 export const CITY_SUGGESTIONS = ['Nairobi', 'Mombasa', 'Diani', 'Kisumu', 'Nakuru', 'Naivasha', 'Eldoret', 'Malindi', 'Kilifi', 'Nanyuki', 'Kiambu'].map((city) => `${city}, Kenya`);
 
@@ -171,7 +177,7 @@ async function update(client: SupabaseClient, userId: string, patch: Record<stri
 
 /**
  * Clients are no longer asked when they are looking: every new client is
- * "looking soon", so Marketplace and Client Home rank their interests first.
+ * "looking soon", so Stays, Properties and Client Home rank their interests first.
  */
 export const saveClientPreferences = (client: SupabaseClient, userId: string, interests: Interest[]) =>
   update(client, userId, { interested_categories: interests, looking_timeline: 'soon', onboarding_completed: true });
@@ -202,7 +208,7 @@ export async function saveAvatar(client: SupabaseClient, userId: string, photo: 
 
 // ---------- Where to go next ----------
 
-/** After onboarding: the safe link they came from, else Host Home for hosts and Marketplace for clients. */
+/** After onboarding: the safe link they came from, else Host Home for hosts and their side for clients. */
 export function destination(role: 'host' | 'client', safeRedirect: string | null): string {
   return safeRedirect || signInHome({ role });
 }

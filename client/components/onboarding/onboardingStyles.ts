@@ -124,6 +124,15 @@ export const ONBOARDING_STYLES = `
   .onb-tile-label{ font-weight:600; font-size:0.9375rem; line-height:1.25; }
   .onb-tile.is-selected .onb-tile-label{ color:var(--red-deep); }
   @keyframes onb-tile-in{ from{ opacity:0; transform:translateY(8px); } to{ opacity:1; transform:none; } }
+  /* A client's picks under their side, a row of three each; the side to start in below. */
+  .onb-groups{ display:flex; flex-direction:column; gap:14px; }
+  .onb-group{ display:flex; flex-direction:column; gap:8px; }
+  .onb-group-label{ margin:0; font-size:0.75rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--soft); }
+  .onb-instead{ align-self:center; }
+  .onb-instead:disabled{ opacity:.6; cursor:default; }
+  .onb-start{ display:flex; flex-direction:column; gap:8px; }
+  .onb-start-q{ margin:0; text-align:center; font-weight:600; }
+  .onb-start-row{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
 
   .onb-primary{ height:54px; border:0; border-radius:999px; background:var(--red); color:#fff; font:600 1rem var(--font-body); cursor:pointer; display:flex; align-items:center; justify-content:center; gap:10px;
     transition:background-color var(--motion-micro,150ms) var(--ease-out,ease), color var(--motion-micro,150ms) var(--ease-out,ease), transform var(--motion-press,120ms) var(--ease-out,ease); }
@@ -184,6 +193,9 @@ export const ONBOARDING_STYLES = `
     .onb-tiles.is-5 .onb-tile:nth-child(5){ grid-column:2 / span 2; }
     .onb-tile-media, .onb-tiles.is-5 .onb-tile-media{ aspect-ratio:4 / 5; border-radius:16px; }
     .onb-tiles.is-5 .onb-tile-label{ font-size:0.9375rem; }
+    .onb-tiles.is-3{ grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; }
+    .onb-tiles.is-3 .onb-tile{ grid-column:auto; }
+    .onb-tiles.is-3 .onb-tile-label{ font-size:0.8125rem; }
     .onb-sheet{ padding:20px 16px; border-radius:20px; }
     .onb-photo-ring{ --photo-size:128px; --cam-size:42px; }
   }

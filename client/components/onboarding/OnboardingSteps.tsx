@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { getSupabaseClient } from '../../lib/supabase/client';
 import {
-  CATEGORIES, CITY_SUGGESTIONS, cleanPhoneInput, discoverNameValid, INTERESTS, locationValid, MESSAGES, normalizeUsername, orderedInterests, phoneValid,
+  CATEGORIES, CITY_SUGGESTIONS, cleanPhoneInput, discoverNameValid, INTEREST_GROUPS, locationValid, MESSAGES, normalizeUsername, orderedInterests, phoneValid,
   saveClientPreferences, saveHostListing, saveHostProfile, takenMessage, USERNAME_HELP, usernameFormatError, usernameTaken,
   type Category, type Interest,
 } from '../../lib/onboarding/onboarding';
 import { CheckIcon, LockIcon, PhotoPicker, TileGrid, type PhotoPickerHandle, type PhotoState } from './OnboardingParts';
+import { otherSide, SIDES, SIDE_KEYS, sideOfInterests, type Side } from '../../lib/marketplace/sides';
 
 // The onboarding steps (hosts: profile, then what they list; clients: only
 // what they're looking for).
@@ -253,9 +254,13 @@ export function HostListingStep({ userId, initialNiche, initialName, photoNotice
 
 // ---------- Client: what they're looking for ----------
 
+/**
+ * A client's picks, under Stays and Properties. The button names the side
+ * most picks belong to, with the other one step away; on a tie it asks.
+ */
 export function ClientStep({ userId, initialInterests, onDraft, onDone }: {
   userId: string; initialInterests: Interest[];
-  onDraft: (interests: Interest[]) => void; onDone: () => void;
+  onDraft: (interests: Interest[]) => void; onDone: (side: Side) => void;
 }) {
   const [interests, setInterests] = useState<Interest[]>(initialInterests);
   const [busy, setBusy] = useState(false);
@@ -263,8 +268,9 @@ export function ClientStep({ userId, initialInterests, onDraft, onDone }: {
   useEffect(() => { onDraft(interests); }, [interests, onDraft]);
   const toggle = useCallback((value: Interest) => setInterests((current) => (current.includes(value) ? current.filter((item) => item !== value) : [...current, value])), []);
 
-  const submit = async (event: React.FormEvent) => {
-    event.preventDefault();
+  const lead = sideOfInterests(interests);
+
+  const save = async (side: Side) => {
     if (!interests.length) { setError(MESSAGES.categories); return; }
     const client = getSupabaseClient();
     if (busy || !client) return;
@@ -273,7 +279,7 @@ export function ClientStep({ userId, initialInterests, onDraft, onDone }: {
     try {
       // Saved in the order shown.
       await saveClientPreferences(client, userId, orderedInterests(interests));
-      onDone();
+      onDone(side);
     } catch (saveError) {
       console.error('Onboarding preferences save failed:', saveError);
       setError(MESSAGES.saveClient);
@@ -282,17 +288,43 @@ export function ClientStep({ userId, initialInterests, onDraft, onDone }: {
   };
 
   return (
-    <form className="onb-form" onSubmit={(event) => { void submit(event); }} noValidate>
+    <form className="onb-form" onSubmit={(event) => { event.preventDefault(); if (lead) void save(lead); }} noValidate>
       <div className="onb-heading">
         <h1>What are you looking for?</h1>
-        <p>Pick as many as you like. Marketplace shows these first.</p>
+        <p>Pick as many as you like. We show these first.</p>
       </div>
-      <TileGrid tiles={INTERESTS} picked={interests} multiple label="What you're looking for" onPick={toggle} />
+      <div className="onb-groups">
+        {INTEREST_GROUPS.map(({ side, tiles }) => (
+          <div className="onb-group" key={side}>
+            <p className="onb-group-label" aria-hidden="true">{SIDES[side].label}</p>
+            <TileGrid tiles={tiles} picked={interests} multiple label={SIDES[side].label} onPick={toggle} />
+          </div>
+        ))}
+      </div>
       <div className="onb-actions">
         {error && <p className="onb-alert" role="alert">{error}</p>}
-        <button type="submit" className="onb-primary" disabled={!interests.length || busy} aria-busy={busy}>
-          {busy ? 'Saving...' : interests.length ? 'Continue' : 'Pick 1 or more to continue'}
-        </button>
+        {interests.length && !lead ? (
+          // A tie: where to start is the client's call, asked once.
+          <div className="onb-start" role="group" aria-labelledby="onb-start-q">
+            <p className="onb-start-q" id="onb-start-q">{busy ? 'Saving...' : 'Where should we start?'}</p>
+            <div className="onb-start-row">
+              {SIDE_KEYS.map((side) => (
+                <button key={side} type="button" className="onb-primary" disabled={busy} onClick={() => { void save(side); }}>{SIDES[side].label}</button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <>
+            <button type="submit" className="onb-primary" disabled={!lead || busy} aria-busy={busy}>
+              {busy ? 'Saving...' : lead ? `Continue to ${SIDES[lead].label}` : 'Pick 1 or more to continue'}
+            </button>
+            {lead && (
+              <button type="button" className="onb-link-btn onb-instead" disabled={busy} onClick={() => { void save(otherSide(lead)); }}>
+                {`Start in ${SIDES[otherSide(lead)].label} instead`}
+              </button>
+            )}
+          </>
+        )}
         <p className="onb-footnote">You can change these anytime.</p>
       </div>
     </form>
