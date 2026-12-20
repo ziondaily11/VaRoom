@@ -176,8 +176,10 @@ export default function MarketplacePage({ side }: { side: Side }) {
     if (elsewhere) void router.replace({ pathname: SIDES[elsewhere].path, query: router.query });
   }, [elsewhere, router]);
   // The side opened is the one /marketplace opens next time, for this account
-  // (once it is known), but not while a new client is still choosing.
-  useEffect(() => { if (status !== 'loading' && !settingUp) rememberSide(userId, side); }, [status, userId, side, settingUp]);
+  // (once it is known), but not while the interests card is open: the client
+  // chooses there, and the card remembers that side (InterestsOverlay).
+  const choosing = router.query.setup === CLIENT_SETUP;
+  useEffect(() => { if (status !== 'loading' && !choosing) rememberSide(userId, side); }, [status, userId, side, choosing]);
 
   const [search, setSearch] = useState<MarketplaceSearch | null>(null);
   // Near me: where the viewer is (this tab only, never sent anywhere), and why not.
