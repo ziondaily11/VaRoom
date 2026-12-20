@@ -23,8 +23,10 @@ test('a client without a photo gets the default picture; a host keeps their init
 
 test('every place a client can appear uses it', () => {
   const uses = {
-    'components/shell/ClientSidebar.tsx': [/resolveAvatar\(user\?\.avatar_url\) \|\| DEFAULT_CLIENT_AVATAR/, /\(acct\.role === 'client' \? DEFAULT_CLIENT_AVATAR : null\)/],
-    'components/shell/HostSidebar.tsx': [/personAvatarUrl\(acct\.avatar_url, acct\.role, supabaseClient\)/],
+    'components/shell/ClientSidebar.tsx': [/resolveAvatar\(user\?\.avatar_url\) \|\| DEFAULT_CLIENT_AVATAR/],
+    // The account menu in both sidebars and the top bar.
+    'components/shell/AccountMenuList.tsx': [/personAvatarUrl\(account\.avatar_url, account\.role, supabaseClient\)/],
+    'components/shell/TopBar.tsx': [/personAvatarUrl\(user\.avatar_url, variant, supabaseClient\)/],
     'components/profile/ProfileTopbar.tsx': [/personAvatarUrl\(account\.avatar_url, account\.role, client\)/],
     'pages/profile.tsx': [/personAvatarUrl\(own\.avatar_url, own\.role, getSupabaseClient\(\), PHOTO_WIDTH\.thumb\)/],
     'components/bookings/HostBookingsView.tsx': [/personAvatarUrl\(guest\.avatar_url, 'client', getSupabaseClient\(\)\)/],

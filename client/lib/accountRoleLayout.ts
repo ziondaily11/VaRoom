@@ -62,5 +62,14 @@ export function homeShellHint(pathname: string | null | undefined): ShellRole | 
  * icon-only rail, so wide pages get the room. The sidebar stays mounted.
  */
 export function usesIconRail(pathname: string | null | undefined, asPath: string | null | undefined): boolean {
-  return [pathname || '', asPath || ''].some((path) => ['/analytics', '/calendar', '/marketplace', '/stays', '/properties', '/booking', '/list'].some((route) => matchesPath(path, route)));
+  return [pathname || '', asPath || ''].some((path) => ['/analytics', '/calendar', '/booking', '/list'].some((route) => matchesPath(path, route)));
+}
+
+/**
+ * Stays and Properties (and /marketplace, which sends people to one): on
+ * laptops and desktops the sidebar gives way to a top bar, so the listings get
+ * the whole width. Phones keep the menu button and its drawer.
+ */
+export function usesTopBar(pathname: string | null | undefined, asPath: string | null | undefined): boolean {
+  return [pathname || '', asPath || ''].some((path) => ['/marketplace', '/stays', '/properties'].some((route) => matchesPath(path, route)));
 }

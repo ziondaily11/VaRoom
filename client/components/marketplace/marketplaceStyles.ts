@@ -34,7 +34,7 @@ export const MARKETPLACE_STYLES = `
   .marketplace-page :where(h1, h2, p){ margin:0; }
   /* The cards' sizes assume no default margins or padding (the page reset they were built with). */
   .marketplace-page :where(.grid, .grid *){ margin:0; padding:0; }
-  .marketplace-page{ min-height:100vh; min-height:100dvh; background:var(--paper); color:var(--ink); font-family:var(--font-body); -webkit-font-smoothing:antialiased; }
+  .marketplace-page{ min-height:calc(100vh - var(--shell-top, 0px)); min-height:calc(100dvh - var(--shell-top, 0px)); background:var(--paper); color:var(--ink); font-family:var(--font-body); -webkit-font-smoothing:antialiased; }
   .marketplace-page a{ color:inherit; text-decoration:none; }
   .marketplace-page button, .marketplace-page input{ font:inherit; color:inherit; }
   .marketplace-page button{ cursor:pointer; }
@@ -289,7 +289,7 @@ export const MARKETPLACE_STYLES = `
 
   /* ---------- Laptops: the header stays, the listings scroll ---------- */
   @media (min-width:861px){
-    .marketplace-page{ display:flex; flex-direction:column; height:100vh; overflow:hidden; }
+    .marketplace-page{ display:flex; flex-direction:column; height:calc(100vh - var(--shell-top, 0px)); overflow:hidden; }
     .marketplace-page .mkt-header{ flex:0 0 auto; border-bottom:1px solid var(--line); }
     .marketplace-page .mkt-body{ flex:1 1 auto; min-height:0; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; padding-top:16px; }
   }
@@ -323,7 +323,7 @@ export const MARKETPLACE_STYLES = `
      list, which is where the trail, the summary and the pager live. */
   @media (max-width:1099px){
     /* The width a card takes in the strip, and so how tall the strip is. */
-    .marketplace-page.map-open{ --mkt-strip:clamp(190px, 62vw, 260px); display:flex; flex-direction:column; height:100dvh; overflow:hidden; }
+    .marketplace-page.map-open{ --mkt-strip:clamp(190px, 62vw, 260px); display:flex; flex-direction:column; height:calc(100dvh - var(--shell-top, 0px)); overflow:hidden; }
     .marketplace-page.map-open .mkt-header{ flex:0 0 auto; position:static; }
     .marketplace-page.map-open .mkt-body{ position:relative; display:block; flex:1 1 auto; min-height:0; padding:0; overflow:hidden; }
     .marketplace-page.map-open .mkt-map-col{

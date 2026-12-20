@@ -123,7 +123,8 @@ test('both sides share the account shell and are public; the old form links reac
   for (const route of ['/stays', '/properties']) {
     assert.equal(layout.getAccountLayout(route, route, 'client'), 'client', `${route} for clients`);
     assert.equal(layout.getAccountLayout(route, route, 'host'), 'host');
-    assert.equal(layout.usesIconRail(route, route), true);
+    assert.equal(layout.usesTopBar(route, route), true, `${route} has the top bar on laptops`);
+    assert.equal(layout.usesIconRail(route, route), false);
   }
   assert.equal(layout.getAccountLayout('/list', '/list', 'client'), 'none', 'the form is still host-only');
   const startPage = loadTs(path.join(root, 'lib', 'navigation', 'startPage.ts'));

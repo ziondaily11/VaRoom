@@ -72,7 +72,7 @@ test('months load once, are shared while loading, kept per account, and cleared'
 
 test('the Calendar page sits in the host shell, the sidebar and the listing menu', () => {
   assert.match(read('lib', 'accountRoleLayout.ts'), /matches\('\/calendar'\)/);
-  assert.match(read('lib', 'accountRoleLayout.ts'), /\['\/analytics', '\/calendar', '\/marketplace'/, 'icon rail');
+  assert.match(read('lib', 'accountRoleLayout.ts'), /\['\/analytics', '\/calendar', '\/booking', '\/list'\]/, 'icon rail');
   assert.match(read('lib', 'navigation', 'activeNav.ts'), /return 'calendar';/);
   assert.match(read('lib', 'navigation', 'startPage.ts'), /'\/calendar',/);
   assert.match(read('lib', 'navigation', 'appLinks.ts'), /'\/calendar',/);

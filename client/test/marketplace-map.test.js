@@ -225,7 +225,7 @@ test('under 1100px the map is the page, with the places as a strip of the same c
   assert.ok(narrow, 'a layout for the widths with no room for a rail');
   assert.match(narrow, /\.marketplace-page\.map-open \.mkt-map-col\{\s*display:block; position:absolute; inset:0;/);
   // The body has to have a height of its own, or an inset:0 map has none.
-  assert.match(narrow, /\.marketplace-page\.map-open\{[^}]*height:100dvh; overflow:hidden;/);
+  assert.match(narrow, /\.marketplace-page\.map-open\{[^}]*height:calc\(100dvh - var\(--shell-top, 0px\)\); overflow:hidden;/);
   assert.match(narrow, /\.marketplace-page\.map-open \.mkt-body\{ position:relative; display:block; flex:1 1 auto; min-height:0;/);
   // The cards ride on the map, swiped sideways, snapping one at a time.
   assert.match(narrow, /\.marketplace-page\.map-open \.results-col\{\s*position:absolute; left:0; right:0; bottom:0;/);

@@ -48,9 +48,13 @@ test('AppShell keeps one element structure for every variant so pages are not re
 test('HostSidebar keeps its reference navigation, More menu and account switcher', () => {
   const sidebarCode = fs.readFileSync(path.join(clientDir, 'components', 'shell', 'HostSidebar.tsx'), 'utf8');
   // Element ids are used by the shell CSS and legacy page scripts (UI contract).
-  for (const id of ['host-sidebar', 'more-nav-btn', 'more-menu', 'account-identity-btn', 'account-menu', 'account-add-btn', 'account-manage-btn', 'account-logout-btn', 'host-profile-nav-link']) {
+  for (const id of ['host-sidebar', 'more-nav-btn', 'more-menu', 'account-identity-btn', 'account-menu', 'host-profile-nav-link']) {
     assert.ok(sidebarCode.includes(`id="${id}"`), id);
   }
+  // The account menu's contents are shared (with the client sidebar and the top bar), ids included.
+  assert.match(sidebarCode, /<AccountMenuList\s/);
+  const menuCode = fs.readFileSync(path.join(clientDir, 'components', 'shell', 'AccountMenuList.tsx'), 'utf8');
+  for (const id of ['account-menu-list', 'account-add-btn', 'account-manage-btn', 'account-logout-btn']) assert.ok(menuCode.includes(`id={id('${id}')}`), id);
   assert.doesNotMatch(sidebarCode, /id="profile-brand-link"/, 'Does not reuse the profile page brand-link ID');
   assert.match(sidebarCode, /<span className="va">Va<\/span>/, 'Contains VaRoom branding');
   // Stays and Properties, each pinnable, in place of Marketplace (lib/marketplace/sides).
@@ -104,7 +108,7 @@ test('_app.tsx wraps designated account routes with the persistent AppShell', ()
   const appCode = fs.readFileSync(path.join(clientDir, 'pages', '_app.tsx'), 'utf8');
   assert.match(appCode, /getAccountLayout\(path, asPath, shownRole\)/, 'Uses the tested role-aware route selector');
   assert.match(appCode, /const shownRole: ShellRole = role \|\| \(status === 'signed-out' \? null : homeShellHint\(path\)\);/, 'Home routes draw their shell while the role loads, never for signed-out visitors');
-  assert.match(appCode, /<AppShell variant=\{accountLayout === 'none' \? null : accountLayout\} rail=\{usesIconRail\(path, asPath\)\}>\{pageElement\}<\/AppShell>/, 'Mounts AppShell, pending until the role is known; the rail is only a prop');
+  assert.match(appCode, /<AppShell variant=\{accountLayout === 'none' \? null : accountLayout\} rail=\{usesIconRail\(path, asPath\)\} topBar=\{usesTopBar\(path, asPath\)\}>\{pageElement\}<\/AppShell>/, 'Mounts AppShell, pending until the role is known; the rail and the top bar are only props');
   assert.doesNotMatch(appCode, /MobileNav|appNavigation/, 'no bottom navigation: phones open the sidebar from the menu button on each page');
   assert.match(appCode, /const role: ShellRole = getSessionBoundCachedRole\(session, profile\);/, 'Role comes only from the verified session and its profile');
   assert.match(appCode, /<AuthProvider>/, 'AuthProvider owns the session for every page');
@@ -135,7 +139,7 @@ test('account layout per route and role: shell routes only, none until the role 
   assert.equal(getAccountLayout('/analytics', '/analytics?listing=x', 'client'), 'none', 'analytics is host-only');
   assert.equal(getAccountLayout('/analytics', '/analytics', null), 'none', 'no shell variant before the role resolves');
   // The listing wizard: host shell with the icon rail, like Analytics and Marketplace.
-  for (const [pathname, asPath] of [['/list', '/list'], ['/list', '/properties'], ['/list', '/list?listing=x']]) {
+  for (const [pathname, asPath] of [['/list', '/list'], ['/list', '/list?listing=x']]) {
     assert.equal(getAccountLayout(pathname, asPath, 'host'), 'host', asPath);
     assert.equal(getAccountLayout(pathname, asPath, 'client'), 'none', `${asPath} is host-only`);
     assert.equal(usesIconRail(pathname, asPath), true, `${asPath} uses the icon rail`);
