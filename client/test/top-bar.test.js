@@ -24,7 +24,7 @@ test('the shell draws the bar in a slot of its own and keeps the sidebar mounted
   assert.match(shell, /\{isTopBar && variant \? <TopBar variant=\{variant\} \/> : null\}\s*<main/);
   assert.match(shell, /\$\{isTopBar \? ' shell-topbar-layout' : ''\}/);
   const styles = read('components', 'shell', 'shellStyles.ts');
-  assert.match(styles, /\.va-topbar \{ display: none; \}\s*@media \(min-width: 861px\) \{\s*\.shell-topbar-layout \{ --shell-top: 72px;/);
+  assert.match(styles, /\.va-topbar \{ display: none; \}\s*@media \(min-width: 861px\) \{\s*\.shell-topbar-layout \{ --shell-top: 62px;/);
   assert.match(styles, /\.shell-topbar-layout > \.sidebar \{ display: none; \}/);
   // The page fits under the bar instead of scrolling by its height.
   assert.match(read('components', 'marketplace', 'marketplaceStyles.ts'), /height:calc\(100vh - var\(--shell-top, 0px\)\); overflow:hidden;/);

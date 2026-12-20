@@ -89,6 +89,8 @@ export async function clearUserData(userId: string | null, options: ClearUserDat
   }
 
   removeKeysWithPrefixes(sessionStorage, PRIVATE_SESSION_PREFIXES);
+  // What the account searched on Stays / Properties, on this browser.
+  removeKeysWithPrefixes(localStorage, [`${CACHE_NAMESPACES.marketplaceRecent}${userId || ''}`]);
   // In-memory copies held by caches loaded on this page.
   clearUserScopedCaches();
   clearNotificationsCache();

@@ -727,7 +727,7 @@ export const SIDEBAR_EXTRA_STYLES = `
 export const TOP_BAR_STYLES = `
   .va-topbar { display: none; }
   @media (min-width: 861px) {
-    .shell-topbar-layout { --shell-top: 72px; grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--shell-top) minmax(0, 1fr); }
+    .shell-topbar-layout { --shell-top: 62px; grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--shell-top) minmax(0, 1fr); }
     .shell-topbar-layout > .sidebar { display: none; }
     .shell-topbar-layout > main { height: auto; min-height: 0; }
     .va-topbar {
@@ -758,7 +758,7 @@ export const TOP_BAR_STYLES = `
 
   .va-topbar-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; flex: 0 0 auto; }
   .va-topbar-cta {
-    display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 44px; padding: 0 22px; margin-right: 8px; border-radius: 10px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 42px; padding: 0 22px; margin-right: 8px; border-radius: 10px;
     background: var(--red, #C41E3A); color: #fff; font-size: .98rem; font-weight: 700; text-decoration: none; white-space: nowrap;
     box-shadow: 0 2px 10px rgba(196, 30, 58, .28); transition: filter .15s ease, transform .12s ease;
   }

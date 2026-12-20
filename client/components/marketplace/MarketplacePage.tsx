@@ -14,7 +14,8 @@ import {
   PHONE_QUERY, preferredCategories, searchFromQuery, sideOfQuery, countOnOtherSide, CATEGORY_LABELS, searchParts, searchPath, searchSummary, setCachedPage, setListScroll, type ListingPage,
   type MarketplaceListing, type MarketplaceSearch, type SummaryKey,
 } from '../../lib/marketplace/marketplace';
-import { activeCount, carryFilters, filterQuery, trimChoices, withoutPart, type AreaCount } from '../../lib/marketplace/filters';
+import { activeCount, carryFilters, filterQuery, NO_FILTERS, trimChoices, withoutPart, type AreaCount } from '../../lib/marketplace/filters';
+import { hostProfilePath } from '../../lib/profile/usernames';
 import { startListingChat } from '../../lib/chat/startChat';
 import { groupPins, spotToRead, type MapPin } from '../../lib/marketplace/mapPins';
 import { choose, crumbs, currentStep, encodeTrail, marketplaceHref, pathQuery } from '../../lib/marketplace/drilldown';
@@ -26,6 +27,7 @@ import {
 } from '../../lib/marketplace/nearMe';
 import MarketplaceMap from './MarketplaceMap';
 import MarketplaceCard from './MarketplaceCard';
+import SearchBox, { ClearIcon, SearchIcon, type SearchPick } from './SearchBox';
 import CategoryStrip, { type CategoryTile } from './CategoryStrip';
 import MenuButton from '../shell/MenuButton';
 import { SwapIcon } from '../shell/SideIcon';
@@ -56,9 +58,10 @@ const FeaturedListing = dynamic(() => import('./FeaturedListing'), { ssr: false 
 // sign up. The sidebar reaches the other side on laptops; phones and visitors
 // get a switch in the header.
 //
-// One search box for every width: results follow the typing (after a short
-// pause) and Enter searches at once. A summary line names the search, the
-// category and any guests filter, each removable. The cards follow the one
+// One search box for every width (SearchBox): typing lists the matching
+// places, hosts and areas and the recent searches under it, and Enter
+// searches. A summary line names the search, the category and any guests
+// filter, each removable. The cards follow the one
 // grid standard (useCardGrid): about 280px wide, as many columns as fit, and
 // one full-width card per row on phones. The list is paged for fast scanning
 // (lib/marketplace: three full rows on laptops and desktops, twelve on
@@ -84,7 +87,6 @@ const FeaturedListing = dynamic(() => import('./FeaturedListing'), { ssr: false 
 
 type LoadState = 'idle' | 'loading' | 'error';
 
-const SEARCH_DELAY_MS = 350;
 /** Picks made close together (the interests card) share one request. */
 const PICK_DELAY_MS = 250;
 /** How long the first-load card reveal runs (rows arriving later appear at once). */
@@ -136,12 +138,6 @@ function scrollParent(element: HTMLElement | null): HTMLElement | null {
   return (typeof document !== 'undefined' ? (document.scrollingElement as HTMLElement | null) : null);
 }
 
-const SearchIcon = () => (
-  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m16.5 16.5 4.5 4.5" /></svg>
-);
-const ClearIcon = () => (
-  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
-);
 const FiltersIcon = () => (
   <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 6h10m4 0h2M4 12h4m4 0h8M4 18h12m4 0h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></svg>
 );
@@ -484,15 +480,6 @@ export default function MarketplacePage({ side }: { side: Side }) {
     if (left) setListScroll(left, at, scrollTopRef.current);
   }, []);
 
-  // Typing searches after a short pause.
-  useEffect(() => {
-    if (!search) return undefined;
-    const q = draft.trim();
-    if (q === search.q) return undefined;
-    const timer = window.setTimeout(() => runSearch({ ...search, q }), SEARCH_DELAY_MS);
-    return () => window.clearTimeout(timer);
-  }, [draft, search, runSearch]);
-
   // A page chosen in the pager: its listings from the top of the results.
   const choosePage = (next: number) => {
     const scroller = scrollParent(gridRef.current);
@@ -536,8 +523,23 @@ export default function MarketplacePage({ side }: { side: Side }) {
     if (index === 0) moveTo('all', [], 0);
     else moveTo(active.category, path.slice(0, index - 1), index - 1);
   };
-  const submit = () => runSearch({ ...active, q: draft.trim() });
   const clearSearch = () => { setDraft(''); runSearch({ ...active, q: '' }); };
+  /** Typing leaves the cards until Enter, but an emptied box shows everything again. */
+  const type = (value: string) => {
+    setDraft(value);
+    if (!value.trim() && active.q) runSearch({ ...active, q: '' });
+  };
+  /** A pick from the search box: the words searched, a place or host opened, or an area filtered to. */
+  const pickFromSearch = (pick: SearchPick) => {
+    if (pick.kind === 'search') { setDraft(pick.q); runSearch({ ...active, q: pick.q }); }
+    else if (pick.kind === 'place') openListing(`/booking?listing=${pick.id}`);
+    else if (pick.kind === 'host') void router.push(hostProfilePath(pick.id, pick.username));
+    else {
+      setDraft('');
+      setFinding(false);
+      runSearch({ ...active, q: '', filters: { ...(active.filters || NO_FILTERS), areas: [pick.area] } }, { step: true });
+    }
+  };
   const removePart = (key: SummaryKey, value?: string) => {
     if (key === 'q') { clearSearch(); return; }
     if (key === 'guests') { runSearch({ ...active, guests: '' }); return; }
@@ -720,20 +722,7 @@ export default function MarketplacePage({ side }: { side: Side }) {
             </div>
             {/* The map has its own search, so the page's is put away there. */}
             {!mapOpen && (
-            <form className="mkt-search" role="search" onSubmit={(event) => { event.preventDefault(); submit(); }}>
-              <SearchIcon />
-              <input
-                type="search"
-                id="q-dest"
-                placeholder="Search by area, city or name"
-                aria-label="Search places by area, city or name"
-                enterKeyHint="search"
-                value={draft}
-                onChange={(event) => setDraft(event.target.value)}
-                onKeyDown={(event) => { if (event.key === 'Escape' && draft) { event.preventDefault(); clearSearch(); } }}
-              />
-              {draft && <button type="button" className="mkt-search-clear" aria-label="Clear search" onClick={clearSearch}><ClearIcon /></button>}
-            </form>
+              <SearchBox id="q-dest" search={active} value={draft} userId={userId} shortcut onChange={type} onPick={pickFromSearch} onClear={clearSearch} />
             )}
             {!mapOpen && (
               <button type="button" className={`mkt-filters-btn${filtersOpen ? ' is-on' : ''}`} aria-pressed={filtersOpen} onClick={filtersOpen ? () => closeFilters(null) : openFilters}>
@@ -766,22 +755,8 @@ export default function MarketplacePage({ side }: { side: Side }) {
                   with the page's search as an icon at the head of the row. */}
               <div className="mkt-map-cats">
                 {finding || draft ? (
-                  <form className="mkt-search is-on-map" role="search" onSubmit={(event) => { event.preventDefault(); submit(); }}>
-                    <SearchIcon />
-                    <input
-                      type="search"
-                      id="q-map"
-                      placeholder="Search by area, city or name"
-                      aria-label="Search places by area, city or name"
-                      enterKeyHint="search"
-                      autoFocus
-                      value={draft}
-                      onChange={(event) => setDraft(event.target.value)}
-                      onBlur={() => { if (!draft) setFinding(false); }}
-                      onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); if (draft) clearSearch(); setFinding(false); } }}
-                    />
-                    {draft && <button type="button" className="mkt-search-clear" aria-label="Clear search" onClick={clearSearch}><ClearIcon /></button>}
-                  </form>
+                  <SearchBox id="q-map" className="is-on-map" search={active} value={draft} userId={userId} autoFocus onChange={type} onPick={pickFromSearch} onClear={clearSearch}
+                    onLeave={() => { if (!draft) setFinding(false); }} />
                 ) : (
                   <button type="button" className="mkt-map-find" aria-label="Search places by area, city or name" onClick={() => setFinding(true)}><SearchIcon /></button>
                 )}
