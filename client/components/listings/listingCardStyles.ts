@@ -40,13 +40,13 @@ export const listingCardStyles = (scope: string): string => `
      fallbacks below give the same result before it runs. Panel sizes scale with the card (cqw), so a card
      keeps its proportions on phones and desktops alike. */
   ${scope}{
-    --mkt-panel-bg:var(--va-light); --mkt-panel-ink:#1B1D21; --mkt-panel-muted:#8A8F98;
+    --mkt-panel-bg:var(--va-light); --mkt-panel-ink:#1B1D21; --mkt-panel-muted:#8A8F98; --mkt-panel-rule:rgba(27,29,33,.1);
     --mkt-accent:#000000; --mkt-accent-soft:rgba(0,0,0,.06); --mkt-accent-soft-hover:rgba(0,0,0,.12);
     --mkt-card-placeholder:#E9E7E2;
     --mkt-card-radius:12px;
   }
   [data-theme="dark"] ${scope}{
-    --mkt-panel-bg:#151515; --mkt-panel-ink:#FFFFFF; --mkt-panel-muted:#A1A1AA;
+    --mkt-panel-bg:#151515; --mkt-panel-ink:#FFFFFF; --mkt-panel-muted:#A1A1AA; --mkt-panel-rule:rgba(255,255,255,.12);
     --mkt-accent:#FFFFFF; --mkt-accent-soft:rgba(255,255,255,.10); --mkt-accent-soft-hover:rgba(255,255,255,.18);
     --mkt-card-placeholder:#1A1A1A;
   }
@@ -113,11 +113,11 @@ export const listingCardStyles = (scope: string): string => `
 
   ${scope} .card-body{
     position:absolute; z-index:2; left:2cqw; right:2cqw; bottom:2cqw;
-    display:flex; align-items:flex-start; gap:3cqw; padding:4.4cqw 4.4cqw 4cqw;
+    display:flex; flex-wrap:wrap; align-items:flex-start; gap:2.6cqw 3cqw; padding:4.4cqw 4.4cqw 4cqw;
     border-radius:clamp(8px, 3.4cqw, 10px); background:var(--mkt-panel-bg); color:var(--mkt-panel-ink);
     box-shadow:0 6px 18px rgba(15,19,24,.12);
   }
-  ${scope} .card-text{ flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap:1.6cqw; }
+  ${scope} .card-text{ flex:1 1 0; min-width:0; display:flex; flex-direction:column; gap:1.6cqw; }
   ${scope} .card-title{
     font-family:var(--font-display); font-weight:700; font-size:clamp(.72rem, 5.4cqw, 1.05rem); line-height:1.2;
     color:inherit; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
@@ -132,7 +132,7 @@ export const listingCardStyles = (scope: string): string => `
   /* How far it is: after the area, and the first thing dropped when the card is narrow. */
   ${scope} .card-loc-distance{ flex:none; padding-left:1.4cqw; border-left:1px solid currentColor; opacity:.55; white-space:nowrap; }
   ${scope} .card-price{
-    margin-top:1.4cqw; font-weight:800; font-size:clamp(.74rem, 5.6cqw, 1.1rem); line-height:1.15;
+    font-weight:800; font-size:clamp(.74rem, 5.6cqw, 1.1rem); line-height:1.15;
     color:inherit; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
   }
   ${scope} .card-price span{ margin-left:.15em; font-weight:500; font-size:clamp(.54rem, 3.6cqw, .75rem); color:var(--mkt-panel-muted); }
@@ -198,9 +198,18 @@ export const listingCardStyles = (scope: string): string => `
     ${scope} .card-nav{ display:none; }
   }
 
-  /* Property beds and baths: icon + count. */
-  ${scope} .card-rooms{ display:flex; align-items:center; gap:3.2cqw; font-size:clamp(.56rem, 3.6cqw, .75rem); font-weight:600; line-height:1.2; color:var(--mkt-panel-ink); }
-  ${scope} .card-room{ display:inline-flex; align-items:center; gap:1.2cqw; }
-  ${scope} .card-room-icon{ display:inline-flex; width:clamp(11px, 4.6cqw, 15px); height:clamp(11px, 4.6cqw, 15px); color:var(--mkt-accent); }
-  ${scope} .card-room-icon svg{ width:100%; height:100%; }
+  /* Under a rule, the whole width of the panel: the price, and beside it up
+     to five features (beds and baths with their counts, then amenities). */
+  ${scope} .card-foot{ flex:1 1 100%; min-width:0; padding-top:2.6cqw; border-top:1px solid var(--mkt-panel-rule); }
+  ${scope} .card-price-row{ display:flex; align-items:center; gap:3cqw; min-width:0; }
+  ${scope} .card-price-row .card-price{ flex:0 1 auto; min-width:0; }
+  /* One line of features: one that does not fit wraps to a second line, which
+     is cut off, so a narrow card drops the last ones whole. */
+  ${scope} .card-features{
+    flex:1 1 0; min-width:0; display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; align-content:flex-start; column-gap:2.8cqw;
+    height:clamp(11px, 4.6cqw, 15px); overflow:hidden; font-size:clamp(.56rem, 3.6cqw, .75rem); font-weight:600; line-height:1; color:var(--mkt-panel-ink);
+  }
+  ${scope} .card-feature{ display:inline-flex; align-items:center; gap:1.2cqw; }
+  ${scope} .card-feature-icon{ display:inline-flex; width:clamp(11px, 4.6cqw, 15px); height:clamp(11px, 4.6cqw, 15px); color:var(--mkt-accent); }
+  ${scope} .card-feature-icon svg{ width:100%; height:100%; }
 `;
