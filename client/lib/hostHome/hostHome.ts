@@ -2,11 +2,11 @@ import { searchTerm } from '../marketplace/marketplace';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { apiFetch } from '../api';
 import { pageAfter, postedAt, type FeedCursorRow, type FeedOrder } from '../discover/feedCursor';
+import { SIDES, type Side } from '../marketplace/sides';
 
 // Host home (migrated from legacy-pages/host-home.html): the Discover feed
-// (all available listings, or the host's own), the host's listings at a
-// glance, VaRoom Updates and Property News, and what the page writes. The
-// same queries, cache keys and wording as before.
+// (one side's available listings, or the host's own), the host's listings at
+// a glance, VaRoom Updates and Property News, and what the page writes.
 
 export interface FeedHost { full_name: string | null; verified: boolean | null; avatar_url: string | null; username: string | null }
 
@@ -54,26 +54,31 @@ export const viewFromQuery = (value: unknown): HostView => (value === 'my-listin
 
 // ---------- Feed ----------
 
-/** The listing-feed cache key, unchanged ("host:<id>:all|mine:<category>:<term>"). */
-export const feedKey = (userId: string, onlyMine: boolean, category: string, term: string) =>
-  ['host', userId, onlyMine ? 'mine' : 'all', category, term.toLowerCase()].join(':');
+/** Whose listings the feed shows: one side's (Discover follows the side) or the host's own. */
+export type FeedScope = Side | 'mine';
+
+/** The listing-feed cache key ("host:<id>:stays|properties|mine:<category>:<term>"). */
+export const feedKey = (userId: string, scope: FeedScope, category: string, term: string) =>
+  ['host', userId, scope, category, term.toLowerCase()].join(':');
 
 export const scrollKey = (key: string) => `varoom:listings:scroll:${key}`;
 
 type PageResult = { data?: FeedListing[]; hasMore?: boolean; error?: Error };
 
 /** One page of the feed; a search (location or @username) returns one page only. */
-export function feedFetcher(client: SupabaseClient, userId: string, onlyMine: boolean, category: string, term: string) {
+export function feedFetcher(client: SupabaseClient, userId: string, scope: FeedScope, category: string, term: string) {
+  const onlyMine = scope === 'mine';
   const listings = () => client.from('listings').select(FEED_SELECT).order('created_at', { referencedTable: 'listing_photos' });
   // Discover: newest posted first (a listing back after being offline is new). The host's own: newest created.
   const order: FeedOrder = onlyMine ? 'created_at' : 'live_since';
   const newest = <Q extends { order: (column: string, options: { ascending: boolean; nullsFirst?: boolean }) => Q }>(query: Q) => query
     .order(order, { ascending: false, nullsFirst: false }).order('id', { ascending: false });
-  // The filters as before: the host's own listings, or every active, available listing.
+  // The host's own listings (every category), or the side's active, available ones.
   const withFilters = (query: ReturnType<typeof listings>) => {
     // Everyone's feed shows online listings only (the host's own offline ones would otherwise appear).
     let next = onlyMine ? query.eq('host_id', userId) : query.eq('moderation_status', 'active').eq('availability_status', 'available').gt('live_until', new Date().toISOString());
     if (category !== 'all') next = next.eq('category', category);
+    else if (scope !== 'mine') next = next.in('category', [...SIDES[scope].categories]);
     return next;
   };
 

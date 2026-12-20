@@ -67,7 +67,7 @@ test('native Client Home delegates feed storage and pagination to the establishe
   assert.match(source, /cache\.current\.fetchPage/);
   assert.match(source, /cache\.current\.prefetchNext/);
   assert.match(source, /cache\.current\.revalidate/);
-  assert.match(source, /\['client', user\.id, view, category/);
+  assert.match(source, /\['client', user\.id, side, category/);
 });
 
 test('native Client Home preserves the legacy saved, likes, report, lazy media, carousel, and lightbox contracts', () => {

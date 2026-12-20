@@ -4,8 +4,6 @@
 
 import { interestCategories } from '../clientInterests';
 
-export type ClientHomeView = 'home' | 'marketplace';
-
 /** The categories a client is "looking soon" for ('buy' and 'rent' are property), normalised for the feed filter and key. */
 export function clientHomeInterests(profile: {
   looking_timeline?: string | null;
@@ -51,7 +49,6 @@ export function canLoadClientHomeFeed(state: {
   feedReady: boolean;
   hasUser: boolean;
   key: string;
-  view: ClientHomeView;
   nextPage: boolean;
   loadingMore: boolean;
 }): boolean {
@@ -86,7 +83,6 @@ export function isCurrentFeedContext(
 
 /** What the feed area shows for the current key. Items loaded for another key are never shown. */
 export function deriveClientHomeFeedView<T>(state: {
-  view: ClientHomeView;
   ready: boolean;
   feedReady: boolean;
   key: string;

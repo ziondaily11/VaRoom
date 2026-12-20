@@ -13,17 +13,13 @@ const { loadTs } = require('./helpers/loadTs');
 const feed = loadTs(path.join(__dirname, '..', 'lib', 'clientHome', 'feed.ts'));
 const source = fs.readFileSync(path.join(__dirname, '..', 'pages', 'client-home.tsx'), 'utf8');
 
-const ready = { feedReady: true, hasUser: true, key: 'client:u1:home:all::', view: 'home', nextPage: false, loadingMore: false };
+const ready = { feedReady: true, hasUser: true, key: 'client:u1:stays:all::', nextPage: false, loadingMore: false };
 
 test('the feed cache is used only once the account and its profile filters are known', () => {
   assert.equal(feed.canLoadClientHomeFeed(ready), true);
   assert.equal(feed.canLoadClientHomeFeed({ ...ready, feedReady: false }), false, 'filters not yet known');
   assert.equal(feed.canLoadClientHomeFeed({ ...ready, hasUser: false }), false, 'no account');
   assert.equal(feed.canLoadClientHomeFeed({ ...ready, key: '' }), false, 'no account-scoped key');
-});
-
-test('the Marketplace view reads the feed cache too (Saved moved to Profile → Saved)', () => {
-  assert.equal(feed.canLoadClientHomeFeed({ ...ready, view: 'marketplace' }), true);
 });
 
 test('a next-page request is ignored while one is already loading', () => {
@@ -69,7 +65,7 @@ test('an account change invalidates the context even when the key is unchanged',
 });
 
 const view = (overrides) => feed.deriveClientHomeFeedView({
-  view: 'home', ready: false, feedReady: true, key: 'k2', loadedFeedKey: 'k2', loading: false, error: '', items: [{ id: 'a' }], ...overrides,
+  ready: false, feedReady: true, key: 'k2', loadedFeedKey: 'k2', loading: false, error: '', items: [{ id: 'a' }], ...overrides,
 });
 
 test('listings loaded for another filter, search or account are never shown', () => {
@@ -138,10 +134,13 @@ test('session resolution clears the old account before selecting the new cache k
 });
 
 test('the page feeds the tested decisions from an account-scoped key, before paint', () => {
-  assert.match(source, /\['client', user\.id, view, category, interests\.slice\(\)\.sort\(\)\.join\(','\), term\.toLowerCase\(\)\]/);
+  // Home follows the side: no side yet, no key, so nothing loads for the wrong side.
+  assert.match(source, /user && side\s*\? \['client', user\.id, side, category, forYou\.slice\(\)\.sort\(\)\.join\(','\), term\.toLowerCase\(\)\]/);
   assert.match(source, /useIsomorphicLayoutEffect\(\(\) => \{\s*void loadFeed\(\);\s*\}, \[loadFeed\]\)/);
   // Saved moved to Profile → Saved: the old address redirects there.
   assert.match(source, /if \(router\.query\.view === 'saved'\) \{ void router\.replace\('\/profile\?tab=saved'\); return; \}/);
+  // The Marketplace view became the Stays and Properties pages.
+  assert.match(source, /if \(router\.query\.view === 'marketplace'\) \{ void router\.replace\('\/marketplace'\); return; \}/);
   assert.match(source, /if \(currentVersion !== loadVersion\.current\) return/);
   assert.match(source, /else \{\s*setLoading\(true\);\s*setItems\(\[\]\);\s*setLoadedFeedKey\(''\);\s*setHasMore\(false\);/);
   // Every listing keeps its data-media wrapper (the scroll anchor); the feed window decides whether it holds the card.

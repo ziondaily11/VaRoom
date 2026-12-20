@@ -15,10 +15,12 @@ import { videoSlide } from '../lib/clientHome/video';
 import {
   feedFetcher, feedKey, fetchHostListings, fetchLatestNews, fetchSuspended, fetchUpdates,
   openChat, PROPERTY_NEWS_REFRESH_MS, saveNiche, scrollKey, submitReport, viewFromQuery,
-  type FeedListing, type GlanceListing, type NewsItem, type VaroomUpdate,
+  type FeedListing, type FeedScope, type GlanceListing, type NewsItem, type VaroomUpdate,
 } from '../lib/hostHome/hostHome';
 import CategoryStrip from '../components/marketplace/CategoryStrip';
+import HomeCategoryRow from '../components/marketplace/HomeCategoryRow';
 import { HOME_CATEGORY_TILES } from '../lib/marketplace/categoryTiles';
+import { useHomeSide } from '../lib/marketplace/useHomeSide';
 import { resolveAvatarUrl, resolveStoredPhotoUrl, PHOTO_WIDTH, type PhotoWidth } from '../components/resolveStoredPhotoUrl';
 import FeedCard, { type CardVideo, type MediaState } from '../components/hostHome/FeedCard';
 import HostRail, { type Loadable } from '../components/hostHome/HostRail';
@@ -79,7 +81,8 @@ const sessionStorageSafe = () => { try { return window.sessionStorage; } catch {
 
 export default function HostHomePage() {
   const router = useRouter();
-  const { status, user, session, profile } = useAuth();
+  const auth = useAuth();
+  const { status, user, session, profile } = auth;
   const client = getSupabaseClient();
   const userId = user?.id || null;
   const token = session?.access_token || null;
@@ -88,6 +91,9 @@ export default function HostHomePage() {
 
   const [mode, setMode] = useState<Mode>(view === 'my-listings' ? 'mine' : 'home');
   const [category, setCategory] = useState('all');
+  // Discover follows the side (Stays or Properties); My Listings is the host's own, every category.
+  const [side, chooseSide] = useHomeSide(userId, auth);
+  const scope: FeedScope | null = mode === 'mine' ? 'mine' : side;
   const [searchDraft, setSearchDraft] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [snapshot, setSnapshot] = useState<FeedSnapshot<FeedListing> | null>(null);
@@ -201,10 +207,10 @@ export default function HostHomePage() {
 
   useEffect(() => {
     const cache = getListingFeedCache();
-    if (!ready || !client || !userId || !cache) return undefined;
+    if (!ready || !client || !userId || !cache || !scope) return undefined;
     const term = searchTerm.trim();
-    const key = feedKey(userId, mode === 'mine', category, term);
-    const fetcher = feedFetcher(client, userId, mode === 'mine', category, term);
+    const key = feedKey(userId, scope, category, term);
+    const fetcher = feedFetcher(client, userId, scope, category, term);
     const version = ++loadVersion.current;
     const current = () => activeKey.current === key && version === loadVersion.current;
     saveScroll();
@@ -256,12 +262,12 @@ export default function HostHomePage() {
       if (current()) setFeedState({ status: 'error', message: error instanceof Error ? error.message : String(error) });
     });
     return undefined;
-  }, [ready, client, userId, mode, category, searchTerm, showSnapshot, saveScroll]);
+  }, [ready, client, userId, scope, category, searchTerm, showSnapshot, saveScroll]);
 
   const loadMore = useCallback(async (): Promise<boolean> => {
     const cache = getListingFeedCache();
     const key = activeKey.current;
-    if (!cache || !key || loadingMore || !client || !userId) return true;
+    if (!cache || !key || loadingMore || !client || !userId || !scope) return true;
     const current = cache.snapshot<FeedListing>(key);
     if (visible < current.items.length) {
       setVisible(Math.min(visible + cache.pageSize, current.items.length));
@@ -270,7 +276,7 @@ export default function HostHomePage() {
     if (!current.hasMore) return true;
     setLoadingMore(true);
     try {
-      const next = await cache.prefetchNext<FeedListing>(key, feedFetcher(client, userId, mode === 'mine', category, searchTerm.trim()));
+      const next = await cache.prefetchNext<FeedListing>(key, feedFetcher(client, userId, scope, category, searchTerm.trim()));
       if (activeKey.current !== key) return true;
       setVisible((count) => Math.min(count + cache.pageSize, next.items.length));
       showSnapshot(key);
@@ -280,7 +286,7 @@ export default function HostHomePage() {
     } finally {
       setLoadingMore(false);
     }
-  }, [loadingMore, client, userId, mode, category, searchTerm, visible, showSnapshot]);
+  }, [loadingMore, client, userId, scope, category, searchTerm, visible, showSnapshot]);
 
   const items = useMemo(() => (snapshot ? snapshot.items.slice(0, visible) : []), [snapshot, visible]);
   const cards = items;
@@ -409,7 +415,7 @@ export default function HostHomePage() {
   const feedWindow = useFeedWindow({ root: scrollRoot, onNear: onCardNear });
 
   // The phone viewer lists this feed's videos, also those of unmounted cards; not once the feed changes.
-  useEffect(() => { releaseRetainedPlayers(); }, [mode, category, searchTerm, userId]);
+  useEffect(() => { releaseRetainedPlayers(); }, [scope, category, searchTerm, userId]);
   useEffect(() => () => releaseRetainedPlayers(), []);
 
   const refreshVideo = useCallback((id: string) => async () => {
@@ -657,7 +663,9 @@ export default function HostHomePage() {
             <div className="dash-main" ref={dashMain}>
               <div className="dash-header">
                 <div className="tabs" id="tabs">
-                  <CategoryStrip label="Listing categories" tiles={HOME_CATEGORY_TILES} active={category} onPick={pickCategory} />
+                  {mode === 'mine'
+                    ? <CategoryStrip label="Listing categories" tiles={HOME_CATEGORY_TILES} active={category} onPick={pickCategory} />
+                    : <HomeCategoryRow side={side} active={category} onPick={pickCategory} onSide={(next) => { chooseSide(next); setCategory('all'); }} />}
                 </div>
               </div>
               <div className="feed-area">
