@@ -132,7 +132,8 @@ test('page: own profile only (?u= opens the host page), one profile read, retire
   const listings = read('components', 'profile', 'HostListings.tsx');
   assert.match(listings, /tab\.kind === 'all' && looseDrafts\.map/, 'drafts only under All listings');
   assert.match(listings, /<MarketplaceCard[\s\S]*?owner=\{\{[\s\S]*?<HostListingMenu/, 'the public profile card, with the owner\'s menu');
-  assert.match(read('components', 'marketplace', 'MarketplaceCard.tsx'), /rootMargin: '240px'/, 'videos load as cards near the screen');
+  assert.match(read('components', 'marketplace', 'MarketplaceCard.tsx'), /const stop = observeNearView\(element, \(\) => \{/, 'videos load as cards near the screen');
+  assert.match(read('lib', 'media', 'nearView.ts'), /rootMargin: '240px'/);
   assert.equal(fs.existsSync(path.join(root, 'legacy-pages', 'profile.html')), false);
   assert.match(read('next.config.js'), /source: '\/profile\.html',\s*destination: '\/profile'/);
   assert.match(fs.readFileSync(path.join(root, '..', 'server', 'server.js'), 'utf8'), /app\.get\(\['\/profile', '\/profile\.html', '\/legacy-pages\/profile\.html'\]/);

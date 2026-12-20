@@ -12,13 +12,16 @@ import {
   ICON_PHONE, ICON_SHARE, ICON_STAR,
 } from '../../lib/booking/bookingIcons';
 import CommercialSections from './CommercialSections';
+import ListingMap, { LISTING_MAP_ID } from './ListingMap';
+import { prefersReducedMotion } from '../../lib/motion/reducedMotion';
 import Svg from './Svg';
 import { VerifiedBadge, VerifiedListingMark } from '../ui/VerifiedMarks';
 
 // The booking page's main column under the gallery: title and Share, rating
 // (only once there are reviews), location, badges and chips, the host card
-// (photo and name open the host's profile), the description, amenities (or
-// the commercial sections) and reviews. `reviews` is null while they load.
+// (photo and name open the host's profile), the description, the map ("View
+// on map" scrolls to it), amenities (or the commercial sections) and reviews.
+// `reviews` is null while they load.
 // Properties, offices and shops show nothing about reviews until one exists;
 // other listings invite the first review. The WhatsApp / email / phone
 // controls follow the host's Reach Out settings: a channel that is off or has
@@ -159,7 +162,6 @@ export default function ListingDetails({ listing, kind, reviews, hostAvatarUrl, 
   const hostProfile = hostProfilePath(listing.host_id, listing.host && listing.host.username);
   const enquiry = { title: listing.title, url: listingUrl(typeof window === 'undefined' ? '' : window.location.origin, listing.id), forSale: propertyPurpose === 'sale' };
   const locationText = (isOfficeShop ? [listing.neighborhood, listing.city].filter(Boolean).join(', ') : '') || listing.location_text || '';
-  const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(locationText || listing.title)}`;
   const amenities = Array.isArray(details.amenities) ? details.amenities : [];
 
   // Contact taps and shares count toward the host's analytics; the links
@@ -198,7 +200,10 @@ export default function ListingDetails({ listing, kind, reviews, hostAvatarUrl, 
       </div>
       {/* The rating shows once there are reviews; nothing while there are none. */}
       {rating && count > 0 && <div className="rating-row"><Svg markup={ICON_STAR} /><span>{rating.text}</span><span>{rating.countText}</span></div>}
-      <p className="listing-loc"><Svg markup={ICON_LOCATION} /><span>{locationText}</span><a className="map-link-inline" href={mapUrl} target="_blank" rel="noopener">View on map</a></p>
+      <p className="listing-loc"><Svg markup={ICON_LOCATION} /><span>{locationText}</span><a className="map-link-inline" href={`#${LISTING_MAP_ID}`} onClick={(event) => {
+        event.preventDefault();
+        document.getElementById(LISTING_MAP_ID)?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
+      }}>View on map</a></p>
       {badges.length > 0 && <div className="badge-row">{badges.map((badge) => <span className="mini-badge" key={badge.label}>{badge.icon}{badge.label}</span>)}</div>}
       {chips.length > 0 && <div className="info-chip-row">{chips.map((chip, index) => <span className="info-chip" key={index}>{chip}</span>)}</div>}
       <hr className="divider" />
@@ -233,6 +238,7 @@ export default function ListingDetails({ listing, kind, reviews, hostAvatarUrl, 
         <div className="about-block">
           <h2 className="about-title">{isHotel ? 'About this room' : (isOfficeShop ? 'About this commercial space' : 'About this place')}</h2>
           <Description text={listing.property_description || listing.description || ''} isHotel={isHotel} />
+          <ListingMap listingId={listing.id} />
           {isOfficeShop
             ? (officeShop ? <CommercialSections details={commercialDetails(listing, officeShop)} /> : null)
             : (

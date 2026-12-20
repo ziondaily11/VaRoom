@@ -153,19 +153,17 @@ test('a listing whose host profile comes back empty still shows ("Host"), instea
   assert.equal(await bl.fetchBookingListing(fake(null), 'L1'), null);
 });
 
-test('booking sits in the account shell with the icon rail, like Marketplace; its own sidebar is gone', () => {
+test('booking has no account shell or icon rail (it opens in a tab of its own); its own sidebar is gone', () => {
   const layout = loadTs(path.join(root, 'lib', 'accountRoleLayout.ts'));
-  assert.equal(layout.getAccountLayout('/booking', '/booking?listing=L1', 'host'), 'host');
-  assert.equal(layout.getAccountLayout('/booking', '/booking?listing=L1', 'client'), 'client');
-  assert.equal(layout.usesIconRail('/booking', '/booking?listing=L1'), true);
+  for (const role of ['host', 'client', null]) assert.equal(layout.getAccountLayout('/booking', '/booking?listing=L1', role), 'none', String(role));
+  assert.equal(layout.usesIconRail('/booking', '/booking?listing=L1'), false);
+  assert.equal(layout.getAccountLayout('/bookings', '/bookings', 'host'), 'host', 'Bookings keeps the shell');
   assert.equal(layout.usesIconRail('/bookings', '/bookings'), false, 'Bookings keeps the full sidebar');
   const nav = loadTs(path.join(root, 'lib', 'navigation', 'activeNav.ts'));
-  // A listing lights the side it was opened from (its trail), else nothing.
-  assert.equal(nav.hostActiveNav('/booking', '/booking?listing=L1&trail=property.buy', ''), 'properties');
-  assert.equal(nav.clientActiveNav('/booking', '/booking?listing=L1&trail=stays'), 'stays');
-  assert.equal(nav.hostActiveNav('/booking', '/booking?listing=L1', ''), '');
-  assert.equal(nav.clientActiveNav('/booking', '/booking?listing=L1'), '');
+  assert.equal(nav.hostActiveNav('/stays', '/stays', ''), 'stays');
+  assert.equal(nav.clientActiveNav('/properties', '/properties?page=2'), 'properties');
   assert.equal(nav.hostActiveNav('/bookings', '/bookings', ''), 'bookings');
+  assert.doesNotMatch(read('lib', 'navigation', 'activeNav.ts'), /'\/booking'/, 'no sidebar reads a listing page any more');
   assert.equal(fs.existsSync(path.join(root, 'components', 'booking', 'BookingSidebar.tsx')), false);
   const styles = fs.readFileSync(path.join(root, 'components', 'booking', 'bookingStyles.ts'), 'utf8');
   assert.doesNotMatch(styles, /\n\s*header\s*[{,]|\n\s*\*\{|\n\s*\.logo\{/, 'no page-wide rules that reach the shared sidebar');

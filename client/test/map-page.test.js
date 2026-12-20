@@ -158,7 +158,7 @@ test('map: live pin or area circle over a drawn map; the drawing says the live m
   assert.match(map, /radius: 1200/);
   assert.match(map, /new sdk\.Geocoder\(\)\.geocode\(\{ address: view\.areaQuery, region: 'ke' \}/);
   assert.match(map, /zoomControl: true/);
-  assert.match(map, /gestureHandling: 'greedy'/);
+  assert.match(map, /gestureHandling: cooperative \? 'cooperative' : 'greedy'/, 'greedy, except a map inside a scrolling page');
   assert.match(map, /<MapIllustration /);
   assert.match(map, /The live map is coming soon\./);
   assert.doesNotMatch(map, /PendingMap|Open in Google Maps|Map integration in progress/);

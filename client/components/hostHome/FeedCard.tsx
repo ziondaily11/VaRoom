@@ -14,6 +14,7 @@ import { ICONS, Svg } from './hostHomeIcons';
 import { MapLink } from '../maps/LocationCard';
 import { VerifiedBadge, VerifiedListingMark } from '../ui/VerifiedMarks';
 import { listingAction, statusLabel } from '../../lib/listings/listingAction';
+import { LISTING_TAB } from '../../lib/navigation/listingTab';
 
 // One Discover card on Host home, unchanged from legacy-pages/host-home.html:
 // the host (your own listings link to your profile and show the owner menu,
@@ -61,7 +62,7 @@ function ActionRow({ listing, own, like, saved, onLike, onSave, onChat, extraCla
     <>
       {own || unavailableListing
         ? <span className={cls('action-btn disabled')} title="This is your listing"><Svg markup={ICONS.book} />{listingAction(listing)}</span>
-        : <Link href={`/booking?listing=${listing.id}`} className={cls('action-btn')}><Svg markup={ICONS.book} />{listingAction(listing)}</Link>}
+        : <Link href={`/booking?listing=${listing.id}`} {...LISTING_TAB} className={cls('action-btn')}><Svg markup={ICONS.book} />{listingAction(listing)}</Link>}
       {own
         ? <span className={cls('action-btn disabled')} title="This is your listing"><Svg markup={ICONS.chat} />Chat</span>
         : <button type="button" className={cls('action-btn chat-btn')} data-listing-id={listing.id} data-host-id={listing.host_id} onClick={(event) => { event.preventDefault(); event.stopPropagation(); onChat(); }}><Svg markup={ICONS.chat} />Chat</button>}

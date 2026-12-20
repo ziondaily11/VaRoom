@@ -37,6 +37,7 @@ import { useCardMoves } from './useCardMoves';
 import Pager from '../ui/Pager';
 import { CLIENT_SETUP } from '../../lib/navigation/startPage';
 import { otherSide, rememberSide, SIDE_KEYS, SIDES, sideOfInterest, type Side } from '../../lib/marketplace/sides';
+import { openListingTab } from '../../lib/navigation/listingTab';
 
 // A new client's interests card over this page; its code loads only when it opens.
 const InterestsOverlay = dynamic(() => import('../onboarding/InterestsOverlay'), { ssr: false });
@@ -488,11 +489,11 @@ export default function MarketplacePage({ side }: { side: Side }) {
   };
 
   const openListing = (href: string) => {
-    // Opened from a category or step, the listing's page shows the trail back
-    // (from All, it carries the side, so the sidebar still lights it).
-    const trail = search ? encodeTrail(search.category, searchPath(search)) || search.side : '';
+    // Opened from a category or step, the listing's page shows the trail back.
+    const trail = search ? encodeTrail(search.category, searchPath(search)) : '';
     const target = trail ? `${href}${href.includes('?') ? '&' : '?'}trail=${encodeURIComponent(trail)}` : href;
-    router.push(userId ? target : loginUrl(target));
+    if (userId) openListingTab(target);
+    else router.push(loginUrl(target));
   };
   const save = (listingId: string) => {
     const client = getSupabaseClient();

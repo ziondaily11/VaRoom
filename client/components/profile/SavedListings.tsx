@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { useRouter } from 'next/router';
 import { RefreshCw } from 'lucide-react';
 import { getSupabaseClient } from '../../lib/supabase/client';
 import type { MarketplaceListing } from '../../lib/marketplace/marketplace';
@@ -9,6 +8,7 @@ import {
 import MarketplaceCard from '../marketplace/MarketplaceCard';
 import { CardGrid, CardSkeletons, EmptyState } from './ProfileCards';
 import { BookmarkIcon } from './ProfileIcons';
+import { openListingTab } from '../../lib/navigation/listingTab';
 
 // Profile → Saved: the listings this account saved (moved here from the
 // sidebar's Saved item). Shown at once when returning within a couple of
@@ -35,7 +35,6 @@ function asCard(listing: SavedListing): MarketplaceListing {
 }
 
 export default function SavedListings({ userId, notify }: { userId: string; notify: (message: string) => void }) {
-  const router = useRouter();
   const [rows, setRows] = useState<SavedListing[] | null>(() => peekSavedListings(userId));
   const [failed, setFailed] = useState(false);
   const [reload, setReload] = useState(0);
@@ -93,7 +92,7 @@ export default function SavedListings({ userId, notify }: { userId: string; noti
     <CardGrid id="saved-grid" label="Saved listings">
       {rows.map((listing) => (
         <MarketplaceCard key={listing.id} listing={asCard(listing)} saved token={null}
-          onOpen={(href) => { void router.push(href); }} onSave={() => unsave(listing)} />
+          onOpen={openListingTab} onSave={() => unsave(listing)} />
       ))}
       {!rows.length && (
         <EmptyState icon={<BookmarkIcon />} title="Nothing saved yet"

@@ -15,7 +15,8 @@ test('only Stays, Properties and /marketplace get the top bar; the rail keeps it
     assert.equal(layout.usesTopBar(route, `${route}?category=hotel`), true, route);
     assert.equal(layout.usesIconRail(route, route), false, route);
   }
-  for (const route of ['/analytics', '/calendar', '/booking', '/list']) assert.equal(layout.usesIconRail(route, route), true, route);
+  for (const route of ['/analytics', '/calendar', '/list']) assert.equal(layout.usesIconRail(route, route), true, route);
+  assert.equal(layout.usesIconRail('/booking', '/booking?listing=L1'), false, 'a listing page has no shell at all');
   for (const route of ['/host-home', '/client-home', '/bookings', '/chats', '/analytics', '/booking']) assert.equal(layout.usesTopBar(route, route), false, route);
 });
 

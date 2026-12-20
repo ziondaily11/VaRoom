@@ -36,11 +36,13 @@ function mapsSdk(): GoogleMapsSdk | null {
 
 type LiveState = 'pending' | 'live' | 'unavailable';
 
-export default function LocationMap({ view, loadingText }: {
+export default function LocationMap({ view, loadingText, cooperative = false }: {
   /** The location to show; null while loading or when it can't be shown. */
   view: LocationView | null;
   /** Shown over the drawing while the location loads; null when there is nothing to load. */
   loadingText: string | null;
+  /** In a page that scrolls: Ctrl/⌘ + wheel zooms and two fingers move the map; plain scrolling scrolls the page. */
+  cooperative?: boolean;
 }) {
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const [live, setLive] = useState<LiveState>('pending');
@@ -62,7 +64,7 @@ export default function LocationMap({ view, loadingText }: {
         disableDefaultUI: true,
         zoomControl: true,
         fullscreenControl: true,
-        gestureHandling: 'greedy',
+        gestureHandling: cooperative ? 'cooperative' : 'greedy',
         clickableIcons: false,
       });
       // The live map fades in over the drawing once its tiles are drawn.
@@ -97,7 +99,7 @@ export default function LocationMap({ view, loadingText }: {
       cancelled = true;
       if (listener) listener.remove();
     };
-  }, [view]);
+  }, [view, cooperative]);
 
   let notice: React.ReactNode | null = null;
   if (!view) notice = loadingText;
@@ -112,7 +114,7 @@ export default function LocationMap({ view, loadingText }: {
 
   return (
     <div className="vr-loc-map">
-      <MapIllustration exact={Boolean(view && view.exact)} showMarker={Boolean(view)} notice={notice} />
+      <MapIllustration exact={Boolean(view && view.exact)} showMarker={Boolean(view)} notice={notice} cooperative={cooperative} />
       {view && live !== 'unavailable' && (
         <div className={`vr-loc-live${live === 'live' ? ' is-live' : ''}`} ref={canvasRef} />
       )}

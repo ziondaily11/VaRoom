@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
-  bookingWindow, dayLabel, daysBetween, guestLimit, isInstantBooking, ksh, MESSAGES, nightsBetween, pickStayDay, plural, priceLine, propertyOptions, rentalLine, reviewsOptional, roomsLeftFor, startTimes, stayLine, dayPrice, stayProblem, typedGuests, windowedCalendar,
+  bookingWindow, dayLabel, daysBetween, firstStay, guestLimit, isInstantBooking, ksh, MESSAGES, nightsBetween, pickStayDay, plural, priceLine, propertyOptions, rentalLine, reviewsOptional, roomsLeftFor, startTimes, stayLine, dayPrice, stayProblem, typedGuests, windowedCalendar,
   type BookingKind, type PropertyOption, type BookingListing, type CalendarDates, type DiningConfig, type DocumentsResult, type PriceLine, type StayChoice,
 } from '../../lib/booking/bookingListing';
 import { commercialDocuments, listingPolicy } from '../../lib/booking/bookingPolicy';
@@ -19,16 +19,18 @@ import { listingAction } from '../../lib/listings/listingAction';
 import { EVENT_NOTES_MAX, EVENT_TYPES } from '../../lib/booking/eventTypes';
 
 // The booking widget beside the listing. Nightly stays pick check-in then
-// check-out on the calendar; hourly spaces a date and hours; rentals a move-in
-// date and months; properties show sale and rent prices (and "Contact host
-// about purchase"); hotels taking only tables show Reserve a Table, and hotels
-// taking both show a Room / Table switch at the top. Stays and venues say how
-// many guests (up to the listing's maximum); the count is saved with the
-// booking. The listing's owner sees the same widget with a note in place of
-// the actions. A property offered for sale and for rent shows both until the
-// guest picks Buy or Rent; then only that option's details. The price summary
-// opens smoothly once there is something to price (animation.md C5), and a
-// sent request turns into a confirmation card with a link to Bookings.
+// check-out on the calendar, which opens with the first stay of the minimum
+// length already chosen (one night when there is no minimum); hourly spaces
+// a date and hours; rentals a move-in date and months; properties show sale
+// and rent prices (and "Contact host about purchase"); hotels taking only
+// tables show Reserve a Table, and hotels taking both show a Room / Table
+// switch at the top. Stays and venues say how many guests (up to the
+// listing's maximum); the count is saved with the booking. The listing's
+// owner sees the same widget with a note in place of the actions. A property
+// offered for sale and for rent shows both until the guest picks Buy or
+// Rent; then only that option's details. The price summary opens smoothly
+// once there is something to price (animation.md C5), and a sent request
+// turns into a confirmation card with a link to Bookings.
 
 interface Props {
   listing: BookingListing;
@@ -142,6 +144,13 @@ export default function BookingWidget({ listing, kind, rating, calendar, documen
   const minLeaseDate = details.available_from && details.available_from > bookable.first ? details.available_from : bookable.first;
   const [start, setStart] = useState<string | null>(null);
   const [end, setEnd] = useState<string | null>(null);
+  // Once the open dates arrive (set while rendering, so the empty choice is never drawn).
+  const [preset, setPreset] = useState(false);
+  if (!preset && dates && isShortStay && !isHourly && !isDaily) {
+    setPreset(true);
+    const stay = firstStay(dates, Math.max(1, Number(details.min_stay_nights) || 1), turnover);
+    if (stay) { setStart(stay.start); setEnd(stay.end); }
+  }
   const [hours, setHours] = useState('1');
   const [startTime, setStartTime] = useState('');
   const [leaseStart, setLeaseStart] = useState(minLeaseDate);

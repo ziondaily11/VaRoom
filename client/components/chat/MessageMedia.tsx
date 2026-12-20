@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/router';
 import { getSupabaseClient } from '../../lib/supabase/client';
 import type { ChatListingSummary } from '../../lib/chatCache';
 import { attachmentUrl, cachedImageUrl, listingVideo, type ChatApi, type ListingVideo } from '../../lib/chat/chatMedia';
 import { listingPriceText, listingSubtitle } from '../../lib/chat/listingEnquiry';
 import { photoMaxWidth, swipeStep, viewerKeyStep } from '../../lib/chat/photoAlbums';
 import { coverPhoto } from '../../lib/listings/photoOrder';
+import { openListingTab } from '../../lib/navigation/listingTab';
 
 // Media message parts, ported from public/js/chat-data.js messageRow: same
 // classes as legacy so chats.css styles them unchanged.
@@ -227,7 +227,6 @@ function listingPhotoUrl(storagePath: string): string {
  */
 // Elie's search results use it too; `verified` marks a GPS-verified listing.
 export function ListingEnquiryCard({ listing, compact = false, verified = false }: { listing: ChatListingSummary; compact?: boolean; verified?: boolean }) {
-  const router = useRouter();
   const photo = coverPhoto(listing.listing_photos);
   const fallbackUrl = photo ? listingPhotoUrl(photo.storage_path) : '';
   const [photoUrl, setPhotoUrl] = useState(fallbackUrl);
@@ -238,7 +237,7 @@ export function ListingEnquiryCard({ listing, compact = false, verified = false 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listing.id, photo && photo.storage_path]);
   const title = listing.title || 'VaRoom listing';
-  const open = () => { void router.push(`/booking?listing=${encodeURIComponent(listing.id)}`); };
+  const open = () => openListingTab(`/booking?listing=${encodeURIComponent(listing.id)}`);
   return (
     <div
       className={`chat-enquiry-card${compact ? ' is-compact' : ''}`}
@@ -272,7 +271,6 @@ export function ListingEnquiryCard({ listing, compact = false, verified = false 
 
 /** A shared listing: photo (or its video), title, "location · category"; opens the booking page. */
 export function ListingCard({ listing, api, meta }: { listing: ChatListingSummary; api: ChatApi; meta: React.ReactNode }) {
-  const router = useRouter();
   const photo = coverPhoto(listing.listing_photos);
   const fallbackUrl = photo ? listingPhotoUrl(photo.storage_path) : '';
   const [photoUrl, setPhotoUrl] = useState(fallbackUrl);
@@ -295,11 +293,8 @@ export function ListingCard({ listing, api, meta }: { listing: ChatListingSummar
       className="chat-listing-card"
       role="link"
       tabIndex={0}
-      onClick={() => { void router.push(`/booking?listing=${encodeURIComponent(listing.id)}`); }}
-      onKeyDown={(event) => {
-        if (event.key !== 'Enter') return;
-        void router.push(`/booking?listing=${encodeURIComponent(listing.id)}`);
-      }}
+      onClick={() => openListingTab(`/booking?listing=${encodeURIComponent(listing.id)}`)}
+      onKeyDown={(event) => { if (event.key === 'Enter') openListingTab(`/booking?listing=${encodeURIComponent(listing.id)}`); }}
     >
       {video ? (
         <video

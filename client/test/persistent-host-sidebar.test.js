@@ -92,7 +92,6 @@ test('client sidebar active item follows the route', () => {
   assert.equal(clientActiveNav('/client-home', '/client-home'), 'home');
   assert.equal(clientActiveNav('/stays', '/stays'), 'stays');
   assert.equal(clientActiveNav('/properties', '/properties?page=2'), 'properties');
-  assert.equal(clientActiveNav('/booking', '/booking?listing=L1&trail=hotel'), 'stays', 'a listing lights the side it was opened from');
   assert.equal(clientActiveNav('/marketplace', '/marketplace'), '');
   assert.equal(clientActiveNav('/bookings', '/bookings'), 'bookings');
   assert.equal(clientActiveNav('/chats', '/chats'), 'chats');

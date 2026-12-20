@@ -66,6 +66,7 @@ import { MapLink } from '../components/maps/LocationCard';
 import { VerifiedBadge, VerifiedListingMark } from '../components/ui/VerifiedMarks';
 import { listingAction, statusLabel } from '../lib/listings/listingAction';
 import { onboardingPath } from '../lib/navigation/startPage';
+import { LISTING_TAB } from '../lib/navigation/listingTab';
 const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 // The lightbox and the report dialog load when first opened (and are fetched
@@ -250,7 +251,7 @@ function ListingActions({ listing, ownListing, unavailable, like, saved, onLike,
     <div className={`${styles.actions}${preview ? ` ${styles.lightboxActions}` : ''}`}>
       {ownListing || unavailable
         ? <span className={`${styles.action} ${styles.disabledAction}`} title={ownListing ? 'This is your listing' : 'This listing is not available'}><CalendarIcon />{listingAction(listing)}</span>
-        : <Link className={styles.action} href={`/booking?listing=${encodeURIComponent(listing.id)}`}><CalendarIcon />{listingAction(listing)}</Link>}
+        : <Link className={styles.action} href={`/booking?listing=${encodeURIComponent(listing.id)}`} {...LISTING_TAB}><CalendarIcon />{listingAction(listing)}</Link>}
       {ownListing
         ? <span className={`${styles.action} ${styles.disabledAction}`} title="This is your listing"><ChatIcon />Chat</span>
         : <button type="button" className={styles.action} onClick={onChat}><ChatIcon />Chat</button>}
