@@ -1,6 +1,6 @@
 # Stays and Properties: the Marketplace in two
 
-Plan written 2026-12-18. Stage 1 is merged (#915); Stages 2 and 3 are in PR #916. See "What changed while building" below.
+Plan written 2026-12-18. Stage 1 (#915) and Stages 2–3 (#916) are merged; Stage 4 is in PR #917. See "What changed while building" below.
 
 ## In short
 
@@ -248,8 +248,8 @@ The line "Marketplace shows these first." becomes "We show these first."
   the other side has matches.
 - **The listing page lights its side** in the sidebar when it was opened from
   one. Opened from elsewhere (Home, a chat), it lights nothing.
-- **Until Stage 4,** a new client's card sends them to the side most of their
-  picks belong to (the side they are on, on a tie).
+- **The onboarding groups are stacked rows** (Stays, then Properties, three
+  tiles each), not side by side, so the tiles keep their size.
 - **Client Home's "Browse as Marketplace"** waits for Stage 5.
 
 ## Stages
@@ -282,7 +282,7 @@ sides: it already adapts to each category.
 - Unit tests for every rule above, including ties, old `property` picks, and
   `office` covering shops.
 
-### Stage 2: the two pages (PR #916, with Stage 3)
+### Stage 2: the two pages (merged, #916, with Stage 3)
 
 - Today's page moves into `client/components/marketplace/MarketplacePage.tsx`,
   which takes a `side`.
@@ -312,7 +312,7 @@ sides: it already adapts to each category.
   - `server/server.js`: the old `/properties` page route, and its test in
     `server/test/legacyPageRoutes.test.js`.
 
-### Stage 3: sidebar, switch and every link (PR #916)
+### Stage 3: sidebar, switch and every link (merged, #916)
 
 - `client/components/shell/ClientSidebar.tsx` and `HostSidebar.tsx`: Stays and
   Properties in place of Marketplace. Hosts can pin either one.
@@ -330,7 +330,7 @@ sides: it already adapts to each category.
   - `client/lib/landing/featuredSpaces.ts`
   - Client Home's "Browse as Marketplace →"
 
-### Stage 4: onboarding picks the side
+### Stage 4: onboarding picks the side (PR #917)
 
 - `client/lib/onboarding/onboarding.ts`: the tiles grouped by side.
 - `client/components/onboarding/OnboardingSteps.tsx` (`ClientStep`): the
