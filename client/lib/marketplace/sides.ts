@@ -10,19 +10,22 @@ import type { Profile } from '../types/profile';
 
 export type Side = 'stays' | 'properties';
 
-export const SIDES: Record<Side, { path: string; label: string; categories: readonly string[] }> = {
+export const SIDES: Record<Side, { path: `/${Side}`; label: string; categories: readonly string[] }> = {
   stays: { path: '/stays', label: 'Stays', categories: SHORT_STAY },
   properties: { path: '/properties', label: 'Properties', categories: LONG_TERM },
 };
+
+export const SIDE_KEYS = Object.keys(SIDES) as Side[];
 
 /** What opens for someone VaRoom knows nothing about. */
 export const DEFAULT_SIDE: Side = 'stays';
 
 export const isSide = (value: unknown): value is Side => value === 'stays' || value === 'properties';
+export const otherSide = (side: Side): Side => (side === 'stays' ? 'properties' : 'stays');
 
 /** The side a listing category belongs to, or null for an unknown one. */
 export const sideOfCategory = (category: string | null | undefined): Side | null =>
-  (Object.keys(SIDES) as Side[]).find((side) => SIDES[side].categories.includes(category || '')) || null;
+  SIDE_KEYS.find((side) => SIDES[side].categories.includes(category || '')) || null;
 
 /** The side one saved interest is on: a category, or Buy and Rent (Properties). */
 export const sideOfInterest = (key: string): Side | null => (key === 'buy' || key === 'rent' ? 'properties' : sideOfCategory(key));

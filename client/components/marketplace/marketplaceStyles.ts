@@ -51,6 +51,9 @@ export const MARKETPLACE_STYLES = `
   .marketplace-page .mkt-title-row{ display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:14px; }
   .marketplace-page .mkt-title-row h1{ font-size:1.75rem; font-weight:700; letter-spacing:-.02em; }
   .marketplace-page .mkt-heading{ display:flex; align-items:center; gap:10px; min-width:0; }
+  /* The other side: in the visitors' bar, and beside the title on phones (laptops have the sidebar). */
+  .marketplace-page .mkt-side-switch{ gap:6px; white-space:nowrap; }
+  .marketplace-page .mkt-heading .mkt-side-switch{ display:none; margin-left:auto; }
   .marketplace-page .mkt-search{ position:relative; flex:0 1 420px; min-width:0; margin:0; }
   .marketplace-page .mkt-search > svg{ position:absolute; left:14px; top:50%; transform:translateY(-50%); color:var(--muted); pointer-events:none; }
   .marketplace-page .mkt-search input{
@@ -301,6 +304,8 @@ export const MARKETPLACE_STYLES = `
     /* The title on its own line; the search and the Filters button share the next. */
     .marketplace-page .mkt-title-row{ display:grid; grid-template-columns:minmax(0, 1fr) auto; align-items:center; gap:10px; margin-bottom:10px; }
     .marketplace-page .mkt-heading{ grid-column:1 / -1; }
+    .marketplace-page .mkt-heading .mkt-side-switch{ display:inline-flex; min-height:34px; padding:0 14px; }
+    .marketplace-page .mkt-visitor .mkt-side-switch{ display:none; }
     .marketplace-page .mkt-title-row .mkt-search{ margin-left:0; }
     .marketplace-page .mkt-title-row h1{ font-size:1.4rem; }
     .marketplace-page .mkt-search{ flex:1 1 auto; }

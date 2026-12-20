@@ -14,6 +14,8 @@ export const HOST_INTERNAL_ROUTES = [
   '/settings',
   '/analytics',
   '/marketplace',
+  '/stays',
+  '/properties',
   '/list',
   '/pricing',
   '/host/',
@@ -28,6 +30,8 @@ export const CLIENT_INTERNAL_ROUTES = [
   '/profile',
   '/settings',
   '/marketplace',
+  '/stays',
+  '/properties',
   '/host/',
   '/property-news',
 ];

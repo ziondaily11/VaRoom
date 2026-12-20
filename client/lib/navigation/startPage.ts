@@ -7,6 +7,9 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 export const HOST_START_PAGES = [
   '/host-home',
+  '/stays',
+  '/properties',
+  // Pinned before Stays and Properties: it opens the host's side.
   '/marketplace',
   '/bookings',
   '/calendar',
@@ -32,12 +35,12 @@ export function startPageFor(profile: { role?: string | null; start_page?: strin
   return isHostStartPage(profile.start_page) ? profile.start_page : null;
 }
 
-/** Where an account starts after signing in: a host's pinned page, else Host Home; clients always Marketplace. */
+/** Where an account starts after signing in: a host's pinned page, else Host Home; clients their side (pages/marketplace.tsx). */
 export function signInHome(profile: { role?: string | null; start_page?: string | null } | null | undefined): string {
   return startPageFor(profile) || (profile && profile.role === 'host' ? '/host-home' : '/marketplace');
 }
 
-/** Marketplace opens a client's interests card over itself at ?setup=interests. */
+/** Stays and Properties open a client's interests card over themselves at ?setup=interests. */
 export const CLIENT_SETUP = 'interests';
 
 /**

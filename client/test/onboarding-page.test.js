@@ -271,11 +271,12 @@ test('clients: the interests card opens centred over the real Marketplace, whose
   // No copy of Marketplace: the real page, in the client shell, hosts the card.
   for (const file of ['components/onboarding/MarketplaceBackdrop.tsx', 'components/marketplace/MarketplaceHeader.tsx']) assert.equal(fs.existsSync(path.join(root, file)), false, file);
   assert.doesNotMatch(read('components', 'marketplace', 'MarketplaceCard.tsx'), /preview/);
-  const mkt = read('pages', 'marketplace.tsx');
+  const mkt = read('components', 'marketplace', 'MarketplacePage.tsx');
   assert.match(mkt, /const settingUp = router\.query\.setup === CLIENT_SETUP && role === 'client' && needsOnboarding\(profile\);/);
-  assert.match(mkt, /const preferredKey = \(settingUp \? picks : preferredCategories\(profile\)\)\.join\(','\);/, 'the picks rank Marketplace until saved');
+  assert.match(mkt, /const preferredKey = \(settingUp \? picks : preferredCategories\(profile\)\)\.filter\(\(key\) => sideOfInterest\(key\) === side\)\.join\(','\);/, 'the picks rank the side until saved, each side by its own');
   assert.match(mkt, /\{settingUp && <InterestsOverlay onPicks=\{setPicks\} \/>\}/);
-  assert.match(mkt, /dynamic\(\(\) => import\('\.\.\/components\/onboarding\/InterestsOverlay'\), \{ ssr: false \}\)/, 'its code loads only when it opens');
+  assert.match(mkt, /dynamic\(\(\) => import\('\.\.\/onboarding\/InterestsOverlay'\), \{ ssr: false \}\)/, 'its code loads only when it opens');
+  assert.match(mkt, /if \(status !== 'loading' && !settingUp\) rememberSide\(userId, side\);/, 'the side is remembered, but not while a new client is choosing');
   assert.match(mkt, /useCardMoves\(gridRef, settingUp, /, 'the cards glide to their new places');
   assert.match(mkt, /const picking = pickingRef\.current && shownRef\.current;/, 'the listings stay on screen while re-ranking');
   assert.match(mkt, /const timer = window\.setTimeout\(\(\) => \{ void load\(\); \}, PICK_DELAY_MS\);\s*return \(\) => window\.clearTimeout\(timer\);/, 'picks close together share one request');
@@ -293,6 +294,9 @@ test('clients: the interests card opens centred over the real Marketplace, whose
   assert.match(overlay, /const redirect = onboardingRedirect\(router\.query\.redirect\);/);
   assert.match(overlay, /await refreshProfile\(\)/);
   assert.match(overlay, /const \{ setup: _setup, redirect: _redirect, \.\.\.rest \} = router\.query;/);
+  // …on the side most of the picks belong to (this one on a tie).
+  assert.match(overlay, /const side = sideOfInterests\(picks\.current\);/);
+  assert.match(overlay, /pathname: side \? SIDES\[side\]\.path : router\.pathname/);
   const styles = read('components', 'onboarding', 'onboardingStyles.ts');
   assert.match(styles, /\.onb-int-layer\{ position:fixed; inset:0; z-index:1200; display:flex; align-items:center; justify-content:center;/, 'centred');
   assert.match(styles, /\.onb-int-panel\{[^}]*border-radius:8px; background:#FAFAFA;/);

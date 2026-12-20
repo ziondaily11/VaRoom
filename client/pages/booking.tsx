@@ -22,7 +22,8 @@ import { TableReservationDialog } from '../components/booking/ReservationDialogs
 import { BOOKING_STYLES } from '../components/booking/bookingStyles';
 import PhoneBookingBar from '../components/booking/PhoneBookingBar';
 import TrailNav, { TRAIL_STYLES } from '../components/marketplace/TrailNav';
-import { crumbs, decodeTrail } from '../lib/marketplace/drilldown';
+import { crumbs, decodeTrail, marketplaceHref } from '../lib/marketplace/drilldown';
+import { sideOfCategory } from '../lib/marketplace/sides';
 import { CATEGORY_LABELS } from '../lib/marketplace/marketplace';
 
 // Booking (migrated from legacy-pages/booking.html): one listing's details
@@ -110,6 +111,8 @@ export default function BookingPage() {
   }, [client, userId, listingId]);
 
   const listing = bundle ? bundle.listing : null;
+  // The listing's own side (Stays or Properties), or /marketplace, which opens the guest's.
+  const browseHref = marketplaceHref('all', [], {}, sideOfCategory(listing && listing.category));
   const pageError = !router.isReady || !userId || !role ? null
     : !listingId ? MESSAGES.noListing
     : loadFailed ? MESSAGES.loadFailed
@@ -192,8 +195,8 @@ export default function BookingPage() {
 
   const closeGallery = useCallback(() => {
     if (window.history.length > 1 && document.referrer) window.history.back();
-    else void router.push('/marketplace');
-  }, [router]);
+    else void router.push(browseHref);
+  }, [router, browseHref]);
 
   const photoUrls = useMemo(() => (listing && listing.listing_photos || [])
     .map((photo) => resolveStoredPhotoUrl(photo.storage_path, 'listing-photos', client))
@@ -248,7 +251,7 @@ export default function BookingPage() {
           {pageError && (
             <div id="page-error" className="page-error" role="alert">
               <p>{pageError}</p>
-              <button type="button" className="page-error-btn" onClick={() => { void router.push('/marketplace'); }}>Back to Marketplace</button>
+              <button type="button" className="page-error-btn" onClick={() => { void router.push(browseHref); }}>Explore spaces</button>
             </div>
           )}
         </div>

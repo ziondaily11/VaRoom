@@ -6,6 +6,7 @@ import {
 } from './filters';
 import { postedAt } from '../discover/feedCursor';
 import { boundingBox, listingPoint, nearestFirst, NEAR_SCAN_LIMIT, type ViewerPoint } from './nearMe';
+import { otherSide, SIDES, sideOfCategory, type Side } from './sides';
 
 // Marketplace listings (migrated from legacy-pages/marketplace.html): what is
 // publicly listed, the search, the card display rules and the ordering.
@@ -118,7 +119,10 @@ export interface MarketplaceListing {
 }
 
 export interface MarketplaceSearch {
+  /** Stays or Properties (sides.ts): "All" is all of this side's categories. */
+  side: Side;
   q: string;
+  /** 'all', or one of the side's own categories. */
   category: string;
   /** Minimum guests (from a ?guests link); '' for any. */
   guests: string;
@@ -139,13 +143,22 @@ export function normalizeCategory(value: unknown): string {
   return category === 'all' || Object.prototype.hasOwnProperty.call(CATEGORY_LABELS, category) ? category : 'all';
 }
 
-/** The search seeded from the URL (client home's "Browse as Marketplace" sends q and category). */
-export function searchFromQuery(query: Record<string, string | string[] | undefined>): MarketplaceSearch {
+/** The side a link's category belongs to (?category=hotel is Stays), or null when it names none. */
+export const sideOfQuery = (query: Record<string, string | string[] | undefined>): Side | null =>
+  sideOfCategory(normalizeCategory(typeof query.category === 'string' ? query.category : ''));
+
+/**
+ * A side's search seeded from the URL (client home's "Browse as Marketplace"
+ * sends q and category). A category from the other side is not this side's
+ * (the page moves such a link to its own side first).
+ */
+export function searchFromQuery(query: Record<string, string | string[] | undefined>, side: Side): MarketplaceSearch {
   const one = (key: string) => (typeof query[key] === 'string' ? (query[key] as string) : '');
-  const category = normalizeCategory(one('category'));
+  const named = normalizeCategory(one('category'));
+  const category = sideOfCategory(named) === side ? named : 'all';
   const filters = filtersFromQuery(query, category);
   return {
-    q: one('q'), category, guests: one('guests'), path: pathFromQuery(category, (key: StepKey) => one(key)),
+    side, q: one('q'), category, guests: one('guests'), path: pathFromQuery(category, (key: StepKey) => one(key)),
     ...(hasFilters(filters) ? { filters } : {}),
   };
 }
@@ -156,7 +169,7 @@ export function searchFromQuery(query: Record<string, string | string[] | undefi
  * be added to the query and forgotten in a cache key.
  */
 export const searchParts = (search: MarketplaceSearch) => [
-  search.q, search.category, search.guests, searchPath(search), hasFilters(search.filters) ? filterQuery(search.filters) : null,
+  search.side, search.q, search.category, search.guests, searchPath(search), hasFilters(search.filters) ? filterQuery(search.filters) : null,
 ];
 
 export function categoryLabel(category: string | null | undefined): string {
@@ -414,7 +427,8 @@ function listingRowsFrom(client: SupabaseClient, search: MarketplaceSearch, size
     // custom filter's areas) do not, and PostgREST refuses to order an
     // embed that is not there (PGRST108), which failed every one of them.
     if (columns.includes('listing_photos(')) query = query.order('created_at', { referencedTable: 'listing_photos' });
-    if (search.category !== 'all') query = query.eq('category', search.category);
+    // "All" is all of this side's categories, never the other side's.
+    query = search.category !== 'all' ? query.eq('category', search.category) : query.in('category', [...SIDES[search.side].categories]);
     if (group) query = query.or(group);
     if (filter.purposes) {
       query = filter.includeNoPurpose
@@ -542,6 +556,14 @@ export async function fetchListingPage(client: SupabaseClient, search: Marketpla
   return { listings, total: typeof count === 'number' ? count : offset + listings.length };
 }
 
+/** How many places on the other side match the same words: the empty state's way across. One count, no rows. */
+export async function countOnOtherSide(client: SupabaseClient, search: MarketplaceSearch, now: Date = new Date()): Promise<number> {
+  const { rowsFrom } = listingRowsFrom(client, { side: otherSide(search.side), q: search.q, category: 'all', guests: '', path: [] }, 1, now, null);
+  const { count, error } = await rowsFrom(0, 1, null, true, 'id');
+  if (error) throw error;
+  return count || 0;
+}
+
 // ---------- The custom filter's Location list ----------
 
 /**
@@ -554,7 +576,7 @@ const areaReads = new Map<string, { rows: Promise<AreaCount[]>; at: number }>();
 export const AREA_TTL_MS = 5 * 60 * 1000;
 
 export function fetchAreaCounts(client: SupabaseClient, search: MarketplaceSearch, now: Date = new Date()): Promise<AreaCount[]> {
-  const base: MarketplaceSearch = { q: '', category: search.category, guests: '', path: searchPath(search) };
+  const base: MarketplaceSearch = { side: search.side, q: '', category: search.category, guests: '', path: searchPath(search) };
   const key = JSON.stringify(searchParts(base));
   const held = areaReads.get(key);
   if (held && now.getTime() - held.at < AREA_TTL_MS) return held.rows;

@@ -93,7 +93,7 @@ test('one query builder serves the page, the near scan and the map', () => {
 });
 
 test('the map is offered only when there is something to draw, and remembered in the address', () => {
-  const page = read('pages', 'marketplace.tsx');
+  const page = read('components', 'marketplace', 'MarketplacePage.tsx');
   // Until a host pins a place, the Marketplace offers no map and says nothing about one.
   assert.match(page, /const canMap = useMemo\(\(\) => ordered\.some\(\(listing\) => listingPoint\(listing\) !== null\)/);
   assert.match(page, /\{canMap && \(\s*<button type="button" className="mkt-cat mkt-cat-map"/);
@@ -107,7 +107,7 @@ test('the map is offered only when there is something to draw, and remembered in
 });
 
 test('the picker is in one place at a time, and the card is the same card', () => {
-  const page = read('pages', 'marketplace.tsx');
+  const page = read('components', 'marketplace', 'MarketplacePage.tsx');
   // One CategoryStrip, rendered either in the header or on the map.
   assert.match(page, /\{!mapOpen && \(\s*<div className="category-strip">\s*\{categoryRow\(false\)\}/);
   assert.match(page, /<div className="mkt-map-cats">[\s\S]*?\{categoryRow\(true\)\}/);
@@ -137,14 +137,14 @@ test('the picker is in one place at a time, and the card is the same card', () =
 });
 
 test('the map is the way in, the breadcrumb the way out, and the page keeps one search', () => {
-  const page = read('pages', 'marketplace.tsx');
+  const page = read('components', 'marketplace', 'MarketplacePage.tsx');
   // The map is the last tile of the category row, not a separate switch.
   assert.ok(!/mkt-view-key/.test(page), 'the List / Map pill is gone');
   assert.match(page, /src="\/assets\/categories\/map\.svg"/);
   assert.ok(fs.existsSync(path.join(root, 'public', 'assets', 'categories', 'map.svg')), 'the Map tile has a picture like every other tile');
   assert.match(page, /onClick=\{openMap\}/);
   // Out again by the breadcrumb, which replaces the title while the map is open.
-  assert.match(page, /<button type="button" onClick=\{closeMap\}>Marketplace<\/button>/);
+  assert.match(page, /<button type="button" onClick=\{closeMap\}>\{SIDES\[side\]\.label\}<\/button>/);
   assert.match(page, /<span aria-current="page">Map<\/span>/);
   // One search box, moved onto the map rather than copied there.
   assert.match(page, /\{!mapOpen && \(\s*<form className="mkt-search"/);
@@ -168,7 +168,7 @@ test('the map runs to the edges, with nothing laid behind the tiles', () => {
 });
 
 test('choosing a category on the map filters the map, it does not leave it', () => {
-  const page = read('pages', 'marketplace.tsx');
+  const page = read('components', 'marketplace', 'MarketplacePage.tsx');
   // runSearch rebuilds the address from the search alone, so the map has to be
   // carried over. Every tile, step, trail crumb, search and clear goes through
   // it, so without this each of them dropped back to the list.
@@ -199,7 +199,7 @@ test('the map element Google is handed stays a leaf', () => {
 });
 
 test('Near me keeps every bit of what it does, in its new home', () => {
-  const page = read('pages', 'marketplace.tsx');
+  const page = read('components', 'marketplace', 'MarketplacePage.tsx');
   // The same toggle, now the map's locate button.
   assert.match(page, /className=\{`mkt-locate\$\{near \? ' is-on' : ''\}`\}/);
   assert.match(page, /onClick=\{toggleNear\}/);
@@ -247,7 +247,7 @@ test('the map breadcrumb is named apart from the trail it sits above', () => {
   // TrailNav's own root is .mkt-crumbs: a breadcrumb called .mkt-crumb is one
   // letter from it, and a rule meant for one silently matches neither.
   const styles = read('components', 'marketplace', 'marketplaceStyles.ts');
-  const page = read('pages', 'marketplace.tsx');
+  const page = read('components', 'marketplace', 'MarketplacePage.tsx');
   assert.match(page, /<h1 className="mkt-mapcrumb">/);
   assert.match(styles, /\.marketplace-page \.mkt-mapcrumb\{/);
   assert.ok(!/mkt-crumb(?!s)/.test(styles.replace(/mkt-mapcrumb/g, '')), 'nothing is called .mkt-crumb any more');
@@ -255,7 +255,7 @@ test('the map breadcrumb is named apart from the trail it sits above', () => {
 });
 
 test('a marker shows its place even when that place is not on the page being shown', () => {
-  const page = read('pages', 'marketplace.tsx');
+  const page = read('components', 'marketplace', 'MarketplacePage.tsx');
   // The map draws every place in the search (up to the scan limit) while the
   // cards are paged, so most markers stand for a place off the current page.
   // Reading them only for markers holding two or more left those markers

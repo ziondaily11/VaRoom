@@ -8,7 +8,7 @@ import { useAuth } from '../../lib/auth/AuthProvider';
 const GoogleOneTap = dynamic(() => import('./GoogleOneTap'), { ssr: false });
 
 const PUBLIC_PAGES = new Set([
-  '/', '/marketplace', '/[username]', '/host/[hostId]', '/property-news', '/property-news/[story]',
+  '/', '/marketplace', '/stays', '/properties', '/[username]', '/host/[hostId]', '/property-news', '/property-news/[story]',
   '/property-news/guides/[slug]', '/terms', '/privacy', '/support', '/map',
 ]);
 

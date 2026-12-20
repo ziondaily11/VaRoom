@@ -152,7 +152,7 @@ function fakeClient(answers) {
   };
 }
 
-const search = { q: '', category: 'all', guests: '', path: [] };
+const search = { side: 'stays', q: '', category: 'all', guests: '', path: [] };
 
 test('a page of Near me: the box narrows it, distance orders it, only its own rows are read in full', async () => {
   const points = [
@@ -225,7 +225,7 @@ test('the card query reads the public cell, and a near page is cached apart', ()
 });
 
 test('the page asks only on a tap, keeps distance order, and says when nothing is near', () => {
-  const page = read('pages', 'marketplace.tsx');
+  const page = read('components', 'marketplace', 'MarketplacePage.tsx');
   assert.match(page, /onClick=\{toggleNear\}/);
   assert.match(page, /requestViewerPoint\(\)/, 'asked when the button is tapped, never on load');
   assert.match(page, /useEffect\(\(\) => \{ setNear\(readViewerPoint\(user\?\.id \|\| null\)\); \}, \[user\?\.id\]\);/, 'a fix this tab already has');

@@ -25,9 +25,8 @@ export function getAccountLayout(pathname: string | null | undefined, asPath: st
   const matches = (route: string) => paths.some((path) => matchesPath(path, route));
 
   // Host-only: the host shell with the icon-only rail (see usesIconRail).
-  // The listing wizard (/list, also served as /properties) and host
-  // verification (/get-verified) are host-only too.
-  if (matches('/analytics') || matches('/calendar') || matches('/list') || matches('/properties') || matches('/get-verified')) return role === 'host' ? 'host' : 'none';
+  // The listing wizard (/list) and host verification (/get-verified) are host-only too.
+  if (matches('/analytics') || matches('/calendar') || matches('/list') || matches('/get-verified')) return role === 'host' ? 'host' : 'none';
 
   const isClientHome = matches('/client-home');
   const isHostHome = matches('/host-home');
@@ -35,7 +34,7 @@ export function getAccountLayout(pathname: string | null | undefined, asPath: st
   // else there is the not-found page) or /host/<id>.
   const isHostProfile = paths.some((path) => path.startsWith('/host/'))
     || (pathname === '/[username]' && profileUsernameFromPath(asPath) !== null);
-  const isSharedRoute = ['/bookings', '/notifications', '/profile', '/settings', '/marketplace', '/booking'].some(matches);
+  const isSharedRoute = ['/bookings', '/notifications', '/profile', '/settings', '/marketplace', '/stays', '/properties', '/booking'].some(matches);
 
   if (isClientHome || isHostHome || isHostProfile || isSharedRoute) {
     if (role === 'client') return 'client';
@@ -63,5 +62,5 @@ export function homeShellHint(pathname: string | null | undefined): ShellRole | 
  * icon-only rail, so wide pages get the room. The sidebar stays mounted.
  */
 export function usesIconRail(pathname: string | null | undefined, asPath: string | null | undefined): boolean {
-  return [pathname || '', asPath || ''].some((path) => ['/analytics', '/calendar', '/marketplace', '/booking', '/list', '/properties'].some((route) => matchesPath(path, route)));
+  return [pathname || '', asPath || ''].some((path) => ['/analytics', '/calendar', '/marketplace', '/stays', '/properties', '/booking', '/list'].some((route) => matchesPath(path, route)));
 }

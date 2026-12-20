@@ -1,4 +1,5 @@
 import { OFFICE_SUBTYPES, SHOP_SUBTYPES, type Option } from '../listWizard/officeShop';
+import { SIDES, sideOfCategory } from './sides';
 
 // Marketplace drill-down: the steps a category narrows through (Property:
 // Buy/Rent → type → bedrooms; Offices and Shops: their type), the path the
@@ -122,25 +123,31 @@ export interface Crumb {
   href: string;
 }
 
-/** The Marketplace address for a category and path (other search words kept by the caller). */
-export function marketplaceHref(category: string, path: readonly string[], extra: Record<string, string> = {}): string {
+/**
+ * The address for a category and path (other search words kept by the caller):
+ * on the category's side, or on `side` for All. With neither it is /marketplace,
+ * which opens the guest's own side (pages/marketplace.tsx).
+ */
+export function marketplaceHref(category: string, path: readonly string[], extra: Record<string, string> = {}, side = sideOfCategory(category)): string {
   const params = new URLSearchParams();
   Object.entries(extra).forEach(([key, value]) => { if (value) params.set(key, value); });
   if (category && category !== 'all') params.set('category', category);
   Object.entries(pathQuery(category, path)).forEach(([key, value]) => { if (value) params.set(key, value); });
   const query = params.toString();
-  return query ? `/marketplace?${query}` : '/marketplace';
+  const base = side ? SIDES[side].path : '/marketplace';
+  return query ? `${base}?${query}` : base;
 }
 
 /**
- * The breadcrumb: Marketplace › category › each chosen step. Every part leads
- * back to that point; `extra` (the search words) is kept on each link.
+ * The breadcrumb: Stays or Properties › category › each chosen step. Every
+ * part leads back to that point; `extra` (the search words) is kept on each link.
  */
 export function crumbs(category: string, categoryLabel: string, path: readonly string[], extra: Record<string, string> = {}): Crumb[] {
-  if (!category || category === 'all') return [];
+  const side = sideOfCategory(category);
+  if (!side) return [];
   const steps = categorySteps(category);
   const list: Crumb[] = [
-    { label: 'Marketplace', href: marketplaceHref('all', [], extra) },
+    { label: SIDES[side].label, href: marketplaceHref('all', [], extra, side) },
     { label: categoryLabel, href: marketplaceHref(category, [], extra) },
   ];
   path.forEach((value, index) => {

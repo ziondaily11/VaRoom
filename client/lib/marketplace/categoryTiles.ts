@@ -1,5 +1,6 @@
 import { CATEGORY_LABELS } from './marketplace';
 import type { StepKey } from './drilldown';
+import type { Side } from './sides';
 
 // The category pickers' tiles and their photos: the Marketplace's, and the
 // same row on Client Home and Host Home.
@@ -39,11 +40,17 @@ export const CATEGORY_IMAGES: Record<string, string> = {
 const categoryTile = (value: string): PickerTile =>
   ({ value, label: value === 'all' ? 'All' : CATEGORY_LABELS[value], image: CATEGORY_IMAGES[value], category: value, path: [] });
 
-export const PICKER_TILES: PickerTile[] = [
-  ...['all', 'airbnb', 'hotel', 'venue', 'office', 'shop'].map(categoryTile),
-  { value: 'buy', label: 'Buy', image: CATEGORY_IMAGES.property, category: 'property', path: ['buy'] },
-  { value: 'rent', label: 'Rent', image: '/assets/categories/property-rent.jpg', category: 'property', path: ['rent'] },
-];
+/** Each side's picker (sides.ts): All, then the side's own categories. */
+export const PICKER_TILES: Record<Side, PickerTile[]> = {
+  stays: ['all', 'airbnb', 'hotel', 'venue'].map(categoryTile),
+  properties: [
+    categoryTile('all'),
+    { value: 'buy', label: 'Buy', image: CATEGORY_IMAGES.property, category: 'property', path: ['buy'] },
+    { value: 'rent', label: 'Rent', image: '/assets/categories/property-rent.jpg', category: 'property', path: ['rent'] },
+    ...['office', 'shop'].map(categoryTile),
+  ],
+};
+const ALL_PICKER_TILES = [...PICKER_TILES.stays, ...PICKER_TILES.properties];
 
 /** A tile as the strip draws it, without the search it stands for. */
 export type StripTile = Pick<PickerTile, 'value' | 'label' | 'image'>;
@@ -57,7 +64,7 @@ export const HOME_CATEGORY_TILES: StripTile[] = ['all', 'airbnb', 'hotel', 'venu
 
 /** The tile a search is showing, or '' when it is not one of them (an old link to a bare category). */
 export function selectedTile(category: string, path: readonly string[]): string {
-  const tile = PICKER_TILES.find((option) => option.category === category
+  const tile = ALL_PICKER_TILES.find((option) => option.category === category
     && option.path.every((value, index) => path[index] === value)
     && (option.path.length > 0 || !path.length || category === 'all'));
   return tile ? tile.value : '';

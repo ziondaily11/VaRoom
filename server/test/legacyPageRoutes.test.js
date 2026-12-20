@@ -12,7 +12,7 @@ const legacyDir = path.join(__dirname, '..', '..', 'client', 'legacy-pages');
 test('this server serves no legacy-pages templates; the wizard URLs redirect to the frontend', () => {
   assert.doesNotMatch(serverSource, /pageTemplates|legacyPagesDirectory|legacy-pages'\)/);
   assert.equal(fs.existsSync(path.join(legacyDir, 'list.html')), false, 'list.html is retired');
-  assert.match(serverSource, /\['\/list', \['\/list', '\/list\.html', '\/legacy-pages\/list\.html'\]\], \['\/properties', \['\/properties', '\/properties\.html'\]\]/);
+  assert.match(serverSource, /\['\/list', \['\/list', '\/list\.html', '\/legacy-pages\/list\.html', '\/properties\.html'\]\], \['\/properties', \['\/properties'\]\]/);
   const redirect = resolveFrontendRouteRedirect({
     frontendBaseUrl: 'https://varoom.co.ke', requestHost: 'server-4jlx.onrender.com', requestUrl: '/list?payment=return&reference=abc',
     destinationPath: '/list', unavailableMessage: 'x', nodeEnv: 'production',

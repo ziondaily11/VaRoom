@@ -37,6 +37,15 @@ module.exports = {
         destination: '/:username',
         permanent: true,
       },
+      // /properties was a second address for the listing form and is the
+      // Properties page now: links carrying the form's state still open the
+      // form (the query is passed through).
+      ...['edit', 'draft', 'payment', 'subscription', 'reference', 'trxref'].map((key) => ({
+        source: '/properties',
+        has: [{ type: 'query', key }],
+        destination: '/list',
+        permanent: false,
+      })),
       {
         source: '/marketplace.html',
         destination: '/marketplace',
