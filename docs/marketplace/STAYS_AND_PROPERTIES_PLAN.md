@@ -250,7 +250,13 @@ The line "Marketplace shows these first." becomes "We show these first."
   one. Opened from elsewhere (Home, a chat), it lights nothing.
 - **The onboarding groups are stacked rows** (Stays, then Properties, three
   tiles each), not side by side, so the tiles keep their size.
-- **Client Home's "Browse as Marketplace"** waits for Stage 5.
+- **Home has its own switch.** The row of tiles ends with "Properties ⇄" (or
+  "Stays ⇄"), which turns Home to the other side and remembers it, so
+  nobody has to leave Home to change sides.
+- **Host Home's My Listings keeps every category.** Those are the host's own
+  spaces, not browsing.
+- **Client Home's "Browse as Marketplace →"** became "Browse Stays →" (or
+  Properties), and its old `?view=marketplace` address goes to `/marketplace`.
 
 ## Stages
 
@@ -338,7 +344,7 @@ sides: it already adapts to each category.
 - `client/components/onboarding/InterestsOverlay.tsx`: saving goes to the
   chosen side and remembers it.
 
-### Stage 5: Home follows the side (open decision D3)
+### Stage 5: Home follows the side (decision D3; this PR)
 
 - Client Home and Host Home show the current side's tiles, and "All" means
   that side's all.

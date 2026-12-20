@@ -15,8 +15,11 @@ import { SOCIAL_ICONS, SOCIAL_LINKS } from '../components/shell/socialIcons';
 import AppShell from '../components/shell/AppShell';
 import MenuButton, { MenuIcon } from '../components/shell/MenuButton';
 import { searchTerm } from '../lib/marketplace/marketplace';
-import CategoryStrip from '../components/marketplace/CategoryStrip';
-import { HOME_CATEGORY_TILES } from '../lib/marketplace/categoryTiles';
+import HomeCategoryRow from '../components/marketplace/HomeCategoryRow';
+import { marketplaceHref } from '../lib/marketplace/drilldown';
+import { SIDES } from '../lib/marketplace/sides';
+import { useHomeSide } from '../lib/marketplace/useHomeSide';
+import { useAuth } from '../lib/auth/AuthProvider';
 import styles from './ClientHome.module.css';
 import { loadListingFeedCache, type ListingFeedCache } from '../lib/listingFeedCache';
 import { getCachedNewsPreview } from '../lib/propertyNewsCache';
@@ -73,7 +76,6 @@ const ReportModal = dynamic(() => loadOverlays().then((module) => module.ReportM
 
 const select = 'id,title,description,location_text,category,listing_purpose,supports_stay,supports_table_reservation,under_offer,verified,rights_verified,availability_status,created_at,live_since,host_id,host:profiles!listings_host_id_fkey(full_name,verified,avatar_url,username),listing_photos(storage_path),listing_booking_details(listing_purpose)';
 
-type View = 'home' | 'marketplace';
 type Photo = { storage_path: string };
 type Host = { full_name?: string; verified?: boolean; avatar_url?: string | null; username?: string };
 type Listing = {
@@ -475,7 +477,10 @@ export default function ClientHome() {
   const [ready, setReady] = useState(false);
   const [feedReady, setFeedReady] = useState(false);
   const [interests, setInterests] = useState<string[]>([]);
-  const [view, setView] = useState<View>('home');
+  // Home follows the side (Stays or Properties): its tiles, its feed, its search.
+  const [side, chooseSide] = useHomeSide(user?.id || null, useAuth());
+  // "For you": the interests on this side; with none here, the whole side.
+  const forYou = useMemo(() => (side ? interests.filter((value) => SIDES[side].categories.includes(value)) : []), [interests, side]);
   const [category, setCategory] = useState('all');
   const [search, setSearch] = useState('');
   const [term, setTerm] = useState('');
@@ -536,13 +541,12 @@ export default function ClientHome() {
   useEffect(() => {
     // Saved moved to Profile → Saved; old links and bookmarks still arrive here.
     if (router.query.view === 'saved') { void router.replace('/profile?tab=saved'); return; }
-    const nextView = router.query.view === 'marketplace' ? 'marketplace' : 'home';
-    setView(nextView);
-    if (nextView === 'home') {
-      setCategory('all');
-      setSearch('');
-      setTerm('');
-    }
+    // The Marketplace view became its own pages, Stays and Properties.
+    if (router.query.view === 'marketplace') { void router.replace('/marketplace'); return; }
+    // Home again (the sidebar's ?view=home): all categories, no search.
+    setCategory('all');
+    setSearch('');
+    setTerm('');
     // The router object is stable; only the view matters here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router.query.view]);
@@ -678,10 +682,10 @@ export default function ClientHome() {
   }, [authRetry]);
 
   const key = useMemo(
-    () => user
-      ? ['client', user.id, view, category, interests.slice().sort().join(','), term.toLowerCase()].join(':')
+    () => user && side
+      ? ['client', user.id, side, category, forYou.slice().sort().join(','), term.toLowerCase()].join(':')
       : '',
-    [category, interests, term, user, view],
+    [category, forYou, side, term, user],
   );
   syncFeedContext(feedContextKey, feedContextVersion, key);
 
@@ -695,7 +699,7 @@ export default function ClientHome() {
         // Online only (a host would otherwise see their own offline listings here).
         .gt('live_until', new Date().toISOString());
       if (category !== 'all') query = query.eq('category', category);
-      else if (view === 'home' && interests.length > 0) query = query.in('category', interests);
+      else if (side) query = query.in('category', forYou.length ? forYou : [...SIDES[side].categories]);
       return query;
     };
 
@@ -730,10 +734,10 @@ export default function ClientHome() {
       return true;
     });
     return { data: matches.slice(0, limit), hasMore: false };
-  }, [category, interests, term, view]);
+  }, [category, forYou, side, term]);
 
   const { visibleItems, showSkeleton, showEmpty } = deriveClientHomeFeedView({
-    view, ready, feedReady, key, loadedFeedKey, loading, error, items,
+    ready, feedReady, key, loadedFeedKey, loading, error, items,
   });
 
   /* The preview's controls read the live listing, so liking or saving inside
@@ -743,7 +747,7 @@ export default function ClientHome() {
   // Resolves false when the page could not be loaded (the next-page trigger retries).
   const loadFeed = useCallback(async (nextPage = false): Promise<boolean> => {
     if (!cache.current || !canLoadClientHomeFeed({
-      feedReady, hasUser: Boolean(user), key, view, nextPage, loadingMore: loadingMoreRef.current,
+      feedReady, hasUser: Boolean(user), key, nextPage, loadingMore: loadingMoreRef.current,
     })) return true;
     if (!nextPage) {
       loadingMoreRef.current = false;
@@ -804,7 +808,7 @@ export default function ClientHome() {
         setLoadingMore(false);
       }
     }
-  }, [feedReady, fetcher, key, user, view]);
+  }, [feedReady, fetcher, key, user]);
 
   useIsomorphicLayoutEffect(() => {
     void loadFeed();
@@ -1233,14 +1237,11 @@ export default function ClientHome() {
     setAuthRetry((current) => current + 1);
   };
 
-  const showWidgets = view === 'home' && category === 'all' && !term;
-  const emptyMessage = view === 'home' && category === 'all' && !term && interests.length > 0
-    ? 'Nothing matching your interests yet — try Marketplace to see everything.'
+  const showWidgets = category === 'all' && !term;
+  const sideLabel = side ? SIDES[side].label : '';
+  const emptyMessage = category === 'all' && !term && forYou.length > 0
+    ? `Nothing matching your interests yet — browse ${sideLabel} to see everything.`
     : 'No listings match yet — try a different category, location, or @username.';
-  const marketplaceQuery = new URLSearchParams();
-  if (term) marketplaceQuery.set('q', term);
-  if (category !== 'all') marketplaceQuery.set('category', category);
-  const marketplaceHref = `/marketplace${marketplaceQuery.toString() ? `?${marketplaceQuery.toString()}` : ''}`;
 
   return (
     <>
@@ -1261,12 +1262,12 @@ export default function ClientHome() {
         <main className={styles.feedArea} ref={feed}>
           <div className={styles.headingRow}>
             <h1 className={styles.feedTitle}>
-              {view === 'marketplace' ? 'Marketplace' : interests.length > 0 ? 'For you' : 'Find the perfect space'}
+              {forYou.length > 0 ? 'For you' : 'Find the perfect space'}
             </h1>
-            {(view === 'marketplace' || term) && <Link className={styles.marketplaceSwitch} href={marketplaceHref}>Browse as Marketplace →</Link>}
+            {term && side && <Link className={styles.marketplaceSwitch} href={marketplaceHref(category, [], { q: term }, side)}>{`Browse ${sideLabel} →`}</Link>}
           </div>
           <div className={styles.tabsRow}>
-            <CategoryStrip label="Listing categories" tiles={HOME_CATEGORY_TILES} active={category} onPick={setCategory} />
+            <HomeCategoryRow side={side} active={category} onPick={setCategory} onSide={(next) => { chooseSide(next); setCategory('all'); }} />
           </div>
 
           {suspended && (

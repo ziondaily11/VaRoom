@@ -23,7 +23,8 @@ test('in-app links switch page without reloading the app', () => {
   }
   // Stories open at their short address.
   assert.match(page, /<Link href=\{newsHref\(news\)\}/);
-  assert.match(page, /<Link className=\{styles\.marketplaceSwitch\} href=\{marketplaceHref\}>/);
+  // A search opens on the side's own page, the words kept.
+  assert.match(page, /<Link className=\{styles\.marketplaceSwitch\} href=\{marketplaceHref\(category, \[\], \{ q: term \}, side\)\}>\{`Browse \$\{sideLabel\} →`\}<\/Link>/);
   // "View on Map" opens the map card over the page, without leaving it.
   assert.match(page, /<MapLink target=\{\{ kind: 'listing', id: listing\.id \}\} className=\{styles\.mapLink\}>View on Map<\/MapLink>/);
 });
@@ -50,8 +51,8 @@ test('search finds names and areas (safely), and @usernames', () => {
 });
 
 test('categories use the shared picture tiles; the ⋮ menu closes outside or on Escape', () => {
-  // The Marketplace's row (components/marketplace/CategoryStrip), with the home's own categories.
-  assert.match(page, /<CategoryStrip label="Listing categories" tiles=\{HOME_CATEGORY_TILES\} active=\{category\} onPick=\{setCategory\} \/>/);
+  // The Marketplace's row (components/marketplace/CategoryStrip), with the side's categories.
+  assert.match(page, /<HomeCategoryRow side=\{side\} active=\{category\} onPick=\{setCategory\}/);
   assert.doesNotMatch(page, /SegmentedTabs/);
   assert.match(page, /document\.addEventListener\('pointerdown', onPointer\)/);
   assert.match(page, /if \(event\.key !== 'Escape'\) return;/);

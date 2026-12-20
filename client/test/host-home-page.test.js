@@ -8,26 +8,36 @@ const root = path.join(__dirname, '..');
 const read = (...parts) => fs.readFileSync(path.join(root, ...parts), 'utf8');
 const hh = loadTs(path.join(root, 'lib', 'hostHome', 'hostHome.ts'));
 
-test('feed: the same cache keys and scroll keys; ?view= picks Home, Saved or My Listings', () => {
-  assert.equal(hh.feedKey('U1', false, 'all', 'Mombasa'), 'host:U1:all:all:mombasa');
-  assert.equal(hh.feedKey('U1', true, 'hotel', ''), 'host:U1:mine:hotel:');
-  assert.equal(hh.scrollKey('host:U1:all:all:'), 'varoom:listings:scroll:host:U1:all:all:');
+test('feed: the cache keys carry the side (or mine); ?view= picks Home, Saved or My Listings', () => {
+  assert.equal(hh.feedKey('U1', 'stays', 'all', 'Mombasa'), 'host:U1:stays:all:mombasa');
+  assert.equal(hh.feedKey('U1', 'properties', 'all', ''), 'host:U1:properties:all:');
+  assert.equal(hh.feedKey('U1', 'mine', 'hotel', ''), 'host:U1:mine:hotel:');
+  assert.equal(hh.scrollKey('host:U1:stays:all:'), 'varoom:listings:scroll:host:U1:stays:all:');
   assert.equal(hh.viewFromQuery('saved'), 'home', 'Saved moved to Profile → Saved');
   assert.equal(hh.viewFromQuery('my-listings'), 'my-listings');
   assert.equal(hh.viewFromQuery('anything'), 'home');
 });
 
-test('both homes draw the Marketplace picture tiles, with their own categories and no drill-down', () => {
+test('both homes draw the side’s picture tiles, with no drill-down; My Listings keeps every category', () => {
   const tiles = loadTs(path.join(root, 'lib', 'marketplace', 'categoryTiles.ts'));
-  // The homes' seven, unchanged. Property is whole: the Marketplace splits it into Buy and Rent, the homes do not.
+  // Home follows the side. Property is whole: the Marketplace splits it into Buy and Rent, the homes do not.
+  assert.deepEqual(tiles.HOME_SIDE_TILES.stays.map((tile) => tile.label), ['All', 'Airbnbs', 'Hotels', 'Event Venues']);
+  assert.deepEqual(tiles.HOME_SIDE_TILES.properties.map((tile) => tile.label), ['All', 'Property', 'Offices', 'Shops']);
+  // A host's own spaces: the seven, unchanged.
   assert.deepEqual(tiles.HOME_CATEGORY_TILES.map((tile) => tile.label), ['All', 'Airbnbs', 'Hotels', 'Event Venues', 'Offices', 'Shops', 'Property']);
-  assert.deepEqual(tiles.HOME_CATEGORY_TILES.filter((tile) => !tile.image), [], 'every home tile has a photo');
+  const every = [...tiles.HOME_CATEGORY_TILES, ...tiles.HOME_SIDE_TILES.stays, ...tiles.HOME_SIDE_TILES.properties];
+  assert.deepEqual(every.filter((tile) => !tile.image), [], 'every home tile has a photo');
   // The same photo per category on the homes and the Marketplace.
-  for (const tile of tiles.HOME_CATEGORY_TILES) assert.equal(tile.image, tiles.CATEGORY_IMAGES[tile.value]);
+  for (const tile of every) assert.equal(tile.image, tiles.CATEGORY_IMAGES[tile.value]);
 
+  const row = read('components', 'marketplace', 'HomeCategoryRow.tsx');
+  assert.match(row, /<CategoryStrip label=\{`\$\{SIDES\[side\]\.label\} categories`\} tiles=\{HOME_SIDE_TILES\[side\]\}/);
+  assert.match(row, /onClick=\{\(\) => onSide\(other\)\}>\{SIDES\[other\]\.label\}<SwapIcon \/>/, 'the switch names the other side');
+  assert.match(read('pages', 'host-home.tsx'), /<CategoryStrip label="Listing categories" tiles=\{HOME_CATEGORY_TILES\} active=\{category\}/, 'My Listings');
   for (const page of ['host-home.tsx', 'client-home.tsx']) {
     const source = read('pages', page);
-    assert.match(source, /<CategoryStrip label="Listing categories" tiles=\{HOME_CATEGORY_TILES\} active=\{category\}/, page);
+    assert.match(source, /<HomeCategoryRow side=\{side\} active=\{category\} onPick=\{\w+\} onSide=\{\(next\) => \{ chooseSide\(next\); setCategory\('all'\); \}\} \/>/, page);
+    assert.match(source, /useHomeSide\(/, page);
     // No step row and no second list of categories of its own.
     assert.doesNotMatch(source, /stepKey|CATEGORY_TABS|SegmentedTabs/, page);
   }
@@ -63,13 +73,18 @@ test('feed queries: own listings, or active and available ones; the category fil
     return chain;
   };
   const client = { from: () => builder() };
-  await hh.feedFetcher(client, 'U1', false, 'hotel', '')(12, 12);
-  const ops = calls[0].filter(([op]) => op === 'eq' || op === 'range');
+  await hh.feedFetcher(client, 'U1', 'stays', 'hotel', '')(12, 12);
+  const ops = calls[0].filter(([op]) => op === 'eq' || op === 'in' || op === 'range');
   assert.deepEqual(ops, [['eq', 'moderation_status', 'active'], ['eq', 'availability_status', 'available'], ['eq', 'category', 'hotel'], ['range', 12, 23]]);
+  // All: only the side's categories.
   calls.length = 0;
-  await hh.feedFetcher(client, 'U1', true, 'all', '')(0, 12);
-  assert.deepEqual(calls[0].filter(([op]) => op === 'eq'), [['eq', 'host_id', 'U1']]);
-  assert.deepEqual(await hh.feedFetcher(client, 'U1', false, 'all', 'x')(12, 12), { data: [], hasMore: false }, 'a search has one page');
+  await hh.feedFetcher(client, 'U1', 'properties', 'all', '')(0, 12);
+  assert.deepEqual(calls[0].filter(([op]) => op === 'in').map(([, column, values]) => [column, values.slice().sort()]), [['category', ['office', 'property', 'shop']]]);
+  // The host's own: every category.
+  calls.length = 0;
+  await hh.feedFetcher(client, 'U1', 'mine', 'all', '')(0, 12);
+  assert.deepEqual(calls[0].filter(([op]) => op === 'eq' || op === 'in'), [['eq', 'host_id', 'U1']]);
+  assert.deepEqual(await hh.feedFetcher(client, 'U1', 'stays', 'all', 'x')(12, 12), { data: [], hasMore: false }, 'a search has one page');
 });
 
 test('the host rail reads only what "Needs your attention" uses from the host listings', () => {

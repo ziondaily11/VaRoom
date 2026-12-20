@@ -28,6 +28,7 @@ import MarketplaceMap from './MarketplaceMap';
 import MarketplaceCard from './MarketplaceCard';
 import CategoryStrip, { type CategoryTile } from './CategoryStrip';
 import MenuButton from '../shell/MenuButton';
+import { SwapIcon } from '../shell/SideIcon';
 import { MARKETPLACE_STYLES } from './marketplaceStyles';
 import { MAP_CARD_TARGET, useCardGrid } from './useCardGrid';
 import { useCardMoves } from './useCardMoves';
@@ -143,9 +144,6 @@ const ClearIcon = () => (
 );
 const FiltersIcon = () => (
   <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 6h10m4 0h2M4 12h4m4 0h8M4 18h12m4 0h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></svg>
-);
-const SwapIcon = () => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 8h14m-4-4 4 4-4 4M20 16H6m4-4-4 4 4 4" /></svg>
 );
 const LocateIcon = () => (
   <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="5" /><path d="M12 1v3.4M12 19.6V23M1 12h3.4M19.6 12H23" /></svg>

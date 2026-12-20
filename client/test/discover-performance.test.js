@@ -56,7 +56,7 @@ test('Host home asks for rows after the last loaded listing', async () => {
     },
   });
   const after = { id: 'L12', created_at: '2026-01-01T00:00:00+00:00', live_since: '2026-11-01T10:00:00+00:00' };
-  await hh.feedFetcher({ from: () => chain }, 'U1', false, 'all', '')(12, 12, after);
+  await hh.feedFetcher({ from: () => chain }, 'U1', 'stays', 'all', '')(12, 12, after);
   assert.ok(ops.some(([op, filter]) => op === 'or' && /^live_since\.lt\./.test(filter)));
   // An order on an embedded resource (the listing's photos) is not a row order.
   const rowOrdersOf = (list) => list.filter(([op, , options]) => op === 'order' && !(options && options.referencedTable));
@@ -69,12 +69,12 @@ test('Host home asks for rows after the last loaded listing', async () => {
   assert.ok(!ops.some(([op]) => op === 'range'));
 
   ops.length = 0;
-  await hh.feedFetcher({ from: () => chain }, 'U1', true, 'all', '')(12, 12, after);
+  await hh.feedFetcher({ from: () => chain }, 'U1', 'mine', 'all', '')(12, 12, after);
   assert.ok(ops.some(([op, filter]) => op === 'or' && /^created_at\.lt\./.test(filter)));
   assert.equal(rowOrdersOf(ops)[0][1], 'created_at', "the host's own listings: newest created first");
 
   ops.length = 0;
-  await hh.feedFetcher({ from: () => chain }, 'U1', false, 'all', 'kilimani')(0, 12, null);
+  await hh.feedFetcher({ from: () => chain }, 'U1', 'stays', 'all', 'kilimani')(0, 12, null);
   assert.ok(rowOrdersOf(ops).every(([, column]) => column === 'live_since' || column === 'id'), 'search: newest posted first too');
 });
 

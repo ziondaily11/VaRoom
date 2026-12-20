@@ -56,10 +56,16 @@ const ALL_PICKER_TILES = [...PICKER_TILES.stays, ...PICKER_TILES.properties];
 export type StripTile = Pick<PickerTile, 'value' | 'label' | 'image'>;
 
 /**
- * Client Home's and Host Home's picker: the same tiles in the same order,
- * with Property whole. Both homes filter their feed by category alone and
- * never drill down, so Buy and Rent are one Property tile here.
+ * Client Home's and Host Home's picker: the side's tiles, with Property
+ * whole. Both homes filter their feed by category alone and never drill down,
+ * so Buy and Rent are one Property tile here.
  */
+export const HOME_SIDE_TILES: Record<Side, StripTile[]> = {
+  stays: ['all', 'airbnb', 'hotel', 'venue'].map(categoryTile),
+  properties: ['all', 'property', 'office', 'shop'].map(categoryTile),
+};
+
+/** Host Home's My Listings: a host's own spaces, every category. */
 export const HOME_CATEGORY_TILES: StripTile[] = ['all', 'airbnb', 'hotel', 'venue', 'office', 'shop', 'property'].map(categoryTile);
 
 /** The tile a search is showing, or '' when it is not one of them (an old link to a bare category). */
