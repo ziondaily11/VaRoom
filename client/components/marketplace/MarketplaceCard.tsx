@@ -3,7 +3,7 @@ import { getSupabaseClient } from '../../lib/supabase/client';
 import { resolveStoredPhotoUrl, PHOTO_WIDTH } from '../resolveStoredPhotoUrl';
 import { loadPublicListingVideo, type ListingVideo } from '../../lib/media/listingVideo';
 import {
-  cardLocation, categoryLabel, categoryTone, formatPrice, normalizeListingTitle, propertyRooms, type MarketplaceListing,
+  cardFeatures, cardLocation, categoryLabel, categoryTone, formatPrice, normalizeListingTitle, type MarketplaceListing,
 } from '../../lib/marketplace/marketplace';
 import {
   ICON_BATH, ICON_BED, ICON_BOOKMARK_FILLED, ICON_BOOKMARK_OUTLINE, ICON_CHEVRON_LEFT, ICON_CHEVRON_RIGHT, ICON_PIN,
@@ -11,10 +11,12 @@ import {
 import { isMarkedStatus, statusLabel } from '../../lib/listings/listingAction';
 import { MarkedText, VerifiedListingMark } from '../ui/VerifiedMarks';
 import { orderedPhotos } from '../../lib/listings/photoOrder';
+import { amenityIcon } from '../../lib/marketplace/amenityIcons';
 
 // One Marketplace listing card: a full-bleed photo (or the listing's muted
 // looping video once the card is near the viewport), a category tag, and a
-// floating panel with the title, location, price and save button.
+// floating panel: the title, location and save button, a rule, then the price
+// with up to five features beside it (beds, baths, main amenities).
 
 // One observer for every card on the page.
 const nearViewCallbacks = new Map<Element, () => void>();
@@ -128,7 +130,7 @@ export default function MarketplaceCard({ listing, saved, token, onOpen, onSave,
   // A guest's saved card says when it is gone; any card shows a sale under offer.
   const flag = isMarkedStatus(listing.availability_status) ? statusLabel(listing.availability_status) : listing.under_offer ? 'Under offer' : null;
   const location = cardLocation(listing);
-  const rooms = propertyRooms(listing);
+  const features = cardFeatures(listing);
   const showVideo = Boolean(video && video.videoUrl && !videoFailed);
   const slideCount = photoUrls.length + (showVideo ? 1 : 0);
 
@@ -214,26 +216,6 @@ export default function MarketplaceCard({ listing, saved, token, onOpen, onSave,
               {distance && <span className="card-loc-distance">{distance}</span>}
             </div>
           )}
-          {(rooms.beds || rooms.baths != null) && (
-            <div className="card-rooms">
-              {rooms.beds && (
-                <span className="card-room" aria-label={/^\d+$/.test(rooms.beds) ? `${rooms.beds} bedrooms` : rooms.beds}>
-                  <span className="card-room-icon" aria-hidden="true" dangerouslySetInnerHTML={svg(ICON_BED)} />{rooms.beds}
-                </span>
-              )}
-              {rooms.baths != null && (
-                <span className="card-room" aria-label={`${rooms.baths} bathrooms`}>
-                  <span className="card-room-icon" aria-hidden="true" dangerouslySetInnerHTML={svg(ICON_BATH)} />{rooms.baths}
-                </span>
-              )}
-            </div>
-          )}
-          {price
-            ? (price.isSale
-              ? <div className="card-price">{`${price.isStarting ? 'From ' : ''}KSh ${price.amount.toLocaleString()}`}</div>
-              : <div className="card-price">{`KSh ${price.amount.toLocaleString()}`}<span>{`/${price.unit}`}</span></div>)
-            : <div className="card-price"><span>Price on request</span></div>}
-          {!owner && flag && <div className="card-flag">{flag}</div>}
         </div>
         {owner ? (
           <>
@@ -258,6 +240,28 @@ export default function MarketplaceCard({ listing, saved, token, onOpen, onSave,
           dangerouslySetInnerHTML={svg(saved ? ICON_BOOKMARK_FILLED : ICON_BOOKMARK_OUTLINE)}
         />
         )}
+        <div className="card-foot">
+          <div className="card-price-row">
+            {price
+              ? (price.isSale
+                ? <div className="card-price">{`${price.isStarting ? 'From ' : ''}KSh ${price.amount.toLocaleString()}`}</div>
+                : <div className="card-price">{`KSh ${price.amount.toLocaleString()}`}<span>{`/${price.unit}`}</span></div>)
+              : <div className="card-price"><span>Price on request</span></div>}
+            {features.length > 0 && (
+              // Those that do not fit beside the price drop out whole, from the end.
+              <div className="card-features">
+                {features.map((feature) => (
+                  <span key={feature.key} className="card-feature" role="img" aria-label={feature.label} title={feature.label}>
+                    <span className="card-feature-icon" aria-hidden="true"
+                      dangerouslySetInnerHTML={svg(feature.key === 'beds' ? ICON_BED : feature.key === 'baths' ? ICON_BATH : amenityIcon(feature.key))} />
+                    {feature.count}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+          {!owner && flag && <div className="card-flag">{flag}</div>}
+        </div>
       </div>
     </div>
   );

@@ -1,5 +1,5 @@
 import { AMENITY_ICON, HOTEL_AMENITY_ICON, ICON_AIRPLANE, ICON_GENERIC_AMENITY, VENUE_AMENITY_ICON } from '../booking/bookingIcons';
-import { OFFICE_SHOP_AMENITY_ICONS } from '../listWizard/amenities';
+import { OFFICE_SHOP_AMENITY_ICONS } from '../listWizard/officeShopIcons';
 
 // The Marketplace filter's amenities drawn with the line icons the listing
 // page and the listing wizard already use. Three hotel ones have none there.

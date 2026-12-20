@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { interestCovers, listingMatchesInterests, normalizeInterests } from '../clientInterests';
 import { pathFromQuery, type StepKey } from './drilldown';
 import {
-  areaOf, countAreas, detailFilter, filterChips, filterQuery, filtersFromQuery, hasFilters, priceColumn, type AreaCount, type FilterPart, type MarketplaceFilters,
+  amenityChoices, areaOf, countAreas, detailFilter, filterChips, filterQuery, filtersFromQuery, hasFilters, priceColumn, type AreaCount, type FilterPart, type MarketplaceFilters,
 } from './filters';
 import { postedAt } from '../discover/feedCursor';
 import { boundingBox, listingPoint, nearestFirst, NEAR_SCAN_LIMIT, type ViewerPoint } from './nearMe';
@@ -233,6 +233,25 @@ export function propertyRooms(listing: MarketplaceListing): { beds: string | nul
   const beds = count ? count[1] : /^(studio|bedsitter)$/i.test(type) ? type : null;
   const baths = d.bathrooms != null && Number(d.bathrooms) > 0 ? Number(d.bathrooms) : null;
   return { beds, baths };
+}
+
+/** One thing a card shows beside its price: beds or baths (with the count), or an amenity. */
+export interface CardFeature { key: string; label: string; count?: string }
+
+/**
+ * The five a card shows beside its price: its beds and baths where it has
+ * them, then its main amenities (the custom filter's list for the category,
+ * in that order). Read from the details row the card already has.
+ */
+export function cardFeatures(listing: MarketplaceListing, limit = 5): CardFeature[] {
+  const { beds, baths } = propertyRooms(listing);
+  const features: CardFeature[] = [];
+  if (beds) features.push({ key: 'beds', count: beds, label: !/^\d+$/.test(beds) ? beds : beds === '1' ? '1 bedroom' : `${beds} bedrooms` });
+  if (baths != null) features.push({ key: 'baths', count: String(baths), label: baths === 1 ? '1 bathroom' : `${baths} bathrooms` });
+  const amenities = first(listing.listing_booking_details)?.amenities;
+  const has = new Set(Array.isArray(amenities) ? amenities : []);
+  amenityChoices(listing.category || 'all').forEach(([key, label]) => { if (has.has(key)) features.push({ key, label }); });
+  return features.slice(0, limit);
 }
 
 export type CategoryTone = 'green' | 'amber' | 'violet' | 'blue' | 'rose' | 'teal';

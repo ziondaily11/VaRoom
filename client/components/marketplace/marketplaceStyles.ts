@@ -74,7 +74,8 @@ export const MARKETPLACE_STYLES = `
     display:flex; align-items:center; justify-content:center; background:var(--soft); color:var(--muted);
     animation:mkt-fade var(--motion-micro,150ms) var(--ease-out,ease) both;
   }
-  @media (hover:none), (max-width:1040px){ .marketplace-page .mkt-search-key{ display:none; } }
+  /* No shortcut on touch screens and narrow laptops, so the words get its room. */
+  @media (hover:none), (max-width:1040px){ .marketplace-page .mkt-search-key{ display:none; } .marketplace-page .mkt-search input{ padding-right:40px; } }
 
   /* The list under the box: the search itself, places, hosts, areas, recent searches. */
   .marketplace-page .mkt-suggest{
