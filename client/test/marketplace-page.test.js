@@ -334,9 +334,10 @@ test('listing videos: one request per listing, kept under the 5-minute URL lifet
 
 test('page: wording; the shared shell sidebar; the shared shell sidebar; the hidden filters are gone; legacy file retired', () => {
   const page = read('components', 'marketplace', 'MarketplacePage.tsx');
-  for (const text of ['Search by area, city or name', 'Listings could not load', '<title>{`${SIDES[side].label} · VaRoom`}</title>']) {
+  for (const text of ['Listings could not load', '<title>{`${SIDES[side].label} · VaRoom`}</title>']) {
     assert.ok(page.includes(text), text);
   }
+  assert.ok(read('components', 'marketplace', 'SearchBox.tsx').includes('Search by area, city or name'));
   assert.match(page, /router\.push\(userId \? target : loginUrl\(target\)\)/, 'visitors sign in first, then return to the listing (with its trail)');
   assert.match(page, /<div className="mkt-heading">\s*<MenuButton \/>/, 'phones: the hamburger opens the sidebar');
   assert.match(page, /<h1>\{SIDES\[side\]\.label\}<\/h1>/, 'the page is titled Stays or Properties');
@@ -352,7 +353,7 @@ test('page: wording; the shared shell sidebar; the shared shell sidebar; the hid
   assert.equal(fs.existsSync(path.join(root, 'public', 'js', 'skeleton-loader.js')), false, 'retired with Host Home (nothing called it)');
 });
 
-test('upgrade: one debounced search, removable summary, return to the same place, visitors can sign in', () => {
+test('upgrade: one search box, removable summary, return to the same place, visitors can sign in', () => {
   const mk = loadTs(path.join(root, 'lib', 'marketplace', 'marketplace.ts'));
   assert.deepEqual(mk.searchSummary({ q: ' Kilimani ', category: 'hotel', guests: '4' }).map((part) => part.label), ['“Kilimani”', '4+ guests'], 'the category is the breadcrumb');
   assert.deepEqual(mk.searchSummary({ side: 'stays', q: '', category: 'all', guests: '' }), []);
@@ -367,11 +368,10 @@ test('upgrade: one debounced search, removable summary, return to the same place
   const page = read('components', 'marketplace', 'MarketplacePage.tsx');
   // One search for every width. The page's box and the map's are never both
   // on screen, and both are the same draft, so there is no second search.
-  const boxes = page.match(/<input\b[\s\S]*?\/>/g) || [];
+  const boxes = page.match(/<SearchBox\b[\s\S]*?\/>/g) || [];
   assert.equal(boxes.length, 2, 'the page box and the map box, and no others');
   boxes.forEach((box) => assert.match(box, /value=\{draft\}/, 'one search box for every width'));
-  assert.match(page, /window\.setTimeout\(\(\) => runSearch\(\{ \.\.\.search, q \}\), SEARCH_DELAY_MS\)/);
-  assert.match(page, /aria-label="Clear search"/);
+  assert.match(read('components', 'marketplace', 'SearchBox.tsx'), /aria-label="Clear search"/);
   assert.match(page, /if \(left\) setListScroll\(left, at, scrollTopRef\.current\);/);
   assert.match(page, /<Link href=\{loginUrl\(sidePath\)\} className="pill-btn">Log in<\/Link>/);
   assert.match(page, /label="Property categories"/);

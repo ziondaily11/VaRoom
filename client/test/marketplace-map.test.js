@@ -147,8 +147,8 @@ test('the map is the way in, the breadcrumb the way out, and the page keeps one 
   assert.match(page, /<button type="button" onClick=\{closeMap\}>\{SIDES\[side\]\.label\}<\/button>/);
   assert.match(page, /<span aria-current="page">Map<\/span>/);
   // One search box, moved onto the map rather than copied there.
-  assert.match(page, /\{!mapOpen && \(\s*<form className="mkt-search"/);
-  assert.match(page, /className="mkt-search is-on-map"/);
+  assert.match(page, /\{!mapOpen && \(\s*<SearchBox id="q-dest"/);
+  assert.match(page, /<SearchBox id="q-map" className="is-on-map"/);
   assert.match(page, /className="mkt-map-find"/);
   assert.equal(page.match(/value=\{draft\}/g).length, 2, 'both are the same draft, not two searches');
 });

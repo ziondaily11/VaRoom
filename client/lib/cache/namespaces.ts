@@ -20,6 +20,9 @@ export const CACHE_NAMESPACES = {
   // localStorage, per account: the Marketplace side used last (lib/marketplace/sides.ts).
   // Only "stays" or "properties", so it is kept after sign-out.
   marketplaceSide: 'varoom:marketplace-side:v1:',
+  // localStorage, per account: the last few Stays / Properties searches
+  // (lib/marketplace/recentSearches.ts). Private, so cleared at sign-out.
+  marketplaceRecent: 'varoom:marketplace-recent:v1:',
   // VaRoomDataCache stores "account:<id>:..." keys URL-encoded.
   dataCacheAccount: 'varoom:data-cache:v1:' + encodeURIComponent('account:'),
 } as const;

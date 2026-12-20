@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { interestCovers, listingMatchesInterests, normalizeInterests } from '../clientInterests';
 import { pathFromQuery, type StepKey } from './drilldown';
 import {
-  countAreas, detailFilter, filterChips, filterQuery, filtersFromQuery, hasFilters, priceColumn, type AreaCount, type FilterPart, type MarketplaceFilters,
+  areaOf, countAreas, detailFilter, filterChips, filterQuery, filtersFromQuery, hasFilters, priceColumn, type AreaCount, type FilterPart, type MarketplaceFilters,
 } from './filters';
 import { postedAt } from '../discover/feedCursor';
 import { boundingBox, listingPoint, nearestFirst, NEAR_SCAN_LIMIT, type ViewerPoint } from './nearMe';
@@ -589,6 +589,58 @@ export function fetchAreaCounts(client: SupabaseClient, search: MarketplaceSearc
   read.catch(() => areaReads.delete(key));
   areaReads.set(key, { rows: read, at: now.getTime() });
   if (areaReads.size > 20) areaReads.delete(areaReads.keys().next().value as string);
+  return read;
+}
+
+// ---------- The search box's suggestions ----------
+
+export interface PlaceSuggestion { id: string; title: string; category: string | null; location: string }
+export interface HostSuggestion { id: string; name: string; username: string | null; avatarUrl: string | null; verified: boolean; area: string }
+export interface Suggestions { places: PlaceSuggestion[]; hosts: HostSuggestion[]; areas: AreaCount[] }
+
+const SUGGEST_TTL_MS = 60 * 1000;
+const suggestReads = new Map<string, { read: Promise<Suggestions>; at: number }>();
+
+/**
+ * What the search box offers for a few words, within the search being shown
+ * (its side, category, trail and filters, so Enter finds the same places):
+ * places whose name or area matches, the hosts of online places whose name
+ * matches, and the areas from the custom filter's list. Light reads through
+ * the cards' own query; kept a minute, and a read in flight is shared.
+ */
+export function fetchSuggestions(client: SupabaseClient, search: MarketplaceSearch, words: string, now: Date = new Date()): Promise<Suggestions> {
+  const term = searchTerm(words);
+  if (!term) return Promise.resolve({ places: [], hosts: [], areas: [] });
+  const base: MarketplaceSearch = { ...search, q: '' };
+  const key = JSON.stringify([...searchParts(base), term.toLowerCase()]);
+  const held = suggestReads.get(key);
+  if (held && now.getTime() - held.at < SUGGEST_TTL_MS) return held.read;
+  const places = listingRowsFrom(client, { ...base, q: term }, 5, now, null).rowsFrom(0, 5, null, false, 'id,title,location_text,category,listing_booking_details(listing_id)');
+  const hosts = listingRowsFrom(client, base, 12, now, null)
+    .rowsFrom(0, 12, null, false, 'id,location_text,host_id,host:profiles!listings_host_id_fkey!inner(full_name,username,avatar_url,verified),listing_booking_details(listing_id)')
+    .or(`full_name.ilike.%${term}%,username.ilike.%${term}%`, { referencedTable: 'host' });
+  const read = Promise.all([places, hosts, fetchAreaCounts(client, base, now)]).then(([placeRows, hostRows, areas]) => {
+    if (placeRows.error) throw placeRows.error;
+    if (hostRows.error) throw hostRows.error;
+    type HostRow = { location_text: string | null; host_id: string; host: { full_name: string | null; username: string | null; avatar_url: string | null; verified: boolean | null } | null };
+    const byHost = new Map<string, HostSuggestion>();
+    ((hostRows.data || []) as unknown as HostRow[]).forEach(({ host_id: id, host, location_text: location }) => {
+      if (host && !byHost.has(id)) {
+        byHost.set(id, { id, name: host.full_name || host.username || 'Host', username: host.username, avatarUrl: host.avatar_url, verified: host.verified === true, area: areaOf(location) });
+      }
+    });
+    const lower = term.toLowerCase();
+    return {
+      places: ((placeRows.data || []) as unknown as Array<{ id: string; title: string | null; category: string | null; location_text: string | null }>)
+        .map((row) => ({ id: row.id, title: row.title || 'Untitled place', category: row.category, location: (row.location_text || '').trim() })),
+      hosts: Array.from(byHost.values()).slice(0, 3),
+      areas: areas.filter((entry) => entry.area.toLowerCase().includes(lower)).slice(0, 4),
+    };
+  });
+  // A failed read is not remembered, so the next keystroke tries afresh.
+  read.catch(() => suggestReads.delete(key));
+  suggestReads.set(key, { read, at: now.getTime() });
+  if (suggestReads.size > 30) suggestReads.delete(suggestReads.keys().next().value as string);
   return read;
 }
 
