@@ -5,11 +5,12 @@ import { useRouter } from 'next/router';
 import { useAuth } from '../lib/auth/AuthProvider';
 import { accountRole } from '../lib/types/profile';
 import { CATEGORY_LABELS } from '../lib/marketplace/marketplace';
+import { marketplaceHref } from '../lib/marketplace/drilldown';
 import { NOT_FOUND_STYLES } from '../components/notFound/notFoundStyles';
 
 // The not-found page: any unknown address, and a profile address that is not
 // a usable username (/[username], /host/[hostId]). It offers the way home,
-// the way back, a search into the Marketplace and its real categories.
+// the way back, a search into Stays or Properties, and their real categories.
 // It always renders light (its drawing is light), and keeps its styles inside
 // .not-found-page so nothing else on the site changes while it is open.
 
@@ -88,7 +89,7 @@ export default function Custom404() {
   function submitSearch(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const query = search.trim();
-    // /properties is the listing wizard; searching is the marketplace's job.
+    // /marketplace opens the guest's own side.
     router.push(query ? `/marketplace?q=${encodeURIComponent(query)}` : '/marketplace');
   }
 
@@ -124,7 +125,7 @@ export default function Custom404() {
           <NeighborhoodIllustration />
           <nav className="nf-categories" aria-label="Browse categories">
             {categories.map((category) => (
-              <Link className="nf-category" href={`/marketplace?category=${category.key}`} key={category.key}>
+              <Link className="nf-category" href={marketplaceHref(category.key, [])} key={category.key}>
                 {category.label}
               </Link>
             ))}

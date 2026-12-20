@@ -49,7 +49,7 @@ test('only an empty shelf says VaRoom is still being built, never a search that 
 });
 
 test('the build state is Elie working, and one switch turns every one of them off', () => {
-  const page = read('pages', 'marketplace.tsx');
+  const page = read('components', 'marketplace', 'MarketplacePage.tsx');
   // Shown only for the building cases, and never over a "nothing nearby" result.
   assert.match(page, /empty\.building && !near && isBuilding\(\)/);
   assert.match(page, /<BuildState title=\{empty\.title\} text=\{empty\.text\}>/);
@@ -68,7 +68,7 @@ test('the build state is Elie working, and one switch turns every one of them of
   // One flag, in one file, turns the treatment off everywhere at launch.
   assert.equal(typeof dev.DEV_STATUS.building, 'boolean');
   assert.match(component, /export const isBuilding = \(\): boolean => DEV_STATUS\.building;/);
-  const users = ['pages/marketplace.tsx'];
+  const users = ['components/marketplace/MarketplacePage.tsx'];
   users.forEach((file) => assert.match(read(...file.split('/')), /isBuilding\(\)/, `${file} honours the switch`));
 });
 

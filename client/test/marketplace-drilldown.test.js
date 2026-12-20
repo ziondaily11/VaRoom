@@ -37,8 +37,8 @@ test('the path is read from the address in order and stops at the first missing 
   assert.deepEqual(plain(drill.pathFromQuery('property', read({ purpose: 'buy', type: 'castle', beds: '3' }))), ['buy']);
   assert.deepEqual(plain(drill.pathFromQuery('office', read({ subtype: 'private_office' }))), ['private_office']);
   assert.deepEqual(plain(drill.pathFromQuery('hotel', read({ purpose: 'buy' }))), []);
-  assert.deepEqual(plain(mkt.searchFromQuery({ category: 'property', purpose: 'Rent', type: 'house' })),
-    { q: '', category: 'property', guests: '', path: ['rent', 'house'] });
+  assert.deepEqual(plain(mkt.searchFromQuery({ category: 'property', purpose: 'Rent', type: 'house' }, 'properties')),
+    { side: 'properties', q: '', category: 'property', guests: '', path: ['rent', 'house'] });
 });
 
 test('the tab row: the next step, then the last step once all are chosen; choosing drops the steps after', () => {
@@ -86,18 +86,22 @@ test('each step is its own cached page and list', () => {
   assert.equal(mkt.getListScroll({ ...base, path: ['buy'] }, 2, 1000), 300);
 });
 
-test('breadcrumb: Marketplace › category › each step, every part linking back with the search words kept', () => {
+test('breadcrumb: the side › category › each step, every part linking back with the search words kept', () => {
   const trail = drill.crumbs('property', 'Property', ['buy', 'apartment', '3'], { q: 'Kilimani' });
-  assert.deepEqual(trail.map((crumb) => crumb.label), ['Marketplace', 'Property', 'Buy', 'Apartment', '3 bedrooms']);
+  assert.deepEqual(trail.map((crumb) => crumb.label), ['Properties', 'Property', 'Buy', 'Apartment', '3 bedrooms']);
   assert.deepEqual(trail.map((crumb) => crumb.href), [
-    '/marketplace?q=Kilimani',
-    '/marketplace?q=Kilimani&category=property',
-    '/marketplace?q=Kilimani&category=property&purpose=buy',
-    '/marketplace?q=Kilimani&category=property&purpose=buy&type=apartment',
-    '/marketplace?q=Kilimani&category=property&purpose=buy&type=apartment&beds=3',
+    '/properties?q=Kilimani',
+    '/properties?q=Kilimani&category=property',
+    '/properties?q=Kilimani&category=property&purpose=buy',
+    '/properties?q=Kilimani&category=property&purpose=buy&type=apartment',
+    '/properties?q=Kilimani&category=property&purpose=buy&type=apartment&beds=3',
   ]);
   assert.deepEqual(plain(drill.crumbs('all', 'All', [])), []);
-  assert.deepEqual(drill.crumbs('office', 'Offices', ['private_office']).map((crumb) => crumb.label), ['Marketplace', 'Offices', 'Private office']);
+  assert.deepEqual(drill.crumbs('office', 'Offices', ['private_office']).map((crumb) => crumb.label), ['Properties', 'Offices', 'Private office']);
+  assert.deepEqual(drill.crumbs('hotel', 'Hotels', []).map((crumb) => [crumb.label, crumb.href]), [['Stays', '/stays'], ['Hotels', '/stays?category=hotel']]);
+  // All has no side of its own: given one it is that side's page, else /marketplace (the guest's own side).
+  assert.equal(drill.marketplaceHref('all', [], { q: 'Kilimani' }, 'stays'), '/stays?q=Kilimani');
+  assert.equal(drill.marketplaceHref('all', []), '/marketplace');
   assert.deepEqual(mkt.searchSummary({ q: '', category: 'property', guests: '', path: ['buy'] }), [], 'the category and steps are the breadcrumb, not chips');
   assert.equal(mkt.emptyMessage({ q: '', category: 'property', guests: '', path: ['buy', 'villa'] }).title, 'No places here yet');
 });
@@ -113,11 +117,11 @@ test('the trail to a listing page keeps only known values', () => {
 });
 
 test('wiring: the step tabs and breadcrumb on the Marketplace, the trail on the listing page, the wizard and server field', () => {
-  const page = read('pages', 'marketplace.tsx');
+  const page = read('components', 'marketplace', 'MarketplacePage.tsx');
   assert.match(page, /currentStep\(active\.category, path\)/);
   assert.match(page, /<TrailNav crumbs=\{trail\} onBack=\{backTo\} \/>/);
   assert.match(page, /const go = step \? router\.push : router\.replace;/, 'a step is a history entry, typing is not');
-  assert.match(page, /encodeTrail\(search\.category, searchPath\(search\)\)/);
+  assert.match(page, /encodeTrail\(search\.category, searchPath\(search\)\) \|\| search\.side/, 'from All the trail is the side');
   const booking = read('pages', 'booking.tsx');
   assert.match(booking, /decodeTrail\(router\.query\.trail/);
   assert.match(booking, /<TrailNav crumbs=\{trail\} current=\{listing\.title\} \/>/);

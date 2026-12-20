@@ -100,7 +100,7 @@ test('listings use the Marketplace card: about 280px wide, one full-width card p
   assert.match(styles, /\$\{listingCardStyles\('\.marketplace-page'\)\}/);
   assert.doesNotMatch(styles, /\.marketplace-page \.card-body\{/, 'card rules live in components/listings/listingCardStyles.ts');
   for (const selector of ['.x .card{', '.x .card-body{', '.x .card-save{', '.x .card-slides{', '.x .grid[data-cols]{']) assert.ok(cardStyles.includes(selector), selector);
-  assert.match(read('pages', 'marketplace.tsx'), /const saved = useSavedListingIds\(userId\);/);
+  assert.match(read('components', 'marketplace', 'MarketplacePage.tsx'), /const saved = useSavedListingIds\(userId\);/);
 });
 
 test('routes: /<username> is the profile, /host/<id> shows it too, /u/<username> redirects; old components are gone', () => {

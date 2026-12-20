@@ -27,7 +27,7 @@ test('the categories are the Marketplace categories, filtered by category; none 
   const { CATEGORY_LABELS } = loadTs(path.join(root, 'lib', 'marketplace', 'marketplace.ts'));
   assert.ok(Object.keys(CATEGORY_LABELS).length >= 5);
   assert.match(page, /Object\.entries\(CATEGORY_LABELS\)/);
-  assert.match(page, /href=\{`\/marketplace\?category=\$\{category\.key\}`\}/);
+  assert.match(page, /href=\{marketplaceHref\(category\.key, \[\]\)\}/, 'each category on its own side');
   assert.doesNotMatch(page, /Vacation Rentals|Studios|Retail|category active/);
 });
 

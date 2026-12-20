@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { PHOTO_WIDTH, resolveStoredPhotoUrl } from '../../components/resolveStoredPhotoUrl';
 import { formatPrice, normalizeListingTitle } from '../marketplace/marketplace';
 import type { BookingDetails } from '../marketplace/marketplace';
+import { marketplaceHref } from '../marketplace/drilldown';
 
 // The landing page's "spaces" section: one card per niche, filled with the
 // newest published listing of that niche, then a few more of that niche's
@@ -164,7 +165,7 @@ export function toFeaturedSpace(
   photoUrl: string | null = row ? cardPhotoUrl(row, client) : null,
   slot: SpaceNicheId = niche.id,
 ): FeaturedSpace {
-  const fallbackHref = `/marketplace?category=${niche.marketplaceCategory}`;
+  const fallbackHref = marketplaceHref(niche.marketplaceCategory, []);
   if (!row) return { slot, niche: niche.id, label: niche.label, listing: null, href: fallbackHref };
   return { slot, niche: niche.id, label: niche.label, listing: toSpaceListing(row, photoUrl), href: listingHref(row) };
 }

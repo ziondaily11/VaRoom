@@ -498,9 +498,10 @@ app.get(['/bookings', '/bookings.html', '/legacy-pages/bookings.html'], (req, re
   return res.status(redirect.status).send(redirect.message);
 });
 
-// The listing wizard is a native frontend page at /list and /properties (the
-// query is kept: drafts, edits and Paystack returns carry their state in it).
-[['/list', ['/list', '/list.html', '/legacy-pages/list.html']], ['/properties', ['/properties', '/properties.html']]].forEach(([destinationPath, paths]) => {
+// The listing wizard is a native frontend page at /list (the query is kept:
+// drafts, edits and Paystack returns carry their state in it). /properties is
+// the Properties page now, which sends the wizard's old links on to /list.
+[['/list', ['/list', '/list.html', '/legacy-pages/list.html', '/properties.html']], ['/properties', ['/properties']]].forEach(([destinationPath, paths]) => {
   app.get(paths, (req, res) => {
     const redirect = resolveFrontendRouteRedirect({
       frontendBaseUrl: process.env.PUBLIC_BASE_URL || process.env.CLIENT_BASE_URL,

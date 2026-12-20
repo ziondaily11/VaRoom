@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const path = require('node:path');
 const { loadTs } = require('./helpers/loadTs');
 
@@ -8,6 +9,7 @@ const { loadTs } = require('./helpers/loadTs');
 // side opens when the link names none.
 
 const root = path.join(__dirname, '..');
+const read = (...parts) => fs.readFileSync(path.join(root, ...parts), 'utf8');
 
 function storage(initial = {}) {
   const values = new Map(Object.entries(initial));
@@ -95,4 +97,44 @@ test('the side that opens: the side used last, then the host\'s niche or the cli
   assert.equal(start(null, host(null)), 'stays');
   assert.equal(start(null, null), 'stays');
   assert.equal(sides.DEFAULT_SIDE, 'stays');
+});
+
+test('two pages, one component; /marketplace sends people to their side', () => {
+  assert.match(read('pages', 'stays.tsx'), /<MarketplacePage side="stays" \/>/);
+  assert.match(read('pages', 'properties.tsx'), /<MarketplacePage side="properties" \/>/);
+  assert.doesNotMatch(read('pages', 'properties.tsx'), /from '\.\/list'/, '/properties is no longer the listing form');
+  const resolver = read('pages', 'marketplace.tsx');
+  assert.match(resolver, /const known = sideOfQuery\(router\.query\) \|\| rememberedSide\(user\?\.id \|\| null\);/, 'the link, then the side used last');
+  assert.match(resolver, /if \(!known && status === 'signed-in' && !profileLoaded\(profile\) && !profileError\) return;/, 'a guess waits for the real profile');
+  assert.match(resolver, /void router\.replace\(\{ pathname: SIDES\[side\]\.path, query: router\.query \}\);/, 'the rest of the link is kept');
+  const page = read('components', 'marketplace', 'MarketplacePage.tsx');
+  assert.match(page, /if \(elsewhere\) void router\.replace\(\{ pathname: SIDES\[elsewhere\]\.path, query: router\.query \}\);/, '/stays?category=office moves to Properties');
+  assert.equal((page.match(/pathname: sidePath/g) || []).length, 3, 'every address change stays on the side');
+  assert.doesNotMatch(page, /'\/marketplace'/);
+  // The switch: in the visitors' bar, and beside the title on phones only.
+  assert.match(page, /<Link href=\{SIDES\[other\]\.path\} className="pill-btn mkt-side-switch">/);
+  const styles = read('components', 'marketplace', 'marketplaceStyles.ts');
+  assert.match(styles, /\.marketplace-page \.mkt-heading \.mkt-side-switch\{ display:none;/);
+  assert.match(styles, /@media \(max-width:860px\)\{[\s\S]*?\.mkt-heading \.mkt-side-switch\{ display:inline-flex;[\s\S]*?\.mkt-visitor \.mkt-side-switch\{ display:none; \}/);
+});
+
+test('both sides share the account shell and are public; the old form links reach the form', () => {
+  const layout = loadTs(path.join(root, 'lib', 'accountRoleLayout.ts'));
+  for (const route of ['/stays', '/properties']) {
+    assert.equal(layout.getAccountLayout(route, route, 'client'), 'client', `${route} for clients`);
+    assert.equal(layout.getAccountLayout(route, route, 'host'), 'host');
+    assert.equal(layout.usesIconRail(route, route), true);
+  }
+  assert.equal(layout.getAccountLayout('/list', '/list', 'client'), 'none', 'the form is still host-only');
+  const startPage = loadTs(path.join(root, 'lib', 'navigation', 'startPage.ts'));
+  for (const page of ['/stays', '/properties', '/marketplace']) assert.equal(startPage.isHostStartPage(page), true, page);
+  const links = read('lib', 'navigation', 'appLinks.ts');
+  assert.equal((links.match(/'\/stays',\s*'\/properties',/g) || []).length, 2, 'internal in both shells');
+  assert.match(read('components', 'auth', 'LazyGoogleOneTap.tsx'), /'\/stays', '\/properties'/);
+  const config = read('next.config.js');
+  assert.match(config, /\['edit', 'draft', 'payment', 'subscription', 'reference', 'trxref'\]\.map\(\(key\) => \(\{\s*source: '\/properties',\s*has: \[\{ type: 'query', key \}\],\s*destination: '\/list',\s*permanent: false,/);
+  assert.match(read('vercel.json'), /"source": "\/properties\.html", "destination": "\/list"/);
+  const client = read('components', 'shell', 'ClientSidebar.tsx');
+  assert.match(client, /\{SIDE_KEYS\.map\(\(side\) => \(/);
+  assert.doesNotMatch(client, /Marketplace/);
 });

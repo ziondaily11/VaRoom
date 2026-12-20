@@ -46,9 +46,10 @@ test('a card shows the title, the host summary, the price and opens the listing'
   assert.equal(card.listing.photoUrl, '/api/photos/listing-photos/photos/production/listing-photos/a.jpg?w=800');
 });
 
-test('a niche with no listing links to its marketplace filter', () => {
+test('a niche with no listing links to its category, on its own side', () => {
   const niche = spaces.SPACE_NICHES.find((n) => n.id === 'office');
-  assert.deepEqual(spaces.toFeaturedSpace(niche, null), { slot: 'office', niche: 'office', label: 'Offices & Shops', listing: null, href: '/marketplace?category=office' });
+  assert.deepEqual(spaces.toFeaturedSpace(niche, null), { slot: 'office', niche: 'office', label: 'Offices & Shops', listing: null, href: '/properties?category=office' });
+  assert.equal(spaces.toFeaturedSpace(spaces.SPACE_NICHES.find((n) => n.id === 'airbnb'), null).href, '/stays?category=airbnb');
 });
 
 test('picks the newest titled listing whose photo loads', async () => {

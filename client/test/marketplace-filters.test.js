@@ -43,8 +43,8 @@ test('the address: only what the category offers survives, areas read as one nam
 });
 
 test('a search without filters keeps its old shape; with them it carries them', () => {
-  assert.deepEqual(plain(mkt.searchFromQuery({ category: 'property', purpose: 'rent' })), { q: '', category: 'property', guests: '', path: ['rent'] });
-  const search = mkt.searchFromQuery({ category: 'property', purpose: 'rent', amenities: 'gym' });
+  assert.deepEqual(plain(mkt.searchFromQuery({ category: 'property', purpose: 'rent' }, 'properties')), { side: 'properties', q: '', category: 'property', guests: '', path: ['rent'] });
+  const search = mkt.searchFromQuery({ category: 'property', purpose: 'rent', amenities: 'gym' }, 'properties');
   assert.deepEqual(plain(search.filters.amenities), ['gym']);
 });
 
@@ -163,9 +163,9 @@ test('the summary line: one removable chip per filter; nothing found says so', (
 });
 
 test('wiring: the Filters button opens the panel in the rail’s place; a card is featured; only one map read', () => {
-  const page = read('pages', 'marketplace.tsx');
+  const page = read('components', 'marketplace', 'MarketplacePage.tsx');
   assert.match(page, /const filtersOpen = router\.isReady && router\.query\.filters === '1' && !mapOpen;/);
-  assert.match(page, /const FilterPanel = dynamic\(\(\) => import\('\.\.\/components\/marketplace\/FilterPanel'\), \{ ssr: false \}\);/, 'loaded when first opened');
+  assert.match(page, /const FilterPanel = dynamic\(\(\) => import\('\.\/FilterPanel'\), \{ ssr: false \}\);/, 'loaded when first opened');
   assert.match(page, /maxColumns: filtersOpen \? 2 : undefined/);
   assert.match(page, /onOpen=\{showFeatured \? \(\) => feature\(listing\) : openListing\}/);
   assert.match(page, /if \(panel \?\? router\.query\.filters === '1'\) query\.filters = '1';/, 'a filter change keeps the panel open');

@@ -28,10 +28,33 @@ function fakeClient(result) {
   return { calls, from(table) { calls.push(['from', table]); return builder; } };
 }
 
-test('the search starts from the URL; unknown categories fall back to all', () => {
-  assert.deepEqual(JSON.parse(JSON.stringify(mkt.searchFromQuery({ q: 'Kilimani', category: 'Hotel', guests: '4' }))), { q: 'Kilimani', category: 'hotel', guests: '4', path: [] });
-  assert.equal(mkt.searchFromQuery({ category: 'castles' }).category, 'all');
-  assert.equal(mkt.searchFromQuery({}).q, '');
+test('the search starts from the URL; unknown categories, and the other side\'s, fall back to all', () => {
+  assert.deepEqual(JSON.parse(JSON.stringify(mkt.searchFromQuery({ q: 'Kilimani', category: 'Hotel', guests: '4' }, 'stays'))), { side: 'stays', q: 'Kilimani', category: 'hotel', guests: '4', path: [] });
+  assert.equal(mkt.searchFromQuery({ category: 'castles' }, 'stays').category, 'all');
+  assert.equal(mkt.searchFromQuery({ category: 'hotel' }, 'properties').category, 'all', 'the page moves such a link to its own side first');
+  assert.equal(mkt.searchFromQuery({}, 'stays').q, '');
+  assert.equal(mkt.sideOfQuery({ category: 'Hotel' }), 'stays');
+  assert.equal(mkt.sideOfQuery({ category: 'officeshop' }), 'properties');
+  assert.equal(mkt.sideOfQuery({ category: 'castles' }), null);
+  assert.equal(mkt.sideOfQuery({}), null);
+});
+
+test('All is the side\'s categories only, and the cache keeps the sides apart', async () => {
+  for (const [side, categories] of [['stays', ['airbnb', 'hotel', 'venue']], ['properties', ['office', 'shop', 'property']]]) {
+    const client = fakeClient({ data: [], error: null, count: 0 });
+    await mkt.fetchListingPage(client, { side, q: '', category: 'all', guests: '' }, 1, 9);
+    assert.deepEqual(JSON.parse(JSON.stringify(client.calls.find((c) => c[0] === 'in' && c[1] === 'category'))), ['in', 'category', categories]);
+  }
+  const named = fakeClient({ data: [], error: null, count: 0 });
+  await mkt.fetchListingPage(named, { side: 'stays', q: '', category: 'hotel', guests: '' }, 1, 9);
+  assert.ok(!named.calls.some((c) => c[0] === 'in' && c[1] === 'category'), 'a category is one eq, as before');
+  const parts = (side) => JSON.stringify(mkt.searchParts({ side, q: '', category: 'all', guests: '', path: [] }));
+  assert.notEqual(parts('stays'), parts('properties'));
+  // The empty state's way across: one count of the other side, same words, no rows.
+  const other = fakeClient({ data: null, error: null, count: 3 });
+  assert.equal(await mkt.countOnOtherSide(other, { side: 'stays', q: 'Kilimani', category: 'hotel', guests: '2', path: [] }), 3);
+  assert.deepEqual(JSON.parse(JSON.stringify(other.calls.find((c) => c[0] === 'in' && c[1] === 'category'))), ['in', 'category', ['office', 'shop', 'property']]);
+  assert.deepEqual(JSON.parse(JSON.stringify(other.calls.find((c) => c[0] === 'select'))), ['select', 'id', { count: 'exact', head: true }]);
 });
 
 test('only publicly listed spaces: active, available, online; search and category filter the query', async () => {
@@ -55,7 +78,7 @@ test('only publicly listed spaces: active, available, online; search and categor
 test('guests from a link narrow the listings themselves, so the pager counts what it shows', async () => {
   const rows = [listing({ id: 'b', listing_booking_details: [{ max_guests: 6 }] }), listing({ id: 'c', listing_booking_details: [{}] })];
   const client = fakeClient({ data: rows, error: null, count: 2 });
-  const page = await mkt.fetchListingPage(client, { q: '', category: 'all', guests: '4' }, 1, 9);
+  const page = await mkt.fetchListingPage(client, { side: 'stays', q: '', category: 'all', guests: '4' }, 1, 9);
 
   // The details are joined, or the filter would narrow only the details
   // inside each row and leave the listings and the count untouched.
@@ -68,12 +91,12 @@ test('guests from a link narrow the listings themselves, so the pager counts wha
 
   assert.deepEqual(page.listings.map((l) => l.id), ['b', 'c'], 'the rows are the server\'s, not filtered again here');
   assert.equal(page.total, 2, 'the count comes from the same filtered query');
-  await assert.rejects(mkt.fetchListingPage(fakeClient({ data: null, error: { message: 'down' } }), { q: '', category: 'all', guests: '' }, 1, 9));
+  await assert.rejects(mkt.fetchListingPage(fakeClient({ data: null, error: { message: 'down' } }), { side: 'stays', q: '', category: 'all', guests: '' }, 1, 9));
 });
 
 test('without a guests filter the details are not joined, so listings without them still show', async () => {
   const client = fakeClient({ data: [listing()], error: null, count: 1 });
-  await mkt.fetchListingPage(client, { q: '', category: 'all', guests: '' }, 1, 9);
+  await mkt.fetchListingPage(client, { side: 'stays', q: '', category: 'all', guests: '' }, 1, 9);
   const select = client.calls.find((c) => c[0] === 'select');
   assert.doesNotMatch(select[1], /!inner/);
   assert.ok(!client.calls.some((c) => c[0] === 'or' && String(c[1]).includes('max_guests')));
@@ -82,14 +105,14 @@ test('without a guests filter the details are not joined, so listings without th
 test('a guests value that is not a usable number is ignored, and never reaches the filter', async () => {
   for (const guests of ['', 'abc', '0', '-3', 'four']) {
     const client = fakeClient({ data: [], error: null, count: 0 });
-    await mkt.fetchListingPage(client, { q: '', category: 'all', guests }, 1, 9);
+    await mkt.fetchListingPage(client, { side: 'stays', q: '', category: 'all', guests }, 1, 9);
     const select = client.calls.find((c) => c[0] === 'select');
     assert.doesNotMatch(select[1], /!inner/, `guests=${JSON.stringify(guests)} should not join`);
     assert.ok(!client.calls.some((c) => c[0] === 'or' && String(c[1]).includes('max_guests')), `guests=${JSON.stringify(guests)} should not filter`);
   }
   // Only the parsed number is interpolated, so a crafted address cannot add filters.
   const client = fakeClient({ data: [], error: null, count: 0 });
-  await mkt.fetchListingPage(client, { q: '', category: 'all', guests: '4),max_guests.gte.0' }, 1, 9);
+  await mkt.fetchListingPage(client, { side: 'stays', q: '', category: 'all', guests: '4),max_guests.gte.0' }, 1, 9);
   const or = client.calls.find((c) => c[0] === 'or' && String(c[1]).includes('max_guests'));
   assert.equal(or[1], 'max_guests.gte.4,max_guests.is.null');
 });
@@ -123,7 +146,7 @@ test('newest first; a looking-soon client sees their categories first only in th
   ];
   const preferred = mkt.preferredCategories({ role: 'client', looking_timeline: 'soon', interested_categories: ['Hotel', 'castle'] });
   assert.deepEqual(preferred, ['hotel']);
-  assert.deepEqual(mkt.orderListings(items, { q: '', category: 'all', guests: '' }, preferred).map((l) => l.id), ['old-hotel', 'new-office'], 'deduplicated, preferred first');
+  assert.deepEqual(mkt.orderListings(items, { side: 'stays', q: '', category: 'all', guests: '' }, preferred).map((l) => l.id), ['old-hotel', 'new-office'], 'deduplicated, preferred first');
   assert.deepEqual(mkt.orderListings(items, { q: 'x', category: 'all', guests: '' }, preferred).map((l) => l.id), ['new-office', 'old-hotel'], 'a search ranks by date');
   assert.deepEqual(mkt.preferredCategories({ role: 'host', looking_timeline: 'soon', interested_categories: ['hotel'] }), []);
   // Buy and rent: property for sale ranks first for buyers, to let for renters ('both' suits either).
@@ -133,7 +156,7 @@ test('newest first; a looking-soon client sees their categories first only in th
     listing({ id: 'both', category: 'property', listing_purpose: 'both', created_at: '2026-01-02T00:00:00Z' }),
     listing({ id: 'hotel', category: 'hotel', created_at: '2026-10-04T00:00:00Z' }),
   ];
-  const all = { q: '', category: 'all', guests: '' };
+  const all = { side: 'stays', q: '', category: 'all', guests: '' };
   const buyer = mkt.preferredCategories({ role: 'client', looking_timeline: 'soon', interested_categories: ['buy'] });
   assert.deepEqual(buyer, ['buy']);
   assert.deepEqual(mkt.orderListings(homes, all, buyer).map((l) => l.id), ['both', 'sale', 'hotel', 'rent']);
@@ -148,7 +171,7 @@ test('newest first; a looking-soon client sees their categories first only in th
 });
 
 test('recent pages are reused for two minutes', () => {
-  const search = { q: '', category: 'all', guests: '' };
+  const search = { side: 'stays', q: '', category: 'all', guests: '' };
   const page = { listings: [listing()], total: 1 };
   mkt.setCachedPage(search, 2, 9, page, ['hotel'], 1000);
   assert.equal(mkt.getCachedPage(search, 2, 9, ['hotel'], 1000 + 119000), page);
@@ -233,7 +256,7 @@ function groupedClient(match, rest) {
 }
 
 test('a page spans the matches and then the rest; the total counts both; later pages skip the matches', async () => {
-  const all = { q: '', category: 'all', guests: '', path: [] };
+  const all = { side: 'stays', q: '', category: 'all', guests: '', path: [] };
   const match = Array.from({ length: 5 }, (_, i) => listing({ id: `m${i}`, category: 'hotel' }));
   const rest = Array.from({ length: 7 }, (_, i) => listing({ id: `r${i}`, category: 'office' }));
   const ids = (page) => page.listings.map((l) => l.id);
@@ -310,13 +333,13 @@ test('listing videos: one request per listing, kept under the 5-minute URL lifet
 });
 
 test('page: wording; the shared shell sidebar; the shared shell sidebar; the hidden filters are gone; legacy file retired', () => {
-  const page = read('pages', 'marketplace.tsx');
-  for (const text of ['Search by area, city or name', 'Listings could not load', 'Marketplace · VaRoom']) {
+  const page = read('components', 'marketplace', 'MarketplacePage.tsx');
+  for (const text of ['Search by area, city or name', 'Listings could not load', '<title>{`${SIDES[side].label} · VaRoom`}</title>']) {
     assert.ok(page.includes(text), text);
   }
   assert.match(page, /router\.push\(userId \? target : loginUrl\(target\)\)/, 'visitors sign in first, then return to the listing (with its trail)');
   assert.match(page, /<div className="mkt-heading">\s*<MenuButton \/>/, 'phones: the hamburger opens the sidebar');
-  assert.match(page, /<h1>Marketplace<\/h1>/, 'the page is still titled Marketplace');
+  assert.match(page, /<h1>\{SIDES\[side\]\.label\}<\/h1>/, 'the page is titled Stays or Properties');
   assert.doesNotMatch(page, /price-min|verified-only|filters-reset/);
   assert.equal(fs.existsSync(path.join(root, 'components', 'marketplace', 'MarketplaceNav.tsx')), false, 'the role sidebar comes from the shared shell');
   assert.doesNotMatch(page, /desktop-sidebar|RoleSidebarLinks|MarketplaceBottomNav/);
@@ -332,7 +355,7 @@ test('page: wording; the shared shell sidebar; the shared shell sidebar; the hid
 test('upgrade: one debounced search, removable summary, return to the same place, visitors can sign in', () => {
   const mk = loadTs(path.join(root, 'lib', 'marketplace', 'marketplace.ts'));
   assert.deepEqual(mk.searchSummary({ q: ' Kilimani ', category: 'hotel', guests: '4' }).map((part) => part.label), ['“Kilimani”', '4+ guests'], 'the category is the breadcrumb');
-  assert.deepEqual(mk.searchSummary({ q: '', category: 'all', guests: '' }), []);
+  assert.deepEqual(mk.searchSummary({ side: 'stays', q: '', category: 'all', guests: '' }), []);
   assert.equal(mk.emptyMessage({ q: 'zebra', category: 'all', guests: '' }).title, 'No places found');
   assert.doesNotMatch(JSON.stringify(mk.emptyMessage({ q: '', category: 'hotel', guests: '' })), /price/i, 'there is no price filter to widen');
   const search = { q: 'a', category: 'all', guests: '' };
@@ -341,7 +364,7 @@ test('upgrade: one debounced search, removable summary, return to the same place
   assert.equal(mk.getListScroll(search, 2, 1000 + 60 * 1000), null, 'per page');
   assert.equal(mk.getListScroll(search, 3, 1000 + 3 * 60 * 1000), null, 'two minutes');
 
-  const page = read('pages', 'marketplace.tsx');
+  const page = read('components', 'marketplace', 'MarketplacePage.tsx');
   // One search for every width. The page's box and the map's are never both
   // on screen, and both are the same draft, so there is no second search.
   const boxes = page.match(/<input\b[\s\S]*?\/>/g) || [];
@@ -350,9 +373,9 @@ test('upgrade: one debounced search, removable summary, return to the same place
   assert.match(page, /window\.setTimeout\(\(\) => runSearch\(\{ \.\.\.search, q \}\), SEARCH_DELAY_MS\)/);
   assert.match(page, /aria-label="Clear search"/);
   assert.match(page, /if \(left\) setListScroll\(left, at, scrollTopRef\.current\);/);
-  assert.match(page, /<Link href=\{loginUrl\('\/marketplace'\)\} className="pill-btn">Log in<\/Link>/);
+  assert.match(page, /<Link href=\{loginUrl\(sidePath\)\} className="pill-btn">Log in<\/Link>/);
   assert.match(page, /label="Property categories"/);
-  assert.match(page, /tiles=\{CATEGORY_TILES\}/, 'the categories are rectangular picture tiles');
+  assert.match(page, /tiles=\{CATEGORY_TILES\[side\]\}/, 'the categories are rectangular picture tiles');
   assert.doesNotMatch(page, /fonts\.googleapis|mobile-search|mode-switch/);
 
   const styles = read('components', 'marketplace', 'marketplaceStyles.ts').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
@@ -371,7 +394,7 @@ test('Gold comes before Silver and the rest, after the client\'s preferred categ
   const silverNew = listing({ id: 'silver-new', category: 'property', listing_purpose: 'rent', tier_rank: 0, live_since: at(20) });
   const goldNew = listing({ id: 'gold-new', category: 'property', listing_purpose: 'rent', tier_rank: 1, live_since: at(10) });
   const hotel = listing({ id: 'hotel', category: 'hotel', tier_rank: 0, live_since: at(25) });
-  const all = { q: '', category: 'all', guests: '' };
+  const all = { side: 'stays', q: '', category: 'all', guests: '' };
   assert.deepEqual(mkt.orderListings([silverNew, gold, hotel, goldNew], all, []).map((l) => l.id), ['gold-new', 'gold-old', 'hotel', 'silver-new']);
   assert.deepEqual(mkt.orderListings([silverNew, gold, goldNew], { ...all, category: 'property' }, ['hotel']).map((l) => l.id), ['gold-new', 'gold-old', 'silver-new'], 'Property: Gold above Silver');
   assert.deepEqual(mkt.orderListings([silverNew, gold, hotel, goldNew], all, ['hotel']).map((l) => l.id), ['hotel', 'gold-new', 'gold-old', 'silver-new'], 'preferred first, then Gold');
@@ -396,7 +419,7 @@ test('paged for fast scanning: three full rows on laptops and desktops, twelve o
   assert.deepEqual([...mkt.pageItems(5, 20, 2)], [1, 2, 3, 4, 5, 6, 7, 'gap', 20]);
   assert.deepEqual([...mkt.pageItems(20, 20, 1)], [1, 'gap', 19, 20]);
 
-  const page = read('pages', 'marketplace.tsx');
+  const page = read('components', 'marketplace', 'MarketplacePage.tsx');
   assert.doesNotMatch(page, /IntersectionObserver|loadMore|Load more|You have seen every place/, 'no endless list');
   // The page size still follows the grid's own column count (map mode adds
   // options to the same call, so the match is on the option that matters).
@@ -446,28 +469,30 @@ test('a page past the end (an old link): the server refuses the range, so the fi
       return (...args) => { if (prop === 'range') ranges.push(args); return builder; };
     },
   });
-  const page = await mkt.fetchListingPage({ from: () => builder }, { q: '', category: 'all', guests: '' }, 9, 9);
+  const page = await mkt.fetchListingPage({ from: () => builder }, { side: 'stays', q: '', category: 'all', guests: '' }, 9, 9);
   assert.deepEqual({ ...page, listings: [...page.listings] }, { listings: [], total: 10 });
   assert.deepEqual(ranges, [[72, 80], [0, 8]]);
-  assert.match(read('pages', 'marketplace.tsx'), /if \(page > pages && result\.listings\.length === 0\) \{ goToPage\(pages, \{ replace: true \}\); return; \}/);
+  assert.match(read('components', 'marketplace', 'MarketplacePage.tsx'), /if \(page > pages && result\.listings\.length === 0\) \{ goToPage\(pages, \{ replace: true \}\); return; \}/);
 });
 
 test('the picker: every listing category is its own tile, Property is split into Buy and Rent', async () => {
   const tiles = loadTs(path.join(root, 'lib', 'marketplace', 'categoryTiles.ts'));
   const drill = loadTs(path.join(root, 'lib', 'marketplace', 'drilldown.ts'));
 
-  // The top row: All, each listing category on its own (Shops and Offices are
-  // no longer joined into one), then Property as Buy and Rent.
-  assert.deepEqual(tiles.PICKER_TILES.map((t) => t.value), ['all', 'airbnb', 'hotel', 'venue', 'office', 'shop', 'buy', 'rent']);
-  const buy = tiles.PICKER_TILES.find((t) => t.value === 'buy');
-  const rent = tiles.PICKER_TILES.find((t) => t.value === 'rent');
+  // Each side's row: All, then its own categories (Shops and Offices are not
+  // joined into one), with Property as Buy and Rent.
+  assert.deepEqual(tiles.PICKER_TILES.stays.map((t) => t.value), ['all', 'airbnb', 'hotel', 'venue']);
+  assert.deepEqual(tiles.PICKER_TILES.properties.map((t) => t.value), ['all', 'buy', 'rent', 'office', 'shop']);
+  const every = [...tiles.PICKER_TILES.stays, ...tiles.PICKER_TILES.properties];
+  const buy = every.find((t) => t.value === 'buy');
+  const rent = every.find((t) => t.value === 'rent');
   assert.deepEqual([buy.category, buy.path], ['property', ['buy']], 'Buy is Property with the purpose already chosen');
   assert.deepEqual([rent.category, rent.path], ['property', ['rent']]);
 
   // No tile in the picker is plain, and the split pair do not share a photo.
-  assert.deepEqual(tiles.PICKER_TILES.filter((t) => !t.image).map((t) => t.value), [], 'every top tile has a photo');
-  const shop = tiles.PICKER_TILES.find((t) => t.value === 'shop');
-  const office = tiles.PICKER_TILES.find((t) => t.value === 'office');
+  assert.deepEqual(every.filter((t) => !t.image).map((t) => t.value), [], 'every top tile has a photo');
+  const shop = every.find((t) => t.value === 'shop');
+  const office = every.find((t) => t.value === 'office');
   assert.notEqual(shop.image, office.image, 'Shops and Offices do not share a photo');
   assert.notEqual(buy.image, rent.image, 'Buy and Rent have their own pictures');
 
@@ -505,8 +530,8 @@ test('the picker: every listing category is its own tile, Property is split into
   assert.equal(client.calls.find((c) => c[0] === 'in' && c[1] === 'category'), undefined, 'never two categories at once');
 
   // An address from the short-lived joined tile still lands somewhere useful.
-  assert.equal(mkt.searchFromQuery({ category: 'officeshop' }).category, 'office');
-  assert.equal(mkt.searchFromQuery({ category: 'nonsense' }).category, 'all');
+  assert.equal(mkt.searchFromQuery({ category: 'officeshop' }, 'properties').category, 'office');
+  assert.equal(mkt.searchFromQuery({ category: 'nonsense' }, 'properties').category, 'all');
   assert.equal(mkt.categoryLabel('shop'), 'Shops');
   assert.equal(mkt.CATEGORY_LABELS.office, 'Offices');
 });

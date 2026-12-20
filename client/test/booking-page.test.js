@@ -160,8 +160,11 @@ test('booking sits in the account shell with the icon rail, like Marketplace; it
   assert.equal(layout.usesIconRail('/booking', '/booking?listing=L1'), true);
   assert.equal(layout.usesIconRail('/bookings', '/bookings'), false, 'Bookings keeps the full sidebar');
   const nav = loadTs(path.join(root, 'lib', 'navigation', 'activeNav.ts'));
-  assert.equal(nav.hostActiveNav('/booking', '/booking?listing=L1', ''), 'marketplace');
-  assert.equal(nav.clientActiveNav('/booking', '/booking?listing=L1'), 'marketplace');
+  // A listing lights the side it was opened from (its trail), else nothing.
+  assert.equal(nav.hostActiveNav('/booking', '/booking?listing=L1&trail=property.buy', ''), 'properties');
+  assert.equal(nav.clientActiveNav('/booking', '/booking?listing=L1&trail=stays'), 'stays');
+  assert.equal(nav.hostActiveNav('/booking', '/booking?listing=L1', ''), '');
+  assert.equal(nav.clientActiveNav('/booking', '/booking?listing=L1'), '');
   assert.equal(nav.hostActiveNav('/bookings', '/bookings', ''), 'bookings');
   assert.equal(fs.existsSync(path.join(root, 'components', 'booking', 'BookingSidebar.tsx')), false);
   const styles = fs.readFileSync(path.join(root, 'components', 'booking', 'bookingStyles.ts'), 'utf8');

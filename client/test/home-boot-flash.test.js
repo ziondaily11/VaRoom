@@ -66,7 +66,7 @@ test('the landing page keeps one copy of the theme rules', () => {
 });
 
 test('Marketplace ranks its first page once the account is read, and sets up only a client who has not', () => {
-  const page = read('pages', 'marketplace.tsx');
+  const page = read('components', 'marketplace', 'MarketplacePage.tsx');
   assert.match(page, /const settingUp = router\.query\.setup === CLIENT_SETUP && role === 'client' && needsOnboarding\(profile\);/);
   assert.match(page, /const accountKnown = status === 'signed-out' \|\| profileLoaded\(profile\) \|\| Boolean\(profileError\);/,
     'the stub has no interests, so waiting on it reshuffled the cards after they landed');
