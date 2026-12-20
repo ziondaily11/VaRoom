@@ -1,6 +1,6 @@
 # Stays and Properties: the Marketplace in two
 
-Plan written 2026-12-18. Nothing here is built yet.
+Plan written 2026-12-18. Stage 1 is merged (#915); Stages 2 and 3 are in PR #916. See "What changed while building" below.
 
 ## In short
 
@@ -85,9 +85,9 @@ listing is without a category, so every listing lands on one side.
 |---|---|---|
 | Address | `/stays` | `/properties` |
 | Categories | airbnb, hotel, venue | property, office, shop |
-| Tiles | All stays · Airbnbs · Hotels · Event venues | All · Buy · Rent · Offices · Shops |
+| Tiles | All · Airbnbs · Hotels · Event venues | All · Buy · Rent · Offices · Shops |
 | Narrowing down | None, as today | As today: Buy/Rent → type → bedrooms; office and shop types |
-| Custom filter (being built now) | Not shown | Shown (it is built for homes and offices) |
+| Custom filter | Shown | Shown |
 
 Each host appears on exactly one side, because each host has one niche.
 
@@ -233,6 +233,25 @@ The line "Marketplace shows these first." becomes "We show these first."
   behind both addresses. The top-level `[username]` route already takes that
   slot, so it would need rewrites, which is not worth it.
 
+## What changed while building
+
+- **Stages 2 and 3 are one PR (#916).** The pages alone would have left
+  people on one side with no way across.
+- **The custom filter stays on both sides.** It already offers each category's
+  own choices (amenities, night prices, guests for stays).
+- **Links without a category keep `/marketplace`.** That page applies the rule
+  once, so sign-in, onboarding, "Explore spaces", the landing page and
+  `NextTripCard` all open the person's own side. `signInHome` and
+  `onboardingPath` are unchanged. Links with a category go straight to its side.
+- **"All" is the first tile on both sides**, not "All stays".
+- **A search that finds nothing** offers "See N on Properties" (or Stays) when
+  the other side has matches.
+- **The listing page lights its side** in the sidebar when it was opened from
+  one. Opened from elsewhere (Home, a chat), it lights nothing.
+- **Until Stage 4,** a new client's card sends them to the side most of their
+  picks belong to (the side they are on, on a tie).
+- **Client Home's "Browse as Marketplace"** waits for Stage 5.
+
 ## Stages
 
 Each stage is its own pull request, tested before the next one starts.
@@ -241,10 +260,10 @@ Each stage is its own pull request, tested before the next one starts.
 
 The custom filter for the Marketplace changes the same files:
 `pages/marketplace.tsx` and `lib/marketplace/marketplace.ts`. It landed
-first, in PRs #913 and #914 (both merged 2026-12-18). Stage 2 shows it on
-Properties only.
+first, in PRs #913 and #914 (both merged 2026-12-18). It stays on both
+sides: it already adapts to each category.
 
-### Stage 1: the foundation (nothing visible changes)
+### Stage 1: the foundation (nothing visible changes; merged, #915)
 
 - `client/lib/marketplace/sides.ts`, new. It holds:
   - the two sides and their categories (taken from `SHORT_STAY` and
@@ -263,7 +282,7 @@ Properties only.
 - Unit tests for every rule above, including ties, old `property` picks, and
   `office` covering shops.
 
-### Stage 2: the two pages
+### Stage 2: the two pages (PR #916, with Stage 3)
 
 - Today's page moves into `client/components/marketplace/MarketplacePage.tsx`,
   which takes a `side`.
@@ -293,7 +312,7 @@ Properties only.
   - `server/server.js`: the old `/properties` page route, and its test in
     `server/test/legacyPageRoutes.test.js`.
 
-### Stage 3: sidebar, switch and every link
+### Stage 3: sidebar, switch and every link (PR #916)
 
 - `client/components/shell/ClientSidebar.tsx` and `HostSidebar.tsx`: Stays and
   Properties in place of Marketplace. Hosts can pin either one.
