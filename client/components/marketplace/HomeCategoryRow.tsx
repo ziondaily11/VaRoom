@@ -1,6 +1,6 @@
 import React from 'react';
 import CategoryStrip from './CategoryStrip';
-import { SwapIcon } from '../shell/SideIcon';
+import { SwapIcon } from '../shell/SwapIcon';
 import { HOME_SIDE_TILES } from '../../lib/marketplace/categoryTiles';
 import { otherSide, SIDES, type Side } from '../../lib/marketplace/sides';
 

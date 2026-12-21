@@ -4,10 +4,14 @@ import { SIDE_KEYS, SIDES, type Side } from '../marketplace/sides';
 // sidebars, unchanged behaviour).
 
 /** Stays or Properties: the side's own page. '' otherwise. */
-function sideNav(pathname: string, rawAsPath: string): Side | '' {
+export function sideOfPage(pathname: string, rawAsPath: string): Side | '' {
   const asPath = rawAsPath.split('?')[0];
   return SIDE_KEYS.find((side) => pathname === SIDES[side].path || asPath === SIDES[side].path) || '';
 }
+
+/** The Marketplace item: Stays, Properties, or /marketplace on its way to one. */
+const onMarketplace = (pathname: string, rawAsPath: string) =>
+  Boolean(sideOfPage(pathname, rawAsPath)) || pathname === '/marketplace' || rawAsPath.split('?')[0] === '/marketplace';
 
 /** Host sidebar: `view` is Host Home's ?view= (empty before hydration). */
 export function hostActiveNav(pathname: string, rawAsPath: string, view: string | string[]): string {
@@ -15,8 +19,7 @@ export function hostActiveNav(pathname: string, rawAsPath: string, view: string 
   const asPath = rawAsPath.split('?')[0];
   if (view === 'my-listings') return 'my-listings';
   if (asPath.startsWith('/host-home') || currentPath === '/host-home') return 'home';
-  const side = sideNav(currentPath, rawAsPath);
-  if (side || currentPath === '/marketplace') return side;
+  if (onMarketplace(currentPath, rawAsPath)) return 'marketplace';
   if (asPath.startsWith('/bookings') || currentPath.startsWith('/bookings')) return 'bookings';
   if (asPath.startsWith('/calendar') || currentPath.startsWith('/calendar')) return 'calendar';
   if (asPath.startsWith('/chats') || currentPath.startsWith('/chats')) return 'chats';
@@ -36,8 +39,7 @@ export const HOST_MORE_ITEMS = ['analytics', 'settings', 'support', 'upgrade'];
 /** Client sidebar. */
 export function clientActiveNav(p: string, as: string): string {
   if (p === '/client-home' || as.startsWith('/client-home')) return 'home';
-  const side = sideNav(p, as);
-  if (side) return side;
+  if (onMarketplace(p, as)) return 'marketplace';
   if (p === '/bookings' || as.startsWith('/bookings')) return 'bookings';
   if (p === '/chats' || as.startsWith('/chats')) return 'chats';
   if (p === '/notifications' || as.startsWith('/notifications')) return 'notifications';

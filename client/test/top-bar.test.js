@@ -41,7 +41,7 @@ test('hosts and clients get the same bar; clients without the host pages, but wi
 
 test('the other side opens a menu of its categories, and the account menu is the sidebars\' own', () => {
   const bar = read('components', 'shell', 'TopBar.tsx');
-  assert.match(bar, /const other = otherSide\(isSide\(active\) \? active : DEFAULT_SIDE\);/);
+  assert.match(bar, /const other = otherSide\(sideOfPage\(router\.pathname, router\.asPath\) \|\| DEFAULT_SIDE\);/);
   assert.match(bar, /\{PICKER_TILES\[other\]\.map\(\(tile\) => \(\s*<Link key=\{tile\.value\} href=\{marketplaceHref\(tile\.category, tile\.path, \{\}, other\)\}/);
   assert.match(bar, /tile\.value === 'all' \? `All \$\{SIDES\[other\]\.label\.toLowerCase\(\)\}` : tile\.label/);
   assert.match(bar, /<AccountMenuList[\s\S]*?ids=\{false\}/, 'no second copy of the sidebar\'s ids on the page');

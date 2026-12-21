@@ -3,8 +3,7 @@ import { useRouter } from 'next/router';
 import { isModifiedClick } from '../../lib/navigation/clicks';
 import { opensInNewTab, newTabProps } from '../../lib/navigation/newTab';
 import { clientActiveNav } from '../../lib/navigation/activeNav';
-import { SIDE_KEYS, SIDES } from '../../lib/marketplace/sides';
-import SideIcon from './SideIcon';
+import { marketplacePath } from '../../lib/marketplace/sides';
 import { useCounts } from '../../lib/counts/countsStore';
 import { useShellChrome, useShellIdentity } from './useShellChrome';
 import AccountMenuList from './AccountMenuList';
@@ -134,19 +133,19 @@ export default function ClientSidebar({ activeNav: explicitActiveNav, rail = fal
             </svg>
             Home
           </a>
-          {SIDE_KEYS.map((side) => (
-            <a
-              key={side}
-              href={SIDES[side].path}
-              className={`nav-item ${activeNav === side ? 'active' : ''}`}
-              data-nav={side}
-              title={tip(SIDES[side].label)}
-              onClick={(e) => handleNav(e, SIDES[side].path)}
-            >
-              <SideIcon side={side} size={20} />
-              {SIDES[side].label}
-            </a>
-          ))}
+          <a
+            href="/marketplace"
+            className={`nav-item ${activeNav === 'marketplace' ? 'active' : ''}`}
+            data-nav="marketplace"
+            title={tip('Marketplace')}
+            onClick={(e) => handleNav(e, marketplacePath(user?.id || null))}
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <path d="m15 9-2 6-6 2 2-6 6-2Z" />
+            </svg>
+            Marketplace
+          </a>
         </nav>
 
         {/* My Activity */}

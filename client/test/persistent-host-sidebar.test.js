@@ -57,11 +57,11 @@ test('HostSidebar keeps its reference navigation, More menu and account switcher
   for (const id of ['account-menu-list', 'account-add-btn', 'account-manage-btn', 'account-logout-btn']) assert.ok(menuCode.includes(`id={id('${id}')}`), id);
   assert.doesNotMatch(sidebarCode, /id="profile-brand-link"/, 'Does not reuse the profile page brand-link ID');
   assert.match(sidebarCode, /<span className="va">Va<\/span>/, 'Contains VaRoom branding');
-  // Stays and Properties, each pinnable, in place of Marketplace (lib/marketplace/sides).
-  assert.match(sidebarCode, /\{SIDE_KEYS\.map\(\(side\) => \(\s*<PinnableRow key=\{side\} page=\{SIDES\[side\]\.path\} label=\{SIDES\[side\]\.label\}/);
-  assert.match(sidebarCode, /<SideIcon side=\{side\} size=\{18\} \/>/);
-  assert.doesNotMatch(sidebarCode, /Marketplace/);
-  for (const label of ['Home', 'Bookings', 'Chats', 'Notifications', 'List a space', 'My Listings', 'Profile', 'Analytics', 'Settings', 'Help & Support']) {
+  // One Marketplace row, pinnable, for Stays and Properties (the top bar and the page switch sides).
+  assert.match(sidebarCode, /<PinnableRow page="\/marketplace" label="Marketplace" href="\/marketplace"/);
+  assert.match(sidebarCode, /onClick=\{\(e\) => handleNav\(e, marketplacePath\(user\?\.id \|\| null\)\)\}/);
+  assert.doesNotMatch(sidebarCode, /SIDE_KEYS|SideIcon/);
+  for (const label of ['Home', 'Marketplace', 'Bookings', 'Chats', 'Notifications', 'List a space', 'My Listings', 'Profile', 'Analytics', 'Settings', 'Help & Support']) {
     assert.ok(sidebarCode.includes(label), label);
   }
   // Saved moved to Profile → Saved.
@@ -72,9 +72,9 @@ test('host sidebar active item follows the route, Host Home views and the More m
   assert.equal(hostActiveNav('/host-home', '/host-home', ''), 'home');
   assert.equal(hostActiveNav('/host-home', '/host-home?view=my-listings', 'my-listings'), 'my-listings');
   assert.equal(hostActiveNav('/host-home', '/host-home?view=my-listings', ''), 'home', 'views are ignored before hydration');
-  assert.equal(hostActiveNav('/stays', '/stays?q=x', ''), 'stays');
-  assert.equal(hostActiveNav('/properties', '/properties?category=office', ''), 'properties', '/properties is no longer the listing form');
-  assert.equal(hostActiveNav('/marketplace', '/marketplace?q=x', ''), '', 'on its way to a side');
+  assert.equal(hostActiveNav('/stays', '/stays?q=x', ''), 'marketplace');
+  assert.equal(hostActiveNav('/properties', '/properties?category=office', ''), 'marketplace', '/properties is no longer the listing form');
+  assert.equal(hostActiveNav('/marketplace', '/marketplace?q=x', ''), 'marketplace', 'on its way to a side');
   assert.equal(hostActiveNav('/bookings', '/bookings', ''), 'bookings');
   assert.equal(hostActiveNav('/chats', '/chats', ''), 'chats');
   assert.equal(hostActiveNav('/notifications', '/notifications', ''), 'notifications');
@@ -90,9 +90,9 @@ test('host sidebar active item follows the route, Host Home views and the More m
 
 test('client sidebar active item follows the route', () => {
   assert.equal(clientActiveNav('/client-home', '/client-home'), 'home');
-  assert.equal(clientActiveNav('/stays', '/stays'), 'stays');
-  assert.equal(clientActiveNav('/properties', '/properties?page=2'), 'properties');
-  assert.equal(clientActiveNav('/marketplace', '/marketplace'), '');
+  assert.equal(clientActiveNav('/stays', '/stays'), 'marketplace');
+  assert.equal(clientActiveNav('/properties', '/properties?page=2'), 'marketplace');
+  assert.equal(clientActiveNav('/marketplace', '/marketplace'), 'marketplace');
   assert.equal(clientActiveNav('/bookings', '/bookings'), 'bookings');
   assert.equal(clientActiveNav('/chats', '/chats'), 'chats');
   assert.equal(clientActiveNav('/notifications', '/notifications'), 'notifications');

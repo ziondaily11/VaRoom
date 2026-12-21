@@ -18,7 +18,9 @@ export interface StartPageState {
 export function useStartPage(): StartPageState {
   const { user, profile, refreshProfile } = useAuth();
   const userId = user?.id || null;
-  const saved = startPageFor(profile);
+  const stored = startPageFor(profile);
+  // Stays or Properties, pinned before they became one Marketplace row, show on that row.
+  const saved = stored === '/stays' || stored === '/properties' ? '/marketplace' : stored;
   // The choice shows at once; the saved profile catches up after the write.
   const [optimistic, setOptimistic] = useState<{ page: HostStartPage | null } | null>(null);
   const [message, setMessage] = useState('');

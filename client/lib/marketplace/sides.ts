@@ -61,6 +61,12 @@ export function rememberSide(userId: string | null, side: Side): void {
   try { window.localStorage.setItem(sideKey(userId), side); } catch { /* Storage unavailable: the rule decides again next time. */ }
 }
 
+/** The sidebar's Marketplace: straight to the side used last, else /marketplace decides (pages/marketplace.tsx). */
+export function marketplacePath(userId: string | null): string {
+  const side = rememberedSide(userId);
+  return side ? SIDES[side].path : '/marketplace';
+}
+
 /**
  * The side that opens when the link names none: the side used last, then a
  * host's niche or the majority of a client's picks, then Stays.

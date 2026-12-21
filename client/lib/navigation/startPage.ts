@@ -7,10 +7,11 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 export const HOST_START_PAGES = [
   '/host-home',
+  // The Marketplace row: it opens the side used last. Stays and Properties
+  // were rows of their own once; hosts who pinned one still start there.
+  '/marketplace',
   '/stays',
   '/properties',
-  // Pinned before Stays and Properties: it opens the host's side.
-  '/marketplace',
   '/bookings',
   '/calendar',
   '/chats',
