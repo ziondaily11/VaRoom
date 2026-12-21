@@ -45,9 +45,12 @@ test('the search box brings its own styles, so it looks the same on every page',
   const marketplace = read('components', 'marketplace', 'marketplaceStyles.ts');
   assert.match(marketplace, /\.marketplace-page \.mkt-search\{ flex:0 1 420px; \}/, 'the page keeps only its layout for the box');
   assert.doesNotMatch(marketplace, /\.mkt-suggest-row|\.mkt-search-key|\.mkt-search input/);
-  // The list opens over the feed below the Homes' bars.
-  assert.match(read('pages', 'ClientHome.module.css'), /\.topbar \{\s*\/\*[^*]*\*\/\s*position: relative;\s*z-index: 5;/);
-  assert.match(read('components', 'hostHome', 'hostHomeStyles.ts'), /\.host-home-page \.topbar\{\s*\/\*[^*]*\*\/\s*position:relative; z-index:5;/);
+  // The list opens over the feed below the Homes' bars, cards included (Host Home lifts each card's head to 10).
+  assert.match(read('pages', 'ClientHome.module.css'), /\.topbar \{\s*\/\*[^*]*\*\/\s*position: relative;\s*z-index: 100;/);
+  assert.match(read('components', 'hostHome', 'hostHomeStyles.ts'), /\.host-home-page \.topbar\{\s*\/\*[^*]*\*\/\s*position:relative; z-index:100;/);
+  // One line round the box when focused: the pages' own focus outline (Host Home's, the Marketplace's) stays off it.
+  assert.match(css, /\.mkt-search input:focus, \.mkt-search input:focus-visible\{ outline:none; border-color:var\(--sb-ink\); \}/);
+  assert.doesNotMatch(css, /box-shadow:0 0 0 3px/);
 });
 
 test('one Marketplace item: straight to the side used last, else /marketplace decides', () => {
