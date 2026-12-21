@@ -119,7 +119,11 @@ test('the trail to a listing page keeps only known values', () => {
 test('wiring: the step tabs and breadcrumb on the Marketplace, the trail on the listing page, the wizard and server field', () => {
   const page = read('components', 'marketplace', 'MarketplacePage.tsx');
   assert.match(page, /currentStep\(active\.category, path\)/);
-  assert.match(page, /<TrailNav crumbs=\{trail\} onBack=\{backTo\} \/>/);
+  // The breadcrumb is the title (Stays › Airbnbs), not a second row above the cards.
+  assert.doesNotMatch(page, /TrailNav/);
+  assert.match(page, /const titleLinks = mapOpen \? \(trail\.length \? trail : \[\{ label: SIDES\[side\]\.label, href: sidePath \}\]\) : trail\.slice\(0, -1\);/);
+  assert.match(page, /<h1 className="mkt-title-trail">/);
+  assert.match(page, /if \(isModifiedClick\(event\)\) return;\s*event\.preventDefault\(\);\s*titleBack\(index\);/, 'a plain click steps back in place; a modified one opens a tab');
   assert.match(page, /const go = step \? router\.push : router\.replace;/, 'a step is a history entry, typing is not');
   assert.match(page, /const trail = search \? encodeTrail\(search\.category, searchPath\(search\)\) : '';/, 'from All there is no trail');
   const booking = read('pages', 'booking.tsx');

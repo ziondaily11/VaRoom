@@ -143,9 +143,12 @@ test('the map is the way in, the breadcrumb the way out, and the page keeps one 
   assert.match(page, /src="\/assets\/categories\/map\.svg"/);
   assert.ok(fs.existsSync(path.join(root, 'public', 'assets', 'categories', 'map.svg')), 'the Map tile has a picture like every other tile');
   assert.match(page, /onClick=\{openMap\}/);
-  // Out again by the breadcrumb, which replaces the title while the map is open.
-  assert.match(page, /<button type="button" onClick=\{closeMap\}>\{SIDES\[side\]\.label\}<\/button>/);
-  assert.match(page, /<span aria-current="page">Map<\/span>/);
+  // Out again by the title's breadcrumb, which ends in › Map while the map is
+  // open: the step it shows closes the map, an earlier one goes to its list.
+  assert.match(page, /const titleHere = mapOpen \? 'Map' :/);
+  assert.match(page, /const titleBack = \(index: number\) => \{ if \(mapOpen && index === titleLinks\.length - 1\) closeMap\(\); else backTo\(index\); \};/);
+  assert.match(page, /const view = mapOpen \? \{ map: false \} : \{\};/);
+  assert.match(page, /if \(map \?\? router\.query\.map === '1'\) query\.map = '1';/);
   // One search box, moved onto the map rather than copied there.
   assert.match(page, /\{!mapOpen && \(\s*<SearchBox id="q-dest"/);
   assert.match(page, /<SearchBox id="q-map" className="is-on-map"/);
@@ -173,13 +176,15 @@ test('choosing a category on the map filters the map, it does not leave it', () 
   // carried over. Every tile, step, trail crumb, search and clear goes through
   // it, so without this each of them dropped back to the list.
   const run = page.slice(page.indexOf('const runSearch'), page.indexOf('// Back and Forward'));
-  assert.match(run, /if \(router\.query\.map === '1'\) query\.map = '1';/);
+  assert.match(run, /if \(map \?\? router\.query\.map === '1'\) query\.map = '1';/);
   // The picker on the map is the same one, so this is what keeps its steps there.
   assert.match(page, /const chooseTile = \(value: string\) => \{/);
   assert.match(page, /if \(tile\) moveTo\(tile\.category, \[\.\.\.tile\.path\], 0\);/);
-  assert.match(page, /const moveTo = \(category: string, nextPath: string\[\], from: number\) => runSearch\(\{[\s\S]*?\}, \{ step: true \}\);/);
+  assert.match(page, /const moveTo = \(category: string, nextPath: string\[\], from: number, view: \{ map\?: boolean \} = \{\}\) => runSearch\(\{[\s\S]*?\}, \{ step: true, \.\.\.view \}\);/);
+  // Only the breadcrumb leaves the map (backTo, from the map); the tiles and steps never pass a view.
+  assert.equal(page.match(/, view\);/g).length, 2);
   // The breadcrumb stays the one way out.
-  assert.match(page, /onClick=\{closeMap\}/);
+  assert.match(page, /if \(mapOpen && index === titleLinks\.length - 1\) closeMap\(\);/);
 });
 
 test('the map element Google is handed stays a leaf', () => {
@@ -233,8 +238,8 @@ test('under 1100px the map is the page, with the places as a strip of the same c
   assert.match(narrow, /\.marketplace-page\.map-open \.grid > \.card\{ flex:0 0 var\(--mkt-strip\); scroll-snap-align:center; \}/);
   // It is the same card, at the same card's shape: no second card anywhere.
   assert.ok(!/\.map-open \.grid > \.card\{[^}]*aspect-ratio/.test(narrow), 'the card keeps its own shape');
-  // The trail, the summary and the pager belong to the list, not to the strip.
-  for (const part of ['mkt-crumbs', 'mkt-summary', 'pagination']) {
+  // The summary and the pager belong to the list, not to the strip.
+  for (const part of ['mkt-summary', 'pagination']) {
     assert.match(narrow, new RegExp(`\.results-col \.${part},?`), `${part} stays off the strip`);
   }
   // The locate button sits clear of the strip instead of under it (a card is
@@ -244,14 +249,14 @@ test('under 1100px the map is the page, with the places as a strip of the same c
   assert.match(narrow, /\.map-open \.grid > \.empty-state\{ flex:0 0 calc\(100% - 24px\)/);
 });
 
-test('the map breadcrumb is named apart from the trail it sits above', () => {
-  // TrailNav's own root is .mkt-crumbs: a breadcrumb called .mkt-crumb is one
-  // letter from it, and a rule meant for one silently matches neither.
+test('the title breadcrumb is named apart from the listing page’s trail', () => {
+  // TrailNav's root (the listing page) is .mkt-crumbs: a breadcrumb called
+  // .mkt-crumb is one letter from it, and a rule meant for one silently matches neither.
   const styles = read('components', 'marketplace', 'marketplaceStyles.ts');
   const page = read('components', 'marketplace', 'MarketplacePage.tsx');
-  assert.match(page, /<h1 className="mkt-mapcrumb">/);
-  assert.match(styles, /\.marketplace-page \.mkt-mapcrumb\{/);
-  assert.ok(!/mkt-crumb(?!s)/.test(styles.replace(/mkt-mapcrumb/g, '')), 'nothing is called .mkt-crumb any more');
+  assert.match(page, /<h1 className="mkt-title-trail">/);
+  assert.match(styles, /\.marketplace-page \.mkt-title-trail\{[^}]*flex-wrap:wrap;/);
+  assert.ok(!/mkt-crumb|mkt-mapcrumb/.test(styles), 'no rule left for a breadcrumb the Marketplace no longer draws');
   assert.match(read('components', 'marketplace', 'TrailNav.tsx'), /className="mkt-crumbs"/, 'the trail keeps its name');
 });
 

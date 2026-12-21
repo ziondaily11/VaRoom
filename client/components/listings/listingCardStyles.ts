@@ -33,8 +33,8 @@ export const listingCardStyles = (scope: string): string => `
   }
 
   /* Listing cards: one standard at every width. A 4:3 photo with the
-     category tag and photo count in its top corners, and the details under
-     it. Cards aim for 280px wide (never fewer than two columns, and one
+     category tag and the heart (Save) in its top corners, and the details
+     under it. Cards aim for 280px wide (never fewer than two columns, and one
      full-width card per row on phones); useCardGrid's ResizeObserver sets
      --mkt-cols, and the two fallbacks below give the same result before it
      runs. Detail sizes scale with the card (cqw), so a card keeps its
@@ -115,7 +115,7 @@ export const listingCardStyles = (scope: string): string => `
   [data-theme="dark"] ${scope} .card-category--rose{ color:#FB7185; }
   [data-theme="dark"] ${scope} .card-category--teal{ color:#2DD4BF; }
 
-  /* The details, under the photo: the title and location beside Save, then
+  /* The details, under the photo: the title and location beside the arrow, then
      the price row. Side padding 5cqw, the category tag's inset, so the words
      line up with it. A card stretched to its row keeps the spare room at its foot. */
   ${scope} .card-body{
@@ -144,18 +144,31 @@ export const listingCardStyles = (scope: string): string => `
   /* Under offer, or (on a guest's saved card) sold / rented / leased. */
   ${scope} .card-flag{ margin-top:1cqw; font-size:clamp(.54rem, 3.3cqw, .7rem); font-weight:700; letter-spacing:.03em; text-transform:uppercase; color:#B45309; }
   [data-theme="dark"] ${scope} .card-flag{ color:#FBBF24; }
-  ${scope} .card-save{
+  /* The arrow: opens the listing, as a click anywhere on the card does. */
+  ${scope} .card-go{
     flex:none; display:grid; place-items:center; width:clamp(26px, 12cqw, 36px); height:clamp(26px, 12cqw, 36px);
-    border:0; border-radius:clamp(7px, 3.2cqw, 10px); background:var(--mkt-accent-soft); color:var(--mkt-accent);
+    padding:0; border:0; border-radius:clamp(7px, 3.2cqw, 10px); background:var(--mkt-accent-soft); color:var(--mkt-accent);
     cursor:pointer; transition:background-color .15s ease;
   }
-  ${scope} .card-save:hover{ background:var(--mkt-accent-soft-hover); }
-  ${scope} .card-save svg{ width:48%; height:48%; }
+  ${scope} .card-go:hover{ background:var(--mkt-accent-soft-hover); }
+  ${scope} .card-go svg{ width:50%; height:50%; }
+  /* The heart (Save), on the photo's top right: white on a dark glass circle, filled red once saved. */
+  ${scope} .card-save{
+    position:absolute; z-index:3; top:4cqw; right:4cqw; display:grid; place-items:center;
+    width:clamp(28px, 11cqw, 34px); height:clamp(28px, 11cqw, 34px); padding:0; border:0; border-radius:50%;
+    background:rgba(15,19,24,.45); color:#fff; cursor:pointer; -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px);
+    transition:background-color .15s ease, transform var(--motion-press, 120ms) var(--ease-out, ease);
+  }
+  ${scope} .card-save:hover{ background:rgba(15,19,24,.62); }
+  ${scope} .card-save:active{ transform:scale(var(--press-scale, .97)); }
+  ${scope} .card-save:focus-visible{ outline:2px solid #fff; outline-offset:2px; }
+  ${scope} .card-save svg{ width:52%; height:52%; margin-top:6%; }
+  ${scope} .card-save.saved{ color:#E5384F; }
 
   ${scope} .skeleton-card{ cursor:default; }
   ${scope} .skeleton-card:hover, ${scope} .skeleton-card:active, [data-theme="dark"] ${scope} .skeleton-card:hover{ transform:none; box-shadow:none !important; }
 
-  /* The owner's own card (/profile): the ⋮ menu on the photo, the status in place of Save. */
+  /* The owner's own card (/profile): the ⋮ menu in the heart's place, the status in the arrow's. */
   ${scope} .card-owner{ position:absolute; z-index:3; top:4cqw; right:4cqw; }
   ${scope} .card-owner .card-menu-btn{
     width:clamp(28px, 11cqw, 34px); height:clamp(28px, 11cqw, 34px); padding:0; border:0; border-radius:50%;
@@ -163,7 +176,6 @@ export const listingCardStyles = (scope: string): string => `
     transition:transform var(--motion-press, 120ms) var(--ease-out, ease);
   }
   ${scope} .card-owner .card-menu-btn:active{ transform:scale(var(--press-scale, .97)); }
-  ${scope} .card.has-owner .card-count{ right:calc(8cqw + clamp(28px, 11cqw, 34px)); }
   ${scope} .card-status{
     flex:none; align-self:flex-start; padding:1.4cqw 3cqw; border-radius:999px; background:var(--mkt-accent-soft);
     font-size:clamp(.54rem, 3.3cqw, .7rem); font-weight:700; letter-spacing:.03em; text-transform:uppercase; white-space:nowrap; color:var(--mkt-panel-ink);
@@ -175,19 +187,14 @@ export const listingCardStyles = (scope: string): string => `
   [data-theme="dark"] ${scope} .card-status.paused, [data-theme="dark"] ${scope} .card-status.unavailable{ color:#FBBF24; }
   ${scope} .skeleton-card .card-text{ gap:2.4cqw; }
 
-  /* Photo carousel: a scroll-snapped strip (swipe on touch), arrows on
-     hover for pointers, and a counter. */
+  /* Photo carousel: a scroll-snapped strip (swipe on touch) and arrows on
+     hover for pointers. No counter: the heart has its corner. */
   ${scope} .card-slides{
     position:absolute; inset:0; display:flex; overflow-x:auto; overflow-y:hidden;
     scroll-snap-type:x mandatory; overscroll-behavior-x:contain; scrollbar-width:none;
   }
   ${scope} .card-slides::-webkit-scrollbar{ display:none; }
   ${scope} .card-slide{ position:relative; flex:0 0 100%; height:100%; scroll-snap-align:start; scroll-snap-stop:always; }
-  ${scope} .card-count{
-    position:absolute; z-index:2; top:5cqw; right:5cqw; padding:1.4cqw 3cqw; border-radius:999px;
-    background:rgba(15,19,24,.55); color:#fff; font-size:clamp(.56rem, 3.4cqw, .72rem); font-weight:600; line-height:1.2;
-    -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px); pointer-events:none;
-  }
   ${scope} .card-nav{
     position:absolute; z-index:2; top:37.5cqw; transform:translateY(-50%); /* the middle of the 4:3 photo */
     display:grid; place-items:center; width:clamp(26px, 11cqw, 34px); height:clamp(26px, 11cqw, 34px);

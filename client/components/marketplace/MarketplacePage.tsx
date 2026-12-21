@@ -20,7 +20,6 @@ import { startListingChat } from '../../lib/chat/startChat';
 import { groupPins, spotToRead, type MapPin } from '../../lib/marketplace/mapPins';
 import { choose, crumbs, currentStep, encodeTrail, marketplaceHref, pathQuery } from '../../lib/marketplace/drilldown';
 import { PICKER_TILES, selectedTile, stepImage } from '../../lib/marketplace/categoryTiles';
-import TrailNav, { TRAIL_STYLES } from './TrailNav';
 import BuildState, { isBuilding } from '../BuildState';
 import {
   distanceLabel, forgetViewerPoint, listingDistanceKm, listingPoint, NEAR_PROBLEMS, readViewerPoint, rememberViewerPoint, requestViewerPoint, type ViewerPoint,
@@ -32,12 +31,13 @@ import CategoryStrip, { type CategoryTile } from './CategoryStrip';
 import MenuButton from '../shell/MenuButton';
 import { SwapIcon } from '../shell/SwapIcon';
 import { MARKETPLACE_STYLES } from './marketplaceStyles';
-import { MAP_CARD_TARGET, useCardGrid } from './useCardGrid';
+import { DESKTOP_GRID, MAP_CARD_TARGET, useCardGrid } from './useCardGrid';
 import { useCardMoves } from './useCardMoves';
 import Pager from '../ui/Pager';
 import { CLIENT_SETUP } from '../../lib/navigation/startPage';
 import { otherSide, rememberSide, SIDE_KEYS, SIDES, sideOfInterest, type Side } from '../../lib/marketplace/sides';
 import { openListingTab } from '../../lib/navigation/listingTab';
+import { isModifiedClick } from '../../lib/navigation/clicks';
 
 // A new client's interests card over this page; its code loads only when it opens.
 const InterestsOverlay = dynamic(() => import('../onboarding/InterestsOverlay'), { ssr: false });
@@ -62,19 +62,20 @@ const FeaturedListing = dynamic(() => import('./FeaturedListing'), { ssr: false 
 // One search box for every width (SearchBox): typing lists the matching
 // places, hosts and areas and the recent searches under it, and Enter
 // searches. A summary line names the search, the category and any guests
-// filter, each removable. The cards follow the one
-// grid standard (useCardGrid): about 280px wide, as many columns as fit, and
-// one full-width card per row on phones. The list is paged for fast scanning
-// (lib/marketplace: three full rows on laptops and desktops, twelve on
-// phones), the page in the address (?page=); the next page loads in the
+// filter, each removable. The cards follow the one grid standard
+// (useCardGrid): five to a row on laptops and desktops, about 280px wide on
+// tablets, and one full-width card per row on phones. The list is paged for
+// fast scanning (lib/marketplace: three full rows on laptops and desktops,
+// twelve on phones), the page in the address (?page=); the next page loads in the
 // background. Back from a listing shows the same page at the same scroll
 // position.
 //
 // Property, Offices and Shops narrow step by step: choosing one swaps the
 // category tabs for its next step (Property: Buy/Rent → type → bedrooms), and
-// a breadcrumb (Properties › Property › Buy › Apartment) leads back to any
-// step. Each step is in the page address, so Back, Forward and shared links
-// keep it; a listing opened from a step carries the trail to its page.
+// the title becomes a breadcrumb (Properties › Property › Buy › Apartment)
+// that leads back to any step. Each step is in the page address, so Back,
+// Forward and shared links keep it; a listing opened from a step carries the
+// trail to its page.
 //
 // A new client lands here with ?setup=interests: the "What are you looking
 // for?" card opens centred over this page, and each pick re-ranks it live.
@@ -216,10 +217,11 @@ export default function MarketplacePage({ side }: { side: Side }) {
   const saved = useSavedListingIds(userId);
   const requestRef = useRef(0);
   const gridRef = useRef<HTMLDivElement>(null);
-  // Beside the map the rail is narrow, so the same card aims smaller: two
-  // spaces to a row, as in the list, never one very wide one.
-  // With the custom filter open, two to a row, as many as the middle column has room for.
-  useCardGrid(gridRef, { onColumns: setColumns, target: mapOpen ? MAP_CARD_TARGET : undefined, maxColumns: filtersOpen ? 2 : undefined });
+  // Laptops and desktops: five to a row (DESKTOP_GRID). Beside the map the
+  // rail is narrow, so the same card aims smaller: two spaces to a row, as in
+  // the list, never one very wide one. With the custom filter open, two to a
+  // row, as many as the middle column has room for.
+  useCardGrid(gridRef, { onColumns: setColumns, target: mapOpen ? MAP_CARD_TARGET : undefined, maxColumns: filtersOpen ? 2 : undefined, wide: mapOpen || filtersOpen ? undefined : DESKTOP_GRID });
 
   // A fix this tab already has (asked for before a reload or a page change).
   useEffect(() => { setNear(readViewerPoint(user?.id || null)); }, [user?.id]);
@@ -335,7 +337,7 @@ export default function MarketplacePage({ side }: { side: Side }) {
    * address; a category or step choice is a new history entry, so Back
    * returns to the step before.
    */
-  const runSearch = useCallback((next: MarketplaceSearch, { step = false, panel }: { step?: boolean; panel?: boolean } = {}) => {
+  const runSearch = useCallback((next: MarketplaceSearch, { step = false, panel, map }: { step?: boolean; panel?: boolean; map?: boolean } = {}) => {
     setSearch((current) => (current && sameSearch(current, next) ? { ...next } : next));
     const query: Record<string, string | string[]> = {};
     if (next.q) query.q = next.q;
@@ -347,7 +349,7 @@ export default function MarketplacePage({ side }: { side: Side }) {
     // searching or clearing would all drop out of the map and back to the
     // list. The breadcrumb is the only way out of it. The custom filter
     // stays open the same way, unless this change is the one closing it.
-    if (router.query.map === '1') query.map = '1';
+    if (map ?? router.query.map === '1') query.map = '1';
     if (panel ?? router.query.filters === '1') query.filters = '1';
     const go = step ? router.push : router.replace;
     void go({ pathname: sidePath, query }, undefined, { shallow: true, scroll: false });
@@ -508,9 +510,9 @@ export default function MarketplacePage({ side }: { side: Side }) {
    * with it where the new place offers them, and the panel's extra types and
    * bedrooms from the moved step down are dropped with the steps themselves.
    */
-  const moveTo = (category: string, nextPath: string[], from: number) => runSearch({
+  const moveTo = (category: string, nextPath: string[], from: number, view: { map?: boolean } = {}) => runSearch({
     ...active, category, path: nextPath, filters: trimChoices(category, carryFilters(active.filters, { category: active.category, path }, { category, path: nextPath }), from),
-  }, { step: true });
+  }, { step: true, ...view });
   const chooseTile = (value: string) => {
     const tile = PICKER_TILES[side].find((option) => option.value === value);
     if (tile) moveTo(tile.category, [...tile.path], 0);
@@ -519,11 +521,17 @@ export default function MarketplacePage({ side }: { side: Side }) {
   const chooseStep = (index: number, value: string) => moveTo(active.category, choose(path, index, value), index);
   const words: Record<string, string> = { q: active.q, guests: active.guests };
   const trail = crumbs(active.category, CATEGORY_LABELS[active.category] || active.category, path, words);
-  /** A breadcrumb part goes back to that step here (the side, the category, then each step). */
+  /** A breadcrumb part goes back to that step here (the side, the category, then each step); from the map, to its list. */
   const backTo = (index: number) => {
-    if (index === 0) moveTo('all', [], 0);
-    else moveTo(active.category, path.slice(0, index - 1), index - 1);
+    const view = mapOpen ? { map: false } : {};
+    if (index === 0) moveTo('all', [], 0, view);
+    else moveTo(active.category, path.slice(0, index - 1), index - 1, view);
   };
+  // The title is the breadcrumb: the side, then › the category and its steps,
+  // then › Map on the map, where the step it shows is the way out of it.
+  const titleLinks = mapOpen ? (trail.length ? trail : [{ label: SIDES[side].label, href: sidePath }]) : trail.slice(0, -1);
+  const titleHere = mapOpen ? 'Map' : trail.length ? trail[trail.length - 1].label : SIDES[side].label;
+  const titleBack = (index: number) => { if (mapOpen && index === titleLinks.length - 1) closeMap(); else backTo(index); };
   const clearSearch = () => { setDraft(''); runSearch({ ...active, q: '' }); };
   /** Typing leaves the cards until Enter, but an emptied box shows everything again. */
   const type = (value: string) => {
@@ -670,7 +678,7 @@ export default function MarketplacePage({ side }: { side: Side }) {
     );
   } else {
     grid = railCards.map((listing) => (
-      <MarketplaceCard key={listing.id} listing={listing} saved={saved.has(listing.id)} token={token} onOpen={showFeatured ? () => feature(listing) : openListing} onSave={save}
+      <MarketplaceCard key={listing.id} listing={listing} saved={saved.has(listing.id)} token={token} onOpen={showFeatured ? () => feature(listing) : openListing} onGo={openListing} onSave={save}
         distance={distanceLabel(listingDistanceKm(listing, near))} chosen={listing.id === outlinedId} />
     ));
   }
@@ -680,7 +688,7 @@ export default function MarketplacePage({ side }: { side: Side }) {
       <Head>
         <title>{`${SIDES[side].label} · VaRoom`}</title>
       </Head>
-      <style dangerouslySetInnerHTML={{ __html: MARKETPLACE_STYLES + TRAIL_STYLES }} />
+      <style dangerouslySetInnerHTML={{ __html: MARKETPLACE_STYLES }} />
       <div className={`marketplace-page${isPublic ? ' public-marketplace' : ''}${canMap || mapOpen ? ' can-map' : ''}${mapOpen ? ' map-open' : ''}${filtersOpen ? ' filters-open' : ''}`}>
         {isPublic && (
           <div className="mkt-visitor">
@@ -711,14 +719,19 @@ export default function MarketplacePage({ side }: { side: Side }) {
           <div className="mkt-title-row">
             <div className="mkt-heading">
               <MenuButton />
-              {/* On the map the title becomes the way back out of it. */}
-              {mapOpen ? (
-                <h1 className="mkt-mapcrumb">
-                  <button type="button" onClick={closeMap}>{SIDES[side].label}</button>
-                  <span aria-hidden="true">›</span>
-                  <span aria-current="page">Map</span>
-                </h1>
-              ) : <h1>{SIDES[side].label}</h1>}
+              <h1 className="mkt-title-trail">
+                {titleLinks.map((crumb, index) => (
+                  <React.Fragment key={crumb.href}>
+                    <Link href={crumb.href} scroll={false} onClick={(event) => {
+                      if (isModifiedClick(event)) return;
+                      event.preventDefault();
+                      titleBack(index);
+                    }}>{crumb.label}</Link>
+                    <span aria-hidden="true">›</span>
+                  </React.Fragment>
+                ))}
+                <span aria-current="page">{titleHere}</span>
+              </h1>
               {sideSwitch}
             </div>
             {/* The map has its own search, so the page's is put away there. */}
@@ -779,7 +792,6 @@ export default function MarketplacePage({ side }: { side: Side }) {
             </div>
           )}
           <main className="results-col">
-            <TrailNav crumbs={trail} onBack={backTo} />
             <div className="mkt-near">
               <button
                 type="button"
