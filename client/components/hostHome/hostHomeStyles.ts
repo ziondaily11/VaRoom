@@ -122,8 +122,8 @@ export const HOST_HOME_STYLES = `
   }
 
   .host-home-page .topbar{
-    /* Above the feed: the search's list opens over it. */
-    position:relative; z-index:5;
+    /* Above the feed and its cards (as on phones): the search's list opens over them. */
+    position:relative; z-index:100;
     grid-column: 1;
     grid-row: 1;
     display:flex; align-items:center; gap:.75rem;

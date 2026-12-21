@@ -271,11 +271,12 @@ const SEARCH_BOX_STYLES = `
   .mkt-search input{
     width:100%; height:42px; padding:0 72px 0 40px; border-radius:12px; border:1px solid var(--sb-line-strong);
     background:var(--sb-card); color:var(--sb-ink); font-size:.92rem; outline:none; -webkit-appearance:none; appearance:none;
-    transition:border-color var(--motion-micro,150ms) var(--ease-out,ease), box-shadow var(--motion-micro,150ms) var(--ease-out,ease);
+    transition:border-color var(--motion-micro,150ms) var(--ease-out,ease);
   }
   .mkt-search input::-webkit-search-cancel-button{ display:none; }
   .mkt-search input::placeholder{ color:var(--sb-muted); }
-  .mkt-search input:focus{ border-color:var(--sb-ink); box-shadow:0 0 0 3px color-mix(in srgb, var(--sb-ink) 10%, transparent); }
+  /* One line round the box when it has the focus: the page's own focus outline stays off it. */
+  .mkt-search input:focus, .mkt-search input:focus-visible{ outline:none; border-color:var(--sb-ink); }
   /* The box's right end: the shortcut while it is empty, the clear button once it has words. */
   .mkt-search .mkt-search-end{ position:absolute; right:8px; top:50%; transform:translateY(-50%); display:flex; align-items:center; }
   .mkt-search .mkt-search-key{ padding:3px 7px; border-radius:6px; border:1px solid var(--sb-line-strong); color:var(--sb-muted); font:inherit; font-size:.72rem; font-weight:600; white-space:nowrap; }
