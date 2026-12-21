@@ -5,11 +5,13 @@ import { readRecentSearches, rememberSearch } from '../../lib/marketplace/recent
 import { personAvatarUrl } from '../resolveStoredPhotoUrl';
 import { MarkedText, VerifiedBadge } from '../ui/VerifiedMarks';
 
-// The Stays / Properties search box: the page's, and the map's. Typing fills
-// a list under it and leaves the cards alone; Enter (or the list's first row)
-// searches. The list offers the places, hosts and areas matching the words,
-// within the search being shown, and this account's recent searches. Arrow
-// keys move through it, Escape closes it, and Ctrl K (⌘ K) comes to the box.
+// The search box of Stays, Properties (the page's and the map's) and both
+// Homes. Typing fills a list under it and leaves the cards alone; Enter (or
+// the list's first row) searches. The list offers the places, hosts and areas
+// matching the words, within the search being shown, and this account's
+// recent searches (only those for a host's own listings). Arrow keys move
+// through it, Escape closes it, and Ctrl K (⌘ K) comes to the box. It brings
+// its own styles, so it looks the same on every page.
 
 export type SearchPick =
   | { kind: 'search'; q: string }
@@ -48,7 +50,7 @@ const Where = ({ children, pin = true }: { children: React.ReactNode; pin?: bool
 
 interface Row { key: string; pick: SearchPick; body: React.ReactNode }
 
-export default function SearchBox({ id, search, value, userId, className = '', autoFocus, shortcut, onChange, onPick, onClear, onLeave }: {
+export default function SearchBox({ id, search, value, userId, className = '', autoFocus, shortcut, mine, onChange, onPick, onClear, onLeave }: {
   id: string;
   /** The search shown: suggestions come from its side, category, trail and filters. */
   search: MarketplaceSearch;
@@ -58,6 +60,8 @@ export default function SearchBox({ id, search, value, userId, className = '', a
   autoFocus?: boolean;
   /** Ctrl K (⌘ K on a Mac) comes to this box from anywhere on the page. */
   shortcut?: boolean;
+  /** Searches the account's own listings: no places, hosts or areas from everyone's. */
+  mine?: boolean;
   onChange: (value: string) => void;
   onPick: (pick: SearchPick) => void;
   onClear: () => void;
@@ -90,7 +94,7 @@ export default function SearchBox({ id, search, value, userId, className = '', a
 
   // Suggestions for the words, a moment after the typing pauses.
   useEffect(() => {
-    if (!open || words.length < MIN_LETTERS) return undefined;
+    if (mine || !open || words.length < MIN_LETTERS) return undefined;
     const client = getSupabaseClient();
     if (!client) return undefined;
     let live = true;
@@ -112,7 +116,7 @@ export default function SearchBox({ id, search, value, userId, className = '', a
 
   const openList = () => { setRecent(readRecentSearches(userId)); setOpen(true); };
   // The last list stays while the next loads, so it does not flash empty between letters.
-  const shown = words.length >= MIN_LETTERS && found && found.scope === scope ? found.result : null;
+  const shown = !mine && words.length >= MIN_LETTERS && found && found.scope === scope ? found.result : null;
   const settled = Boolean(found && found.words === words && found.scope === scope);
   const lower = words.toLowerCase();
   const avatarClient = getSupabaseClient();
@@ -121,7 +125,7 @@ export default function SearchBox({ id, search, value, userId, className = '', a
   if (words) {
     groups.push({ id: 'go', title: '', rows: [{ key: 'go', pick: { kind: 'search', q: words }, body: (
       <><span className="mkt-suggest-icon is-plain"><SearchIcon /></span>
-        <span className="mkt-suggest-main"><strong>{words}</strong><span className="mkt-suggest-muted"> – Search places, areas and hosts</span></span>
+        <span className="mkt-suggest-main"><strong>{words}</strong><span className="mkt-suggest-muted">{mine ? ' – Search your listings' : ' – Search places, areas and hosts'}</span></span>
         <kbd className="mkt-suggest-enter" aria-hidden="true"><EnterIcon /></kbd></>
     ) }] });
   }
@@ -162,7 +166,7 @@ export default function SearchBox({ id, search, value, userId, className = '', a
   const rows = groups.flatMap((group) => group.rows);
   const listOpen = open && rows.length > 0;
   const nothing = settled && shown && !shown.places.length && !shown.hosts.length && !shown.areas.length;
-  const note = words.length < MIN_LETTERS ? '' : !settled && !shown ? 'Looking…' : nothing ? 'No places, hosts or areas match yet.' : '';
+  const note = mine || words.length < MIN_LETTERS ? '' : !settled && !shown ? 'Looking…' : nothing ? 'No places, hosts or areas match yet.' : '';
 
   const choose = (pick: SearchPick) => {
     if (pick.kind === 'search') rememberSearch(userId, pick.q);
@@ -198,6 +202,7 @@ export default function SearchBox({ id, search, value, userId, className = '', a
         onLeave?.();
       }}
     >
+      <style dangerouslySetInnerHTML={{ __html: SEARCH_BOX_STYLES }} />
       <SearchIcon />
       <input
         ref={inputRef}
@@ -246,3 +251,71 @@ export default function SearchBox({ id, search, value, userId, className = '', a
     </form>
   );
 }
+
+const SEARCH_BOX_STYLES = `
+  /* Its own colours: the page's ink and muted where it has them, the lines and
+     fills mixed from the ink. Each rule starts from the box, so a page's own
+     resets (Host Home's) do not reach it. */
+  .mkt-search{
+    --sb-ink:var(--ink, #24211E); --sb-muted:var(--muted, #6B665E); --sb-card:var(--card, var(--va-light, #fff));
+    --sb-line:color-mix(in srgb, var(--sb-ink) 10%, transparent);
+    --sb-line-strong:var(--line-strong, color-mix(in srgb, var(--sb-ink) 18%, transparent));
+    --sb-soft:var(--soft, color-mix(in srgb, var(--sb-ink) 7%, transparent));
+    position:relative; min-width:0; margin:0;
+  }
+  html[data-theme="dark"] .mkt-search{ --sb-ink:var(--ink, #F2F2F2); --sb-muted:var(--muted, #9A9AA0); --sb-card:var(--card, #141414); }
+  .mkt-search, .mkt-search *{ box-sizing:border-box; }
+  .mkt-search button, .mkt-search input{ font:inherit; color:inherit; }
+  .mkt-search button{ cursor:pointer; }
+  .mkt-search > svg{ position:absolute; left:14px; top:50%; transform:translateY(-50%); color:var(--sb-muted); pointer-events:none; }
+  .mkt-search input{
+    width:100%; height:42px; padding:0 72px 0 40px; border-radius:12px; border:1px solid var(--sb-line-strong);
+    background:var(--sb-card); color:var(--sb-ink); font-size:.92rem; outline:none; -webkit-appearance:none; appearance:none;
+    transition:border-color var(--motion-micro,150ms) var(--ease-out,ease), box-shadow var(--motion-micro,150ms) var(--ease-out,ease);
+  }
+  .mkt-search input::-webkit-search-cancel-button{ display:none; }
+  .mkt-search input::placeholder{ color:var(--sb-muted); }
+  .mkt-search input:focus{ border-color:var(--sb-ink); box-shadow:0 0 0 3px color-mix(in srgb, var(--sb-ink) 10%, transparent); }
+  /* The box's right end: the shortcut while it is empty, the clear button once it has words. */
+  .mkt-search .mkt-search-end{ position:absolute; right:8px; top:50%; transform:translateY(-50%); display:flex; align-items:center; }
+  .mkt-search .mkt-search-key{ padding:3px 7px; border-radius:6px; border:1px solid var(--sb-line-strong); color:var(--sb-muted); font:inherit; font-size:.72rem; font-weight:600; white-space:nowrap; }
+  .mkt-search .mkt-search-clear{
+    width:28px; height:28px; border:0; border-radius:50%;
+    display:flex; align-items:center; justify-content:center; background:var(--sb-soft); color:var(--sb-muted);
+    animation:sb-fade var(--motion-micro,150ms) var(--ease-out,ease) both;
+  }
+  /* No shortcut on touch screens and narrow laptops, so the words get its room. */
+  @media (hover:none), (max-width:1040px){ .mkt-search .mkt-search-key{ display:none; } .mkt-search input{ padding-right:40px; } }
+
+  /* The list under the box: the search itself, places, hosts, areas, recent searches. */
+  .mkt-search .mkt-suggest{
+    position:absolute; top:calc(100% + 8px); right:0; z-index:40; width:max(100%, min(400px, calc(100vw - 32px)));
+    max-height:min(70vh, 540px); overflow-y:auto; overscroll-behavior:contain; padding:6px; border-radius:14px;
+    border:1px solid var(--sb-line-strong); background:var(--sb-card); color:var(--sb-ink); box-shadow:0 18px 48px -12px rgba(26,18,16,.3);
+    animation:sb-fade var(--motion-micro,150ms) var(--ease-out,ease) both;
+  }
+  .mkt-search .mkt-suggest-row{ display:flex; align-items:center; gap:10px; min-height:44px; padding:6px 10px; border-radius:10px; cursor:pointer; font-size:.9rem; }
+  .mkt-search .mkt-suggest-row.is-active{ background:var(--sb-soft); }
+  .mkt-search .mkt-suggest-main{ flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
+  .mkt-search .mkt-suggest-main.is-plain{ font-weight:500; }
+  .mkt-search .mkt-suggest-muted{ color:var(--sb-muted); font-weight:400; }
+  .mkt-search .mkt-suggest mark{ background:var(--sb-line-strong); color:inherit; border-radius:3px; }
+  .mkt-search .mkt-suggest-icon{ flex:none; width:32px; height:32px; display:grid; place-items:center; border-radius:8px; background:var(--sb-soft); color:var(--sb-muted); }
+  .mkt-search .mkt-suggest-icon.is-plain{ background:none; }
+  .mkt-search .mkt-suggest-avatar{ flex:none; width:36px; height:36px; display:grid; place-items:center; overflow:hidden; border-radius:50%; background:var(--sb-soft); font-weight:700; }
+  .mkt-search .mkt-suggest-avatar img{ width:100%; height:100%; object-fit:cover; display:block; }
+  .mkt-search .mkt-suggest-stack{ flex:0 1 auto; min-width:0; display:flex; flex-direction:column; }
+  .mkt-search .mkt-suggest-sub{ color:var(--sb-muted); font-size:.78rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .mkt-search .mkt-suggest-tag{ flex:none; padding:2px 9px; border-radius:999px; border:1px solid var(--sb-line-strong); color:var(--sb-muted); font-size:.74rem; font-weight:600; }
+  .mkt-search .mkt-suggest-where{ flex:0 1 auto; min-width:0; max-width:45%; margin-left:auto; display:inline-flex; align-items:center; gap:4px; color:var(--sb-muted); font-size:.78rem; }
+  .mkt-search .mkt-suggest-where svg{ flex:none; }
+  .mkt-search .mkt-suggest-where > span{ min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .mkt-search .mkt-suggest-enter{ flex:none; margin-left:auto; display:grid; place-items:center; width:26px; height:22px; border-radius:6px; border:1px solid var(--sb-line-strong); color:var(--sb-muted); }
+  .mkt-search .mkt-suggest-rule{ display:flex; align-items:center; gap:10px; margin:8px 10px 2px; color:var(--sb-muted); font-size:.74rem; font-weight:600; }
+  .mkt-search .mkt-suggest-rule::before, .mkt-search .mkt-suggest-rule::after{ content:''; flex:1; height:1px; background:var(--sb-line); }
+  .mkt-search .mkt-suggest-label{ margin:10px 10px 2px; color:var(--sb-muted); font-size:.74rem; font-weight:600; }
+  .mkt-search .mkt-suggest-note{ margin:0; padding:2px 12px 8px 52px; color:var(--sb-muted); font-size:.8rem; }
+  .mkt-search .mkt-search-clear:focus-visible{ outline:2px solid var(--sb-ink); outline-offset:2px; }
+  @keyframes sb-fade{ from{ opacity:0; } to{ opacity:1; } }
+  @media (prefers-reduced-motion:reduce){ .mkt-search .mkt-search-clear, .mkt-search .mkt-suggest{ animation:none; } }
+`;

@@ -56,55 +56,7 @@ export const MARKETPLACE_STYLES = `
   /* The other side: in the visitors' bar, and beside the title on phones (laptops have the sidebar). */
   .marketplace-page .mkt-side-switch{ gap:6px; white-space:nowrap; }
   .marketplace-page .mkt-heading .mkt-side-switch{ display:none; margin-left:auto; }
-  .marketplace-page .mkt-search{ position:relative; flex:0 1 420px; min-width:0; margin:0; }
-  .marketplace-page .mkt-search > svg{ position:absolute; left:14px; top:50%; transform:translateY(-50%); color:var(--muted); pointer-events:none; }
-  .marketplace-page .mkt-search input{
-    width:100%; height:42px; padding:0 72px 0 40px; border-radius:12px; border:1px solid var(--line-strong);
-    background:var(--card); color:var(--ink); font-size:.92rem; outline:none; -webkit-appearance:none; appearance:none;
-    transition:border-color var(--motion-micro,150ms) var(--ease-out,ease), box-shadow var(--motion-micro,150ms) var(--ease-out,ease);
-  }
-  .marketplace-page .mkt-search input::-webkit-search-cancel-button{ display:none; }
-  .marketplace-page .mkt-search input::placeholder{ color:var(--muted); }
-  .marketplace-page .mkt-search input:focus{ border-color:var(--ink); box-shadow:0 0 0 3px color-mix(in srgb, var(--ink) 10%, transparent); }
-  /* The box's right end: the shortcut while it is empty, the clear button once it has words. */
-  .marketplace-page .mkt-search-end{ position:absolute; right:8px; top:50%; transform:translateY(-50%); display:flex; align-items:center; }
-  .marketplace-page .mkt-search-key{ padding:3px 7px; border-radius:6px; border:1px solid var(--line-strong); color:var(--muted); font:inherit; font-size:.72rem; font-weight:600; white-space:nowrap; }
-  .marketplace-page .mkt-search-clear{
-    width:28px; height:28px; border:0; border-radius:50%;
-    display:flex; align-items:center; justify-content:center; background:var(--soft); color:var(--muted);
-    animation:mkt-fade var(--motion-micro,150ms) var(--ease-out,ease) both;
-  }
-  /* No shortcut on touch screens and narrow laptops, so the words get its room. */
-  @media (hover:none), (max-width:1040px){ .marketplace-page .mkt-search-key{ display:none; } .marketplace-page .mkt-search input{ padding-right:40px; } }
-
-  /* The list under the box: the search itself, places, hosts, areas, recent searches. */
-  .marketplace-page .mkt-suggest{
-    position:absolute; top:calc(100% + 8px); right:0; z-index:40; width:max(100%, min(400px, calc(100vw - 32px)));
-    max-height:min(70vh, 540px); overflow-y:auto; overscroll-behavior:contain; padding:6px; border-radius:14px;
-    border:1px solid var(--line-strong); background:var(--card); color:var(--ink); box-shadow:0 18px 48px -12px rgba(26,18,16,.3);
-    animation:mkt-fade var(--motion-micro,150ms) var(--ease-out,ease) both;
-  }
-  .marketplace-page .mkt-suggest-row{ display:flex; align-items:center; gap:10px; min-height:44px; padding:6px 10px; border-radius:10px; cursor:pointer; font-size:.9rem; }
-  .marketplace-page .mkt-suggest-row.is-active{ background:var(--soft); }
-  .marketplace-page .mkt-suggest-main{ flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
-  .marketplace-page .mkt-suggest-main.is-plain{ font-weight:500; }
-  .marketplace-page .mkt-suggest-muted{ color:var(--muted); font-weight:400; }
-  .marketplace-page .mkt-suggest mark{ background:var(--line-strong); color:inherit; border-radius:3px; }
-  .marketplace-page .mkt-suggest-icon{ flex:none; width:32px; height:32px; display:grid; place-items:center; border-radius:8px; background:var(--soft); color:var(--muted); }
-  .marketplace-page .mkt-suggest-icon.is-plain{ background:none; }
-  .marketplace-page .mkt-suggest-avatar{ flex:none; width:36px; height:36px; display:grid; place-items:center; overflow:hidden; border-radius:50%; background:var(--soft); font-weight:700; }
-  .marketplace-page .mkt-suggest-avatar img{ width:100%; height:100%; object-fit:cover; display:block; }
-  .marketplace-page .mkt-suggest-stack{ flex:0 1 auto; min-width:0; display:flex; flex-direction:column; }
-  .marketplace-page .mkt-suggest-sub{ color:var(--muted); font-size:.78rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .marketplace-page .mkt-suggest-tag{ flex:none; padding:2px 9px; border-radius:999px; border:1px solid var(--line-strong); color:var(--muted); font-size:.74rem; font-weight:600; }
-  .marketplace-page .mkt-suggest-where{ flex:0 1 auto; min-width:0; max-width:45%; margin-left:auto; display:inline-flex; align-items:center; gap:4px; color:var(--muted); font-size:.78rem; }
-  .marketplace-page .mkt-suggest-where svg{ flex:none; }
-  .marketplace-page .mkt-suggest-where > span{ min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .marketplace-page .mkt-suggest-enter{ flex:none; margin-left:auto; display:grid; place-items:center; width:26px; height:22px; border-radius:6px; border:1px solid var(--line-strong); color:var(--muted); }
-  .marketplace-page .mkt-suggest-rule{ display:flex; align-items:center; gap:10px; margin:8px 10px 2px; color:var(--muted); font-size:.74rem; font-weight:600; }
-  .marketplace-page .mkt-suggest-rule::before, .marketplace-page .mkt-suggest-rule::after{ content:''; flex:1; height:1px; background:var(--line); }
-  .marketplace-page .mkt-suggest-label{ margin:10px 10px 2px; color:var(--muted); font-size:.74rem; font-weight:600; }
-  .marketplace-page .mkt-suggest-note{ padding:2px 12px 8px 52px; color:var(--muted); font-size:.8rem; }
+  .marketplace-page .mkt-search{ flex:0 1 420px; }
   /* On the map the box is at the row's left, so its list opens rightwards, and shorter. */
   .marketplace-page .mkt-search.is-on-map .mkt-suggest{ left:0; right:auto; max-height:min(50vh, 420px); }
   .marketplace-page .category-strip{ display:flex; min-width:0; gap:8px; }
@@ -340,7 +292,7 @@ export const MARKETPLACE_STYLES = `
   /* ---------- Phones: the page scrolls; search and categories stick to the top ---------- */
   @media (max-width:860px){
     /* The box spans the row from the left, so its list opens rightwards. */
-    .marketplace-page .mkt-suggest{ left:0; right:auto; }
+    .marketplace-page .mkt-search .mkt-suggest{ left:0; right:auto; }
     .marketplace-page .mkt-header{
       position:sticky; top:0; z-index:20; padding:14px 16px 10px;
       background:color-mix(in srgb, var(--paper) 86%, transparent); -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px);
@@ -411,7 +363,7 @@ export const MARKETPLACE_STYLES = `
   ${listingCardStyles('.marketplace-page')}
 
   @media (prefers-reduced-motion:reduce){
-    .marketplace-page .grid.is-revealing > .card, .marketplace-page .mkt-search-clear, .marketplace-page .mkt-suggest, .marketplace-page .skeleton{ animation:none; }
+    .marketplace-page .grid.is-revealing > .card, .marketplace-page .skeleton{ animation:none; }
     .marketplace-page .pill-btn, .marketplace-page .mkt-summary-chip, .marketplace-page .mkt-filters-btn, .marketplace-page.filters-open .mkt-featured-col{ transition:none; }
     .marketplace-page .pill-btn:active, .marketplace-page .mkt-summary-chip:active, .marketplace-page .mkt-filters-btn:active{ transform:none; }
   }

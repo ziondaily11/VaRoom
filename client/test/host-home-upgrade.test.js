@@ -32,7 +32,7 @@ test('search, links, errors and the post menu', () => {
   const lib = read('lib', 'hostHome', 'hostHome.ts');
   assert.match(lib, /\.or\(`title\.ilike\.%\$\{safeTerm\}%,location_text\.ilike\.%\$\{safeTerm\}%`\)/);
   const page = read('pages', 'host-home.tsx');
-  assert.match(page, /placeholder="Search places or @user"/);
+  assert.match(page, /<SearchBox id="search-input" className="host-search"/, 'the Marketplace search box (test/home-search.test.js)');
   assert.match(page, /notify\("We couldn't open the chat\. Please try again\."\)/);
   assert.match(page, /if \(event\.key === 'Escape'\) setOpenMenu\(null\);/);
   const rail = read('components', 'hostHome', 'HostRail.tsx');

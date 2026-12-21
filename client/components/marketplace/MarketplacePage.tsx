@@ -30,7 +30,7 @@ import MarketplaceCard from './MarketplaceCard';
 import SearchBox, { ClearIcon, SearchIcon, type SearchPick } from './SearchBox';
 import CategoryStrip, { type CategoryTile } from './CategoryStrip';
 import MenuButton from '../shell/MenuButton';
-import { SwapIcon } from '../shell/SideIcon';
+import { SwapIcon } from '../shell/SwapIcon';
 import { MARKETPLACE_STYLES } from './marketplaceStyles';
 import { MAP_CARD_TARGET, useCardGrid } from './useCardGrid';
 import { useCardMoves } from './useCardMoves';

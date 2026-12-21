@@ -21,6 +21,11 @@ import CategoryStrip from '../components/marketplace/CategoryStrip';
 import HomeCategoryRow from '../components/marketplace/HomeCategoryRow';
 import { HOME_CATEGORY_TILES } from '../lib/marketplace/categoryTiles';
 import { useHomeSide } from '../lib/marketplace/useHomeSide';
+import { DEFAULT_SIDE } from '../lib/marketplace/sides';
+import { marketplaceHref } from '../lib/marketplace/drilldown';
+import SearchBox, { type SearchPick } from '../components/marketplace/SearchBox';
+import { openListingTab } from '../lib/navigation/listingTab';
+import { hostProfilePath } from '../lib/profile/usernames';
 import { resolveAvatarUrl, resolveStoredPhotoUrl, PHOTO_WIDTH, type PhotoWidth } from '../components/resolveStoredPhotoUrl';
 import FeedCard, { type CardVideo, type MediaState } from '../components/hostHome/FeedCard';
 import HostRail, { type Loadable } from '../components/hostHome/HostRail';
@@ -558,12 +563,15 @@ export default function HostHomePage() {
     }
   }, [client, userId, notify]);
 
-  const onSearch = (value: string) => setSearchDraft(value);
-  useEffect(() => {
-    if (searchDraft === searchTerm) return undefined;
-    const timer = window.setTimeout(() => setSearchTerm(searchDraft), 350);
-    return () => window.clearTimeout(timer);
-  }, [searchDraft, searchTerm]);
+  // The search box, as on Stays and Properties: typing suggests, Enter searches.
+  const typeSearch = (value: string) => { setSearchDraft(value); if (!value.trim()) setSearchTerm(''); };
+  const pickFromSearch = (pick: SearchPick) => {
+    if (pick.kind === 'search') { setSearchDraft(pick.q); setSearchTerm(pick.q); }
+    else if (pick.kind === 'place') openListingTab(`/booking?listing=${encodeURIComponent(pick.id)}`);
+    else if (pick.kind === 'host') void router.push(hostProfilePath(pick.id, pick.username));
+    // Home has no area filter: the area opens on its side, in this category.
+    else void router.push(marketplaceHref(category, [], { area: pick.area }, side || undefined));
+  };
 
   const pickCategory = (value: string) => {
     setCategory(value);
@@ -648,10 +656,8 @@ export default function HostHomePage() {
             <MenuButton className="topbar-avatar-btn">
               <div className="avatar-circle" aria-hidden="true"><Svg markup={ICONS.menu} /></div>
             </MenuButton>
-            <div className="search-wrap">
-              <button type="button" className="search-btn" id="search-btn" aria-label="Search"><Svg markup={ICONS.search} /></button>
-              <input type="text" id="search-input" placeholder="Search places or @user" aria-label="Search by listing name, area or host username" value={searchDraft} onChange={(event) => onSearch(event.target.value)} />
-            </div>
+            <SearchBox id="search-input" className="host-search" search={{ side: side || DEFAULT_SIDE, q: '', category, guests: '' }}
+              value={searchDraft} userId={userId} shortcut mine={mode === 'mine'} onChange={typeSearch} onPick={pickFromSearch} onClear={() => typeSearch('')} />
             <Link href="/list" className="list-btn-primary topbar-list-btn" aria-label="List a new space">
               <Svg markup={ICONS.plus16} /><span className="btn-label">List a new space</span>
             </Link>

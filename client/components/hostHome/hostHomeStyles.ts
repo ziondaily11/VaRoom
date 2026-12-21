@@ -122,6 +122,8 @@ export const HOST_HOME_STYLES = `
   }
 
   .host-home-page .topbar{
+    /* Above the feed: the search's list opens over it. */
+    position:relative; z-index:5;
     grid-column: 1;
     grid-row: 1;
     display:flex; align-items:center; gap:.75rem;
@@ -150,23 +152,7 @@ export const HOST_HOME_STYLES = `
     height:100%;
   }
 
-  .host-home-page .search-wrap{
-    flex:1; display:flex; align-items:center; gap:.6rem;
-    background:var(--home-fill); border-radius:9999px; padding:.55rem 1rem;
-    border:1px solid transparent;
-    box-shadow:none;
-    min-width:0;
-    transition:background-color .2s var(--home-ease), border-color .2s var(--home-ease), box-shadow .2s var(--home-ease);
-  }
-  .host-home-page .search-wrap input{ flex:1; min-width:0; border:none; background:transparent; font-family:inherit; font-size:.92rem; color:var(--ink); }
-  .host-home-page .search-wrap input:focus{ outline:none; }
-  .host-home-page .search-wrap:focus-within{
-    border-color:var(--line);
-    background:var(--home-raised);
-    box-shadow:0 0 0 4px var(--home-fill);
-  }
-  .host-home-page .search-btn{ color:var(--muted); display:flex; align-items:center; }
-  .host-home-page .search-wrap input::placeholder{ color:var(--muted); opacity:1; }
+  .host-home-page .host-search{ flex:1; }
 
   .host-home-page .topbar-right{ margin-left:auto; display:flex; align-items:center; gap:1.2rem; }
   .host-home-page .icon-btn{ color:var(--muted); }
@@ -506,8 +492,7 @@ export const HOST_HOME_STYLES = `
   }
   @media (prefers-reduced-motion:reduce){
     .host-home-page .home-widget-spinner{ animation-duration:2.4s; }
-    .host-home-page .action-btn,
-    .host-home-page .search-wrap{ transition:none; }
+    .host-home-page .action-btn{ transition:none; }
     .host-home-page .action-btn:active{ transform:none; }
   }
   .host-home-page .home-widget-content{ display:flex; flex-direction:column; gap:.9rem; }
@@ -779,29 +764,6 @@ export const HOST_HOME_STYLES = `
   }
 
 
-  .host-home-page .search-wrap,
-  html[data-theme="dark"] .host-home-page .search-wrap{
-    background:var(--home-fill) !important;
-    border:1px solid transparent !important;
-    outline:none !important;
-    box-shadow:none !important;
-  }
-  .host-home-page .search-wrap input,
-  html[data-theme="dark"] .host-home-page .search-wrap input{
-    background:transparent !important;
-    background-color:transparent !important;
-    border:none !important;
-    outline:none !important;
-    box-shadow:none !important;
-    color:var(--ink) !important;
-  }
-  .host-home-page .search-wrap:focus-within,
-  html[data-theme="dark"] .host-home-page .search-wrap:focus-within{
-    background:var(--home-raised) !important;
-    border-color:var(--line) !important;
-    outline:none !important;
-    box-shadow:0 0 0 4px var(--home-fill) !important;
-  }
 
   .host-home-page .list-btn-primary,
   html[data-theme="dark"] .host-home-page .list-btn-primary,

@@ -135,7 +135,6 @@ test('both sides share the account shell and are public; the old form links reac
   const config = read('next.config.js');
   assert.match(config, /\['edit', 'draft', 'payment', 'subscription', 'reference', 'trxref'\]\.map\(\(key\) => \(\{\s*source: '\/properties',\s*has: \[\{ type: 'query', key \}\],\s*destination: '\/list',\s*permanent: false,/);
   assert.match(read('vercel.json'), /"source": "\/properties\.html", "destination": "\/list"/);
-  const client = read('components', 'shell', 'ClientSidebar.tsx');
-  assert.match(client, /\{SIDE_KEYS\.map\(\(side\) => \(/);
-  assert.doesNotMatch(client, /Marketplace/);
+  // The sidebars reach both through one Marketplace item (test/home-search.test.js).
+  assert.match(read('components', 'shell', 'ClientSidebar.tsx'), /data-nav="marketplace"/);
 });

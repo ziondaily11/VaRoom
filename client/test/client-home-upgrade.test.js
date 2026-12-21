@@ -47,7 +47,7 @@ test('small failures are a toast; Retry stays for the feed itself', () => {
 test('search finds names and areas (safely), and @usernames', () => {
   assert.match(page, /const safeTerm = searchTerm\(term\.replace\(\/\^@\/, ''\)\);/);
   assert.match(page, /\.or\(`title\.ilike\.%\$\{safeTerm\}%,location_text\.ilike\.%\$\{safeTerm\}%`\)/);
-  assert.match(page, /placeholder="Search by name, area or @username"/);
+  assert.match(page, /<SearchBox id="home-search" className=\{styles\.search\}/, 'the Marketplace search box (test/home-search.test.js)');
 });
 
 test('categories use the shared picture tiles; the ⋮ menu closes outside or on Escape', () => {

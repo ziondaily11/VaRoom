@@ -2,13 +2,13 @@ import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useCounts } from '../../lib/counts/countsStore';
-import { clientActiveNav, hostActiveNav } from '../../lib/navigation/activeNav';
+import { clientActiveNav, hostActiveNav, sideOfPage } from '../../lib/navigation/activeNav';
 import { isModifiedClick } from '../../lib/navigation/clicks';
 import { newTabProps } from '../../lib/navigation/newTab';
 import { BECOME_HOST_HREF } from '../../lib/becomeHost/becomeHost';
 import { PICKER_TILES } from '../../lib/marketplace/categoryTiles';
 import { marketplaceHref } from '../../lib/marketplace/drilldown';
-import { DEFAULT_SIDE, isSide, otherSide, SIDES } from '../../lib/marketplace/sides';
+import { DEFAULT_SIDE, otherSide, SIDES } from '../../lib/marketplace/sides';
 import { clientInitialIdentity, HOST_FALLBACK_IDENTITY, hostInitialIdentity } from '../../lib/shell/shellIdentity';
 import { personAvatarUrl } from '../resolveStoredPhotoUrl';
 import { useShellIdentity } from './useShellChrome';
@@ -38,7 +38,7 @@ export default function TopBar({ variant }: { variant: 'host' | 'client' }) {
   const accountRef = useRef<HTMLDivElement>(null);
 
   const active = host ? hostActiveNav(router.pathname, router.asPath, '') : clientActiveNav(router.pathname, router.asPath);
-  const other = otherSide(isSide(active) ? active : DEFAULT_SIDE);
+  const other = otherSide(sideOfPage(router.pathname, router.asPath) || DEFAULT_SIDE);
   const home = host ? '/host-home' : '/client-home';
   const pages = host
     ? [{ key: 'calendar', href: '/calendar', label: 'Calendar' }, { key: 'bookings', href: '/bookings', label: 'Bookings' }, { key: 'analytics', href: '/analytics', label: 'Analytics' }]

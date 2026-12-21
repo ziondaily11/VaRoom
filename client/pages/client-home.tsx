@@ -17,7 +17,8 @@ import MenuButton, { MenuIcon } from '../components/shell/MenuButton';
 import { searchTerm } from '../lib/marketplace/marketplace';
 import HomeCategoryRow from '../components/marketplace/HomeCategoryRow';
 import { marketplaceHref } from '../lib/marketplace/drilldown';
-import { SIDES } from '../lib/marketplace/sides';
+import { DEFAULT_SIDE, SIDES } from '../lib/marketplace/sides';
+import SearchBox, { type SearchPick } from '../components/marketplace/SearchBox';
 import { useHomeSide } from '../lib/marketplace/useHomeSide';
 import { useAuth } from '../lib/auth/AuthProvider';
 import styles from './ClientHome.module.css';
@@ -66,7 +67,7 @@ import { MapLink } from '../components/maps/LocationCard';
 import { VerifiedBadge, VerifiedListingMark } from '../components/ui/VerifiedMarks';
 import { listingAction, statusLabel } from '../lib/listings/listingAction';
 import { onboardingPath } from '../lib/navigation/startPage';
-import { LISTING_TAB } from '../lib/navigation/listingTab';
+import { LISTING_TAB, openListingTab } from '../lib/navigation/listingTab';
 const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 // The lightbox and the report dialog load when first opened (and are fetched
@@ -533,11 +534,6 @@ export default function ClientHome() {
       setNewsLoading(false);
     }
   }, []);
-
-  useEffect(() => {
-    const timeout = window.setTimeout(() => setTerm(search.trim()), 350);
-    return () => window.clearTimeout(timeout);
-  }, [search]);
 
   useEffect(() => {
     // Saved moved to Profile → Saved; old links and bookmarks still arrive here.
@@ -1238,6 +1234,16 @@ export default function ClientHome() {
     setAuthRetry((current) => current + 1);
   };
 
+  // The search box, as on Stays and Properties: typing suggests, Enter searches.
+  const typeSearch = (value: string) => { setSearch(value); if (!value.trim()) setTerm(''); };
+  const pickFromSearch = (pick: SearchPick) => {
+    if (pick.kind === 'search') { setSearch(pick.q); setTerm(pick.q.trim()); }
+    else if (pick.kind === 'place') openListingTab(`/booking?listing=${encodeURIComponent(pick.id)}`);
+    else if (pick.kind === 'host') void router.push(hostProfilePath(pick.id, pick.username));
+    // Home has no area filter: the area opens on its side, in this category.
+    else void router.push(marketplaceHref(category, [], { area: pick.area }, side || undefined));
+  };
+
   const showWidgets = category === 'all' && !term;
   const sideLabel = side ? SIDES[side].label : '';
   const emptyMessage = category === 'all' && !term && forYou.length > 0
@@ -1254,10 +1260,8 @@ export default function ClientHome() {
           <MenuButton className={styles.mobileMenu}>
             <span className={styles.mobileAvatar} aria-hidden="true"><MenuIcon /></span>
           </MenuButton>
-          <div className={styles.searchWrap}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
-            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by name, area or @username" aria-label="Search by listing name, area or host username" />
-          </div>
+          <SearchBox id="home-search" className={styles.search} search={{ side: side || DEFAULT_SIDE, q: '', category, guests: '' }}
+            value={search} userId={user?.id || null} shortcut onChange={typeSearch} onPick={pickFromSearch} onClear={() => typeSearch('')} />
         </header>
         <div className={styles.columnDivider} aria-hidden="true" />
         <main className={styles.feedArea} ref={feed}>
