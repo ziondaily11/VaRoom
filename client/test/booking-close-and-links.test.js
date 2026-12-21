@@ -38,19 +38,41 @@ test('the columns: Bookings, or Buying for a listing only for sale; then Safety 
   assert.equal(legal['Cookie policy'], '/privacy#cookies');
 });
 
-test('the links open in a tab of their own: after the details on a computer, after the booking card on a phone', () => {
-  const html = renderToStaticMarkup(React.createElement(links.default, { saleOnly: false, place: 'end' }));
-  assert.match(html, /^<footer class="listing-links on-end" aria-label="Help and policies">/);
+test('the links open in a tab of their own, at the end of the page', () => {
+  const html = renderToStaticMarkup(React.createElement(links.default, { saleOnly: false }));
+  assert.match(html, /^<footer class="listing-links" aria-label="Help and policies">/);
   const anchorTags = html.match(/<a [^>]*>/g);
   assert.equal(anchorTags.length, 14);
   for (const tag of anchorTags) assert.match(tag, /target="_blank" rel="noopener noreferrer"/);
   assert.match(html, /<a href="\/terms#cancellations-and-refunds" target="_blank" rel="noopener noreferrer">Cancellations and refunds<\/a>/);
+  assert.equal(read('pages', 'booking.tsx').match(/<ListingLinks /g).length, 1, 'one set of links');
+});
+
+test('the details and the booking card side by side; the map, reviews and links full width under them', () => {
   const page = read('pages', 'booking.tsx');
-  assert.match(page, /<ListingDetails[\s\S]*?\/>\s*<ListingLinks saleOnly=\{kind\.isPropertySaleOnly\} place="details" \/>\s*<\/div>\s*<div className="col-side"/);
-  assert.match(page, /<BookingWidget[\s\S]*?\/>\s*<\/div>\s*<ListingLinks saleOnly=\{kind\.isPropertySaleOnly\} place="end" \/>\s*<\/div>\s*\)\}/);
+  assert.match(page, /<div className="booking-top">\s*<div className="col-main" id="col-main">[\s\S]*?<ListingDetails[\s\S]*?\/>\s*<\/div>\s*<div className="col-side" id="col-side">\s*<BookingWidget[\s\S]*?\/>\s*<\/div>\s*<\/div>\s*<div className="col-wide">\s*<ListingMap listingId=\{listing\.id\} \/>\s*<ListingReviews kind=\{kind\} reviews=\{reviews\} resolveAvatar=\{resolveAvatar\} \/>\s*<\/div>\s*<ListingLinks saleOnly=\{kind\.isPropertySaleOnly\} \/>\s*<\/div>/);
   const styles = read('components', 'booking', 'bookingStyles.ts');
-  assert.match(styles, /\.listing-links\.on-details\{ display:none; \}/);
-  assert.match(styles, /@media \(min-width:960px\)\{\s*\.booking-page \.listing-links\.on-details\{ display:grid; \}\s*\.booking-page \.listing-links\.on-end\{ display:none; \}/);
+  // Computers: one scroll, the card kept in view beside the details until they
+  // end: a sticky grid item sticks through its whole grid, so .booking-top
+  // holds only the two columns.
+  assert.match(styles, /\.booking-page\.page-shell\{ display:block; height:100vh; overflow-y:auto; overflow-x:hidden; \}/);
+  assert.match(styles, /\.booking-page \.booking-top\{ display:grid; grid-template-columns:minmax\(0,1fr\) minmax\(360px,400px\); column-gap:32px; align-items:start; \}/);
+  assert.match(styles, /\.booking-page \.col-side\{ position:sticky; top:20px; max-height:calc\(100vh - 40px\); overflow-y:auto;/);
+  assert.match(styles, /\.booking-page \.col-wide\{ margin:28px 0 0; \}/);
+  assert.match(styles, /\.booking-page \.listing-links\{ margin:28px 0 0; \}/);
+  assert.doesNotMatch(styles, /overscroll-behavior:contain/, 'scrolling past the card moves the page');
+  // Phones: details, map and reviews, the booking card, then the links.
+  assert.match(styles, /\.booking-page \.booking-top\{ display:contents; \}/);
+  assert.match(styles, /\.booking-page \.col-wide\{ order:1;/);
+  assert.match(styles, /\.booking-page \.col-side\{ order:2;/);
+  assert.match(styles, /\.booking-page \.listing-links\{ order:3;/);
+});
+
+test('scrollbars show only under the pointer', () => {
+  const styles = read('components', 'booking', 'bookingStyles.ts');
+  assert.match(styles, /\.booking-page\.page-shell, \.booking-page \.col-side, \.booking-page \.gallery-thumbs\{ scrollbar-width:thin; scrollbar-color:transparent transparent; \}/);
+  assert.match(styles, /\.booking-page\.page-shell:hover, \.booking-page \.col-side:hover, \.booking-page \.gallery-thumbs:hover\{ scrollbar-color:var\(--line-strong\) transparent; \}/);
+  assert.equal(styles.match(/scrollbar-color:var\(--line-strong\)/g).length, 1, 'no scrollbar is always shown');
 });
 
 test('the ✕ closes the tab, or goes to the list when the browser keeps it open', () => {

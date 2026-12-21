@@ -12,15 +12,16 @@ import {
   ICON_PHONE, ICON_SHARE, ICON_STAR,
 } from '../../lib/booking/bookingIcons';
 import CommercialSections from './CommercialSections';
-import ListingMap, { LISTING_MAP_ID } from './ListingMap';
+import { LISTING_MAP_ID } from './ListingMap';
 import { prefersReducedMotion } from '../../lib/motion/reducedMotion';
 import Svg from './Svg';
 import { VerifiedBadge, VerifiedListingMark } from '../ui/VerifiedMarks';
 
 // The booking page's main column under the gallery: title and Share, rating
 // (only once there are reviews), location, badges and chips, the host card
-// (photo and name open the host's profile), the description, the map ("View
-// on map" scrolls to it), amenities (or the commercial sections) and reviews.
+// (photo and name open the host's profile), the description, then amenities
+// (or the commercial sections). The map ("View on map" scrolls to it) and
+// ListingReviews follow on their own, full width on a computer.
 // `reviews` is null while they load.
 // Properties, offices and shops show nothing about reviews until one exists;
 // other listings invite the first review. The WhatsApp / email / phone
@@ -124,7 +125,6 @@ interface Props {
   kind: BookingKind;
   reviews: ReviewsResult | null;
   hostAvatarUrl: string | null;
-  resolveAvatar: (value: string | null | undefined) => string | null;
   contact: ListingContact;
   /** The signed-in account owns this listing: its contact controls show as the owner's own, not as actions. */
   isOwner: boolean;
@@ -132,13 +132,11 @@ interface Props {
   onMessageHost: () => void;
 }
 
-export default function ListingDetails({ listing, kind, reviews, hostAvatarUrl, resolveAvatar, contact, isOwner, messaging, onMessageHost }: Props) {
+export default function ListingDetails({ listing, kind, reviews, hostAvatarUrl, contact, isOwner, messaging, onMessageHost }: Props) {
   const { details, isHotel, isOfficeShop, officeShop, propertyPurpose } = kind;
   const [copied, setCopied] = useState(false);
   const rating = ratingInfo(reviews);
   const count = reviewCount(reviews);
-  // Properties, offices and shops: the reviews section only once a review exists.
-  const showReviews = !reviewsOptional(kind) || count > 0;
 
   // The seal is VaRoom's mark for a verified host only; GPS verified keeps the pin.
   const badges: Array<{ label: string; icon: React.ReactNode }> = [];
@@ -238,7 +236,6 @@ export default function ListingDetails({ listing, kind, reviews, hostAvatarUrl, 
         <div className="about-block">
           <h2 className="about-title">{isHotel ? 'About this room' : (isOfficeShop ? 'About this commercial space' : 'About this place')}</h2>
           <Description text={listing.property_description || listing.description || ''} isHotel={isHotel} />
-          <ListingMap listingId={listing.id} />
           {isOfficeShop
             ? (officeShop ? <CommercialSections details={commercialDetails(listing, officeShop)} /> : null)
             : (
@@ -257,36 +254,45 @@ export default function ListingDetails({ listing, kind, reviews, hostAvatarUrl, 
             )}
         </div>
       </div>
-      {showReviews && (
-        <>
-          <hr className="divider" />
-          <div className="reviews-header">
-            <h2 className="section-title">
-              What guests say
-              {rating && count > 0 && <>{' · '}<Svg markup={ICON_STAR} />{` ${rating.text} ${rating.countText}`}</>}
-            </h2>
-          </div>
-          <div className="review-strip">
-            {!reviews ? <p className="reviews-state">Loading reviews…</p>
-              : reviews.error ? <p className="reviews-state" role="alert">{reviews.error}</p>
-              : reviews.reviews.length ? reviews.reviews.map((review, index) => {
-                const client = review.client || {};
-                const name = client.full_name || 'Anonymous guest';
-                const avatar = resolveAvatar(client.avatar_url);
-                return (
-                  <div className="review-card" key={review.id || index}>
-                    <div className="review-top">
-                      <span className="review-avatar">{avatar ? <img src={avatar} alt="" /> : (name.replace(/[^A-Za-z]/g, '').slice(0, 2).toUpperCase() || '?')}</span>
-                      <div><div className="review-name">{name}</div><div className="review-time">{(() => { const date = new Date(review.created_at); return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); })()}</div></div>
-                    </div>
-                    <div className="review-stars"><Stars rating={review.rating} /></div>
-                    <div className="review-text">{review.comment}</div>
-                  </div>
-                );
-              }) : <ReviewsEmpty isHotel={isHotel} />}
-          </div>
-        </>
-      )}
+    </>
+  );
+}
+
+/** The reviews, under the map. Properties, offices and shops show none until one exists; other listings invite the first. */
+export function ListingReviews({ kind, reviews, resolveAvatar }: Pick<Props, 'kind' | 'reviews'> & { resolveAvatar: (value: string | null | undefined) => string | null }) {
+  const { isHotel } = kind;
+  const rating = ratingInfo(reviews);
+  const count = reviewCount(reviews);
+  const showReviews = !reviewsOptional(kind) || count > 0;
+  if (!showReviews) return null;
+  return (
+    <>
+      <hr className="divider" />
+      <div className="reviews-header">
+        <h2 className="section-title">
+          What guests say
+          {rating && count > 0 && <>{' · '}<Svg markup={ICON_STAR} />{` ${rating.text} ${rating.countText}`}</>}
+        </h2>
+      </div>
+      <div className="review-strip">
+        {!reviews ? <p className="reviews-state">Loading reviews…</p>
+          : reviews.error ? <p className="reviews-state" role="alert">{reviews.error}</p>
+          : reviews.reviews.length ? reviews.reviews.map((review, index) => {
+            const client = review.client || {};
+            const name = client.full_name || 'Anonymous guest';
+            const avatar = resolveAvatar(client.avatar_url);
+            return (
+              <div className="review-card" key={review.id || index}>
+                <div className="review-top">
+                  <span className="review-avatar">{avatar ? <img src={avatar} alt="" /> : (name.replace(/[^A-Za-z]/g, '').slice(0, 2).toUpperCase() || '?')}</span>
+                  <div><div className="review-name">{name}</div><div className="review-time">{(() => { const date = new Date(review.created_at); return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); })()}</div></div>
+                </div>
+                <div className="review-stars"><Stars rating={review.rating} /></div>
+                <div className="review-text">{review.comment}</div>
+              </div>
+            );
+          }) : <ReviewsEmpty isHotel={isHotel} />}
+      </div>
     </>
   );
 }
