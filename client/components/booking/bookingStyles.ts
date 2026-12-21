@@ -270,7 +270,7 @@ export const BOOKING_STYLES = `
   .booking-page .widget-rating{ display:flex; align-items:center; gap:4px; font-size:.82rem; font-weight:600; }
   .booking-page .widget-rating-count{ color:var(--muted); font-weight:400; }
   .booking-page .new-badge{ display:inline-flex; align-items:center; padding:3px 10px; border-radius:999px; background:var(--soft); font-size:.72rem; font-weight:600; }
-  .booking-page .picker-title{ margin-top:16px; margin-bottom:2px; font-size:1.02rem; font-weight:700; }
+  .booking-page .picker-title{ margin-top:16px; margin-bottom:2px; font-size:1.02rem; font-weight:700; scroll-margin-top:16px; }
   .booking-page .picker-sub{ margin-bottom:12px; font-size:.82rem; line-height:1.45; color:var(--muted); }
 
   /* Room / Table (hotels taking both) */
