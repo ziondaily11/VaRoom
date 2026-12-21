@@ -71,9 +71,11 @@ test('every slide has a square thumbnail under the gallery; a tap shows that sli
   assert.match(read('components', 'booking', 'BookingGallery.tsx'), /onClick=\{\(\) => goTo\(index\)\}/);
 });
 
-test('the map sits under the description and "View on map" scrolls to it', () => {
+test('the map follows the details and "View on map" scrolls to it', () => {
   const details = read('components', 'booking', 'ListingDetails.tsx');
-  assert.match(details, /<Description [^\n]*\/>\r?\n\s*<ListingMap listingId=\{listing\.id\} \/>/);
+  assert.match(details, /<Description [^\n]*\/>\r?\n\s*\{isOfficeShop\r?\n/, 'amenities (or the commercial sections) come right after the description');
+  assert.doesNotMatch(details, /<ListingMap /);
+  assert.match(read('pages', 'booking.tsx'), /<div className="col-wide">\s*<ListingMap listingId=\{listing\.id\} \/>/);
   assert.match(details, /href=\{`#\$\{LISTING_MAP_ID\}`\}/);
   assert.match(details, /document\.getElementById\(LISTING_MAP_ID\)\?\.scrollIntoView\(/);
   assert.doesNotMatch(details, /google\.com\/maps/, 'no longer leaves the page');

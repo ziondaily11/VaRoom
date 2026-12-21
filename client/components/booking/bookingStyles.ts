@@ -2,9 +2,11 @@
 // (.booking-layer.booking-page): nothing here reaches :root, html, body or
 // another page. The look follows Settings and Bookings (soft paper, white
 // rounded cards, system fonts). The page has no app shell (it opens in a tab
-// of its own) and takes the whole width. From 960 px the listing and the booking widget
-// scroll in two columns; below that the page scrolls as one, and a bar at the
-// bottom keeps the price and a way to the widget in reach.
+// of its own) and takes the whole width. From 960 px the details and the
+// booking widget sit in two columns, the widget kept in view, and the map,
+// reviews and links run the full width under them. Below that it is one
+// column, and a bar at the bottom keeps the price and a way to the widget in
+// reach.
 //
 // Motion (animation.md): calendar months slide in from the side they come
 // from (C4, 200 ms); the price summary opens with grid rows (C5, 250 ms); the
@@ -54,25 +56,30 @@ export const BOOKING_STYLES = `
   .booking-page .page-error{ display:flex; flex-direction:column; align-items:center; gap:14px; text-align:center; padding:4rem 1rem; color:var(--muted); font-size:.95rem; }
   .booking-page .page-error-btn{ min-height:38px; padding:0 18px; border-radius:999px; background:var(--ink); color:var(--paper); font-size:.85rem; font-weight:600; }
 
+  /* Phones: the details, the map and reviews, the booking card, then the links. */
   .booking-page .content-grid{ display:flex; flex-direction:column; max-width:640px; margin:0 auto; padding:0 0 calc(96px + env(safe-area-inset-bottom)); }
-  .booking-page .col-main, .booking-page .col-side{ min-width:0; }
+  .booking-page .booking-top{ display:contents; }
+  .booking-page .col-main, .booking-page .col-side, .booking-page .col-wide{ min-width:0; }
   .booking-page #col-main > :not(.gallery-carousel){ margin-left:20px; margin-right:20px; }
-  .booking-page .col-side{ margin:20px 16px 0; scroll-margin-top:12px; }
+  .booking-page .col-wide{ order:1; margin:22px 20px 0; }
+  .booking-page .col-side{ order:2; margin:20px 16px 0; scroll-margin-top:12px; }
 
+  /* Computers: one scroll for the page. The booking card stays in view beside
+     the details until they end (.booking-top holds it); the map, reviews and
+     links then run the full width. */
   @media (min-width:960px){
-    .booking-page.page-shell{ height:100vh; overflow:hidden; }
-    .booking-page .main-shell{ height:100vh; overflow:hidden; }
-    .booking-page #booking-page{ height:100%; overflow:hidden; }
-    .booking-page .content-grid{
-      display:grid; grid-template-columns:minmax(0,1fr) minmax(360px,400px); gap:32px;
-      max-width:1240px; height:100%; margin:0 auto; padding:20px 32px 0; overflow:hidden;
-    }
-    .booking-page .col-main, .booking-page .col-side{
-      height:100%; min-height:0; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain;
-      padding:0 6px 48px 0; scrollbar-width:thin; scrollbar-color:var(--line-strong) transparent;
-    }
+    .booking-page.page-shell{ display:block; height:100vh; overflow-y:auto; overflow-x:hidden; }
+    .booking-page .content-grid{ display:block; max-width:1240px; margin:0 auto; padding:20px 32px 48px; }
+    .booking-page .booking-top{ display:grid; grid-template-columns:minmax(0,1fr) minmax(360px,400px); column-gap:32px; align-items:start; }
     .booking-page #col-main > :not(.gallery-carousel){ margin-left:0; margin-right:0; }
-    .booking-page .col-side{ margin:0; }
+    .booking-page .col-side{ position:sticky; top:20px; max-height:calc(100vh - 40px); overflow-y:auto; margin:0; padding-right:6px; }
+    .booking-page .col-wide{ margin:28px 0 0; }
+  }
+
+  /* Scrollbars show only under the pointer. */
+  .booking-page.page-shell, .booking-page .col-side, .booking-page .gallery-thumbs{ scrollbar-width:thin; scrollbar-color:transparent transparent; }
+  @media (hover:hover){
+    .booking-page.page-shell:hover, .booking-page .col-side:hover, .booking-page .gallery-thumbs:hover{ scrollbar-color:var(--line-strong) transparent; }
   }
 
   /* ---------- Gallery ---------- */
@@ -119,7 +126,6 @@ export const BOOKING_STYLES = `
   /* Every slide as a square under the gallery; the shown one is ringed. */
   .booking-page .gallery-thumbs{
     position:relative; display:flex; gap:8px; margin-top:12px; padding:2px 2px 6px; overflow-x:auto; overscroll-behavior-x:contain;
-    scrollbar-width:thin; scrollbar-color:var(--line-strong) transparent;
   }
   .booking-page .gallery-thumb{
     position:relative; flex:0 0 56px; width:56px; height:56px; border-radius:10px; overflow:hidden; background:var(--soft); opacity:.62;
@@ -202,7 +208,7 @@ export const BOOKING_STYLES = `
   .booking-page .amenity-item svg{ width:18px; height:18px; color:var(--ink); }
   .booking-page .about-block .section-title{ margin-top:22px !important; }
 
-  /* The map under the description ("View on map" scrolls here). */
+  /* The map after the details ("View on map" scrolls here). */
   .booking-page .listing-map-section{ scroll-margin-top:16px; }
   .booking-page .listing-map{ position:relative; height:260px; border-radius:16px; overflow:hidden; border:1px solid var(--line); isolation:isolate; }
   @media (min-width:960px){ .booking-page .listing-map{ height:320px; } }
@@ -245,18 +251,13 @@ export const BOOKING_STYLES = `
   .booking-page .reviews-empty-text{ max-width:340px; font-size:.84rem; line-height:1.45; color:var(--muted); }
 
   /* ---------- Help and policy links ---------- */
-  .booking-page .listing-links{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px 16px; margin-top:28px; padding-top:22px; border-top:1px solid var(--line); }
+  .booking-page .listing-links{ order:3; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px 16px; margin:28px 20px 0; padding-top:22px; border-top:1px solid var(--line); }
   .booking-page .listing-links-title{ font-size:.82rem; font-weight:700; margin-bottom:8px; }
   .booking-page .listing-links ul{ display:flex; flex-direction:column; gap:6px; }
   .booking-page .listing-links a{ font-size:.82rem; line-height:1.4; color:var(--muted); }
   @media (hover:hover){ .booking-page .listing-links a:hover{ color:var(--ink); text-decoration:underline; } }
   @media (min-width:640px){ .booking-page .listing-links{ grid-template-columns:repeat(3,minmax(0,1fr)); } }
-  .booking-page .listing-links.on-details{ display:none; }
-  .booking-page .listing-links.on-end{ margin:28px 20px 0; }
-  @media (min-width:960px){
-    .booking-page .listing-links.on-details{ display:grid; }
-    .booking-page .listing-links.on-end{ display:none; }
-  }
+  @media (min-width:960px){ .booking-page .listing-links{ margin:28px 0 0; } }
 
   /* ---------- Booking widget ---------- */
   .booking-page .booking-widget{ padding:20px; border-radius:20px; background:var(--card); border:1px solid var(--line); box-shadow:var(--widget-shadow); }

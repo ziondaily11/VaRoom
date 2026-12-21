@@ -4,8 +4,7 @@ import { newTabProps } from '../../lib/navigation/newTab';
 // The end of a listing's page: the rules for booking it (or, for a listing
 // only for sale, for buying it), staying safe, and the legal pages. Each link
 // opens its section of the Terms, the Privacy Policy or the Help Centre in a
-// tab of its own. The page places it twice, and CSS shows one: at the end of
-// the details column on a computer, after the booking card on a phone.
+// tab of its own.
 
 type LinkGroup = { title: string; links: ReadonlyArray<readonly [label: string, href: string]> };
 
@@ -48,9 +47,9 @@ export function listingLinkGroups(saleOnly: boolean): LinkGroup[] {
   return [saleOnly ? BUYING : BOOKINGS, SAFETY, LEGAL];
 }
 
-export default function ListingLinks({ saleOnly, place }: { saleOnly: boolean; place: 'details' | 'end' }) {
+export default function ListingLinks({ saleOnly }: { saleOnly: boolean }) {
   return (
-    <footer className={`listing-links on-${place}`} aria-label="Help and policies">
+    <footer className="listing-links" aria-label="Help and policies">
       {listingLinkGroups(saleOnly).map((group) => (
         <nav className="listing-links-group" key={group.title} aria-label={group.title}>
           <h2 className="listing-links-title">{group.title}</h2>

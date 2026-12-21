@@ -16,7 +16,8 @@ import {
 } from '../lib/booking/bookingListing';
 import { resolveAvatarUrl, resolveStoredPhotoUrl } from '../components/resolveStoredPhotoUrl';
 import BookingGallery from '../components/booking/BookingGallery';
-import ListingDetails, { ratingInfo } from '../components/booking/ListingDetails';
+import ListingDetails, { ListingReviews, ratingInfo } from '../components/booking/ListingDetails';
+import ListingMap from '../components/booking/ListingMap';
 import ListingLinks from '../components/booking/ListingLinks';
 import BookingWidget from '../components/booking/BookingWidget';
 import { TableReservationDialog } from '../components/booking/ReservationDialogs';
@@ -219,37 +220,41 @@ export default function BookingPage() {
           <div id="booking-page" style={{ display: showable ? 'block' : 'none', height: '100%' }}>
             {showable && listing && kind && (
               <div className="content-grid">
-                <div className="col-main" id="col-main">
-                  {trail.length > 0 && <TrailNav crumbs={trail} current={listing.title} />}
-                  <BookingGallery title={listing.title} photoUrls={photoUrls} video={galleryVideo} like={like} onToggleLike={like.toggle} onClose={closeGallery} />
-                  <ListingDetails
-                    listing={listing}
-                    kind={kind}
-                    reviews={reviews}
-                    hostAvatarUrl={resolveAvatar(listing.host.avatar_url)}
-                    resolveAvatar={resolveAvatar}
-                    contact={bundle ? bundle.contact : NO_CONTACT}
-                    isOwner={isOwner}
-                    messaging={messaging}
-                    onMessageHost={() => { void messageHost(); }}
-                  />
-                  <ListingLinks saleOnly={kind.isPropertySaleOnly} place="details" />
+                <div className="booking-top">
+                  <div className="col-main" id="col-main">
+                    {trail.length > 0 && <TrailNav crumbs={trail} current={listing.title} />}
+                    <BookingGallery title={listing.title} photoUrls={photoUrls} video={galleryVideo} like={like} onToggleLike={like.toggle} onClose={closeGallery} />
+                    <ListingDetails
+                      listing={listing}
+                      kind={kind}
+                      reviews={reviews}
+                      hostAvatarUrl={resolveAvatar(listing.host.avatar_url)}
+                      contact={bundle ? bundle.contact : NO_CONTACT}
+                      isOwner={isOwner}
+                      messaging={messaging}
+                      onMessageHost={() => { void messageHost(); }}
+                    />
+                  </div>
+                  <div className="col-side" id="col-side">
+                    <BookingWidget
+                      listing={listing}
+                      kind={kind}
+                      rating={ratingInfo(reviews)}
+                      calendar={calendar}
+                      documents={documents}
+                      dining={bundle ? bundle.diningConfig : null}
+                      isOwner={isOwner}
+                      onBook={book}
+                      onOpenTable={() => { void openTable(); }}
+                      onMessageHost={() => { void messageHost(); }}
+                    />
+                  </div>
                 </div>
-                <div className="col-side" id="col-side">
-                  <BookingWidget
-                    listing={listing}
-                    kind={kind}
-                    rating={ratingInfo(reviews)}
-                    calendar={calendar}
-                    documents={documents}
-                    dining={bundle ? bundle.diningConfig : null}
-                    isOwner={isOwner}
-                    onBook={book}
-                    onOpenTable={() => { void openTable(); }}
-                    onMessageHost={() => { void messageHost(); }}
-                  />
+                <div className="col-wide">
+                  <ListingMap listingId={listing.id} />
+                  <ListingReviews kind={kind} reviews={reviews} resolveAvatar={resolveAvatar} />
                 </div>
-                <ListingLinks saleOnly={kind.isPropertySaleOnly} place="end" />
+                <ListingLinks saleOnly={kind.isPropertySaleOnly} />
               </div>
             )}
           </div>
