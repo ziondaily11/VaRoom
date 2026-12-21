@@ -17,6 +17,7 @@ import {
 import { resolveAvatarUrl, resolveStoredPhotoUrl } from '../components/resolveStoredPhotoUrl';
 import BookingGallery from '../components/booking/BookingGallery';
 import ListingDetails, { ratingInfo } from '../components/booking/ListingDetails';
+import ListingLinks from '../components/booking/ListingLinks';
 import BookingWidget from '../components/booking/BookingWidget';
 import { TableReservationDialog } from '../components/booking/ReservationDialogs';
 import { BOOKING_STYLES } from '../components/booking/bookingStyles';
@@ -193,9 +194,11 @@ export default function BookingPage() {
 
   const closeTable = useCallback(() => setTableOpen(false), []);
 
+  // The listing opened in a tab of its own: ✕ closes it. A tab the browser
+  // will not let the page close (one with pages behind it) goes to the list.
   const closeGallery = useCallback(() => {
-    if (window.history.length > 1 && document.referrer) window.history.back();
-    else void router.push(browseHref);
+    window.close();
+    if (!window.closed) void router.push(browseHref);
   }, [router, browseHref]);
 
   const photoUrls = useMemo(() => (listing && listing.listing_photos || [])
@@ -230,6 +233,7 @@ export default function BookingPage() {
                     messaging={messaging}
                     onMessageHost={() => { void messageHost(); }}
                   />
+                  <ListingLinks saleOnly={kind.isPropertySaleOnly} place="details" />
                 </div>
                 <div className="col-side" id="col-side">
                   <BookingWidget
@@ -245,6 +249,7 @@ export default function BookingPage() {
                     onMessageHost={() => { void messageHost(); }}
                   />
                 </div>
+                <ListingLinks saleOnly={kind.isPropertySaleOnly} place="end" />
               </div>
             )}
           </div>
