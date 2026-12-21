@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import type { BookingKind, BookingListing } from '../../lib/booking/bookingListing';
 
-// The price and a button that scrolls to the booking widget, whenever the
-// widget is off screen. Phones: a bar at the bottom (the widget sits at the
+// The price and a button (Book now, for stays) that jumps to the booking
+// widget's dates, whenever the widget is off screen. Phones: a bar at the bottom (the widget sits at the
 // end of a long page). Computers: a header at the top, once the booking card
 // has scrolled away above the map and reviews, with the listing's title. It
 // slides away while the widget itself is on screen (animation.md §8.5); with
@@ -23,7 +23,7 @@ function priceText(kind: BookingKind): string {
 
 function actionText(kind: BookingKind): string {
   if (!kind.supportsStay && kind.supportsTableReservation) return 'Reserve a table';
-  if (kind.isShortStay) return kind.isHourly ? 'Choose a date' : 'Choose dates';
+  if (kind.isShortStay) return 'Book now';
   if (kind.isProperty) return kind.propertyPurpose === 'sale' ? 'See details' : 'See options';
   return 'Choose a start date';
 }
@@ -39,13 +39,15 @@ export default function BookingBar({ listing, kind }: { listing: BookingListing;
     return () => observer.disconnect();
   }, [listing.id]);
 
-  const goToWidget = () => {
+  // To the dates (the widget's first picker: the calendar for stays).
+  const goToDates = () => {
     const widget = document.getElementById('col-side');
     if (!widget) return;
+    const first = (selector: string) => widget.querySelector<HTMLElement>(selector);
     const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    widget.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
-    // Keyboard and screen-reader users land in the widget too.
-    window.setTimeout(() => widget.querySelector<HTMLElement>('button:not(:disabled), input, [tabindex]')?.focus({ preventScroll: true }), reduced ? 0 : 450);
+    (first('.picker-title') || widget).scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+    // Keyboard and screen-reader users land on the chosen day, or the first open one.
+    window.setTimeout(() => (first('.cal-day[aria-pressed="true"]') || first('button.cal-day:not(:disabled)') || first('button:not(:disabled), input, [tabindex]'))?.focus({ preventScroll: true }), reduced ? 0 : 450);
   };
 
   return (
@@ -55,7 +57,7 @@ export default function BookingBar({ listing, kind }: { listing: BookingListing;
         <strong>{priceText(kind)}</strong>
         {kind.listingUnavailable ? <span>Not taking bookings</span> : <span className="is-title">{listing.title}</span>}
       </div>
-      <button type="button" className="booking-bar-btn" onClick={goToWidget}>{actionText(kind)}</button>
+      <button type="button" className="booking-bar-btn" onClick={goToDates}>{actionText(kind)}</button>
     </div>
   );
 }

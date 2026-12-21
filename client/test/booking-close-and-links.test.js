@@ -92,7 +92,7 @@ test('computers: once the card has scrolled away, a header shows the title, the 
   const bar = loadTs(path.join(root, 'components', 'booking', 'BookingBar.tsx'), { mocks: { react: React } });
   const kind = { details: { price_amount: 4500, price_unit: 'night' }, isProperty: false, supportsStay: true, isShortStay: true, isHourly: false, listingUnavailable: false };
   const html = renderToStaticMarkup(React.createElement(bar.default, { listing: { id: 'L1', title: 'Modern Loft' }, kind }));
-  assert.match(html, /^<div class="booking-bar"[^>]*><p class="booking-bar-title">Modern Loft<\/p><div class="booking-bar-price"><strong>KSh 4,500 \/ night<\/strong><span class="is-title">Modern Loft<\/span><\/div><button type="button" class="booking-bar-btn">Choose dates<\/button><\/div>$/);
+  assert.match(html, /^<div class="booking-bar"[^>]*><p class="booking-bar-title">Modern Loft<\/p><div class="booking-bar-price"><strong>KSh 4,500 \/ night<\/strong><span class="is-title">Modern Loft<\/span><\/div><button type="button" class="booking-bar-btn">Book now<\/button><\/div>$/);
   const page = read('pages', 'booking.tsx');
   assert.match(page, /<div className="page-shell booking-page">\s*\{showable && listing && kind && <BookingBar listing=\{listing\} kind=\{kind\} \/>\}\s*<div className="main-shell">/, 'first in the page, so it can stick to the top');
   const styles = read('components', 'booking', 'bookingStyles.ts');
@@ -100,4 +100,12 @@ test('computers: once the card has scrolled away, a header shows the title, the 
   assert.match(styles, /\.booking-page \.booking-bar\.is-hidden\{ transform:translateY\(-110%\); \}/);
   assert.match(styles, /\.booking-page \.booking-bar-price \.is-title\{ display:none; \}/);
   assert.match(styles, /\.booking-page \.listing-map-section\{ scroll-margin-top:88px; \}/, '"View on map" lands below the header');
+});
+
+test('the bar\'s Book now jumps to the calendar and lands on the chosen day', () => {
+  const bar = read('components', 'booking', 'BookingBar.tsx');
+  assert.match(bar, /if \(kind\.isShortStay\) return 'Book now';/);
+  assert.match(bar, /\(first\('\.picker-title'\) \|\| widget\)\.scrollIntoView\(/);
+  assert.match(bar, /first\('\.cal-day\[aria-pressed="true"\]'\) \|\| first\('button\.cal-day:not\(:disabled\)'\) \|\| first\(/);
+  assert.match(read('components', 'booking', 'bookingStyles.ts'), /\.booking-page \.picker-title\{[^}]*scroll-margin-top:16px; \}/);
 });
