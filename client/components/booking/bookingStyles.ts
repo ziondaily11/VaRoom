@@ -4,13 +4,13 @@
 // rounded cards, system fonts). The page has no app shell (it opens in a tab
 // of its own) and takes the whole width. From 960 px the details and the
 // booking widget sit in two columns, the widget kept in view, and the map,
-// reviews and links run the full width under them. Below that it is one
-// column, and a bar at the bottom keeps the price and a way to the widget in
-// reach.
+// reviews and links run the full width under them, with a header that keeps
+// the price and a way back to the widget. Below that it is one column, and a
+// bar at the bottom does the same.
 //
 // Motion (animation.md): calendar months slide in from the side they come
 // from (C4, 200 ms); the price summary opens with grid rows (C5, 250 ms); the
-// Room / Table pill slides (§8.1); the sent tick draws in; the phone bar and
+// Room / Table pill slides (§8.1); the sent tick draws in; the booking bar and
 // the toast slide (§8.5); buttons press to .97. Reduced motion turns all of
 // it off.
 
@@ -72,14 +72,14 @@ export const BOOKING_STYLES = `
     .booking-page .content-grid{ display:block; max-width:1240px; margin:0 auto; padding:20px 32px 48px; }
     .booking-page .booking-top{ display:grid; grid-template-columns:minmax(0,1fr) minmax(360px,400px); column-gap:32px; align-items:start; }
     .booking-page #col-main > :not(.gallery-carousel){ margin-left:0; margin-right:0; }
-    .booking-page .col-side{ position:sticky; top:20px; max-height:calc(100vh - 40px); overflow-y:auto; margin:0; padding-right:6px; }
+    .booking-page .col-side{ position:sticky; top:var(--side-top, 20px); margin:0; }
     .booking-page .col-wide{ margin:28px 0 0; }
   }
 
   /* Scrollbars show only under the pointer. */
-  .booking-page.page-shell, .booking-page .col-side, .booking-page .gallery-thumbs{ scrollbar-width:thin; scrollbar-color:transparent transparent; }
+  .booking-page.page-shell, .booking-page .gallery-thumbs{ scrollbar-width:thin; scrollbar-color:transparent transparent; }
   @media (hover:hover){
-    .booking-page.page-shell:hover, .booking-page .col-side:hover, .booking-page .gallery-thumbs:hover{ scrollbar-color:var(--line-strong) transparent; }
+    .booking-page.page-shell:hover, .booking-page .gallery-thumbs:hover{ scrollbar-color:var(--line-strong) transparent; }
   }
 
   /* ---------- Gallery ---------- */
@@ -211,7 +211,10 @@ export const BOOKING_STYLES = `
   /* The map after the details ("View on map" scrolls here). */
   .booking-page .listing-map-section{ scroll-margin-top:16px; }
   .booking-page .listing-map{ position:relative; height:260px; border-radius:16px; overflow:hidden; border:1px solid var(--line); isolation:isolate; }
-  @media (min-width:960px){ .booking-page .listing-map{ height:320px; } }
+  @media (min-width:960px){
+    .booking-page .listing-map{ height:320px; }
+    .booking-page .listing-map-section{ scroll-margin-top:88px; }
+  }
   /* The page's button reset would take the map's Try again button's colour. */
   .booking-page .listing-map .vr-loc-retry{ padding:9px 18px; background:var(--loc-red); color:#fff; }
 
@@ -450,20 +453,31 @@ export const BOOKING_STYLES = `
   @media (hover:hover){ .booking-page .property-purchase-btn:not(.property-purchase-primary):hover{ background:var(--soft); } }
   .booking-page .property-purchase-btn.property-purchase-primary{ border-color:var(--red); background:var(--red); color:#fff; }
 
-  /* ---------- Phone bar and toast ---------- */
-  .booking-page .phone-bar{
+  /* ---------- Booking bar (phones: at the bottom; computers: a header) and toast ---------- */
+  .booking-page .booking-bar{
     position:fixed; left:0; right:0; bottom:0; z-index:40; display:flex; align-items:center; justify-content:space-between; gap:12px;
     padding:12px 16px calc(12px + env(safe-area-inset-bottom)); background:var(--card); border-top:1px solid var(--line);
     box-shadow:0 -8px 24px -18px rgba(0,0,0,.35);
     transition:transform var(--motion-quick,200ms) var(--ease-out,ease), opacity var(--motion-quick,200ms) var(--ease-out,ease);
   }
-  .booking-page .phone-bar.is-hidden{ transform:translateY(110%); opacity:0; transition-timing-function:var(--ease-in,ease); }
-  .booking-page .phone-bar-price{ min-width:0; }
-  .booking-page .phone-bar-price strong{ display:block; font-size:1rem; font-variant-numeric:tabular-nums; }
-  .booking-page .phone-bar-price span{ display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.76rem; color:var(--muted); }
-  .booking-page .phone-bar-btn{ flex-shrink:0; min-height:44px; padding:0 20px; border-radius:999px; background:var(--red); color:#fff; font-size:.9rem; font-weight:700; transition:transform var(--motion-press,120ms) var(--ease-out,ease); }
-  .booking-page .phone-bar-btn:active{ transform:scale(var(--press-scale,.97)); }
-  @media (min-width:960px){ .booking-page .phone-bar{ display:none; } }
+  .booking-page .booking-bar.is-hidden{ transform:translateY(110%); opacity:0; transition-timing-function:var(--ease-in,ease); }
+  .booking-page .booking-bar-title{ display:none; }
+  .booking-page .booking-bar-price{ min-width:0; }
+  .booking-page .booking-bar-price strong{ display:block; font-size:1rem; font-variant-numeric:tabular-nums; }
+  .booking-page .booking-bar-price span{ display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.76rem; color:var(--muted); }
+  .booking-page .booking-bar-btn{ flex-shrink:0; min-height:44px; padding:0 20px; border-radius:999px; background:var(--red); color:#fff; font-size:.9rem; font-weight:700; transition:transform var(--motion-press,120ms) var(--ease-out,ease); }
+  .booking-page .booking-bar-btn:active{ transform:scale(var(--press-scale,.97)); }
+  /* Computers: [title] … [price] [button], stuck to the top of the page's scroll; it takes no room. */
+  @media (min-width:960px){
+    .booking-page .booking-bar{
+      position:sticky; top:0; bottom:auto; height:68px; margin-bottom:-68px; gap:24px;
+      padding:0 max(32px, calc((100% - 1176px) / 2)); border-top:0; border-bottom:1px solid var(--line); box-shadow:0 8px 24px -18px rgba(0,0,0,.35);
+    }
+    .booking-page .booking-bar.is-hidden{ transform:translateY(-110%); }
+    .booking-page .booking-bar-title{ display:block; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:1rem; font-weight:700; }
+    .booking-page .booking-bar-price{ text-align:right; }
+    .booking-page .booking-bar-price .is-title{ display:none; }
+  }
   .booking-page .booking-toast{
     position:fixed; left:50%; bottom:calc(88px + env(safe-area-inset-bottom)); z-index:60; max-width:calc(100% - 32px);
     padding:11px 18px; border-radius:999px; background:var(--ink); color:var(--paper); font-size:.86rem; font-weight:600;

@@ -57,7 +57,8 @@ test('the details and the booking card side by side; the map, reviews and links 
   // holds only the two columns.
   assert.match(styles, /\.booking-page\.page-shell\{ display:block; height:100vh; overflow-y:auto; overflow-x:hidden; \}/);
   assert.match(styles, /\.booking-page \.booking-top\{ display:grid; grid-template-columns:minmax\(0,1fr\) minmax\(360px,400px\); column-gap:32px; align-items:start; \}/);
-  assert.match(styles, /\.booking-page \.col-side\{ position:sticky; top:20px; max-height:calc\(100vh - 40px\); overflow-y:auto;/);
+  assert.match(styles, /\.booking-page \.col-side\{ position:sticky; top:var\(--side-top, 20px\); margin:0; \}/);
+  assert.doesNotMatch(styles, /max-height:calc\(100vh - 40px\)/, 'the card never scrolls inside itself, so Book now is never hidden');
   assert.match(styles, /\.booking-page \.col-wide\{ margin:28px 0 0; \}/);
   assert.match(styles, /\.booking-page \.listing-links\{ margin:28px 0 0; \}/);
   assert.doesNotMatch(styles, /overscroll-behavior:contain/, 'scrolling past the card moves the page');
@@ -70,8 +71,8 @@ test('the details and the booking card side by side; the map, reviews and links 
 
 test('scrollbars show only under the pointer', () => {
   const styles = read('components', 'booking', 'bookingStyles.ts');
-  assert.match(styles, /\.booking-page\.page-shell, \.booking-page \.col-side, \.booking-page \.gallery-thumbs\{ scrollbar-width:thin; scrollbar-color:transparent transparent; \}/);
-  assert.match(styles, /\.booking-page\.page-shell:hover, \.booking-page \.col-side:hover, \.booking-page \.gallery-thumbs:hover\{ scrollbar-color:var\(--line-strong\) transparent; \}/);
+  assert.match(styles, /\.booking-page\.page-shell, \.booking-page \.gallery-thumbs\{ scrollbar-width:thin; scrollbar-color:transparent transparent; \}/);
+  assert.match(styles, /\.booking-page\.page-shell:hover, \.booking-page \.gallery-thumbs:hover\{ scrollbar-color:var\(--line-strong\) transparent; \}/);
   assert.equal(styles.match(/scrollbar-color:var\(--line-strong\)/g).length, 1, 'no scrollbar is always shown');
 });
 
@@ -79,4 +80,24 @@ test('the ✕ closes the tab, or goes to the list when the browser keeps it open
   const page = read('pages', 'booking.tsx');
   assert.match(page, /const closeGallery = useCallback\(\(\) => \{\s*window\.close\(\);\s*if \(!window\.closed\) void router\.push\(browseHref\);\s*\}, \[router, browseHref\]\);/);
   assert.doesNotMatch(page, /document\.referrer/);
+});
+
+test('a booking card taller than the window sticks by its bottom, so Book now stays in reach', () => {
+  const page = read('pages', 'booking.tsx');
+  assert.match(page, /const observer = new ResizeObserver\(\(\) => side\.style\.setProperty\('--side-top', `\$\{Math\.min\(20, shell\.clientHeight - side\.offsetHeight - 20\)\}px`\)\);/);
+  assert.match(page, /observer\.observe\(side\);\s*observer\.observe\(shell\);\s*return \(\) => observer\.disconnect\(\);/);
+});
+
+test('computers: once the card has scrolled away, a header shows the title, the price and the button', () => {
+  const bar = loadTs(path.join(root, 'components', 'booking', 'BookingBar.tsx'), { mocks: { react: React } });
+  const kind = { details: { price_amount: 4500, price_unit: 'night' }, isProperty: false, supportsStay: true, isShortStay: true, isHourly: false, listingUnavailable: false };
+  const html = renderToStaticMarkup(React.createElement(bar.default, { listing: { id: 'L1', title: 'Modern Loft' }, kind }));
+  assert.match(html, /^<div class="booking-bar"[^>]*><p class="booking-bar-title">Modern Loft<\/p><div class="booking-bar-price"><strong>KSh 4,500 \/ night<\/strong><span class="is-title">Modern Loft<\/span><\/div><button type="button" class="booking-bar-btn">Choose dates<\/button><\/div>$/);
+  const page = read('pages', 'booking.tsx');
+  assert.match(page, /<div className="page-shell booking-page">\s*\{showable && listing && kind && <BookingBar listing=\{listing\} kind=\{kind\} \/>\}\s*<div className="main-shell">/, 'first in the page, so it can stick to the top');
+  const styles = read('components', 'booking', 'bookingStyles.ts');
+  assert.match(styles, /position:sticky; top:0; bottom:auto; height:68px; margin-bottom:-68px;/, 'stuck to the top of the scroll and taking no room');
+  assert.match(styles, /\.booking-page \.booking-bar\.is-hidden\{ transform:translateY\(-110%\); \}/);
+  assert.match(styles, /\.booking-page \.booking-bar-price \.is-title\{ display:none; \}/);
+  assert.match(styles, /\.booking-page \.listing-map-section\{ scroll-margin-top:88px; \}/, '"View on map" lands below the header');
 });

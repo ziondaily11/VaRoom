@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import type { BookingKind, BookingListing } from '../../lib/booking/bookingListing';
 
-// Phones only (CSS hides it from 960 px): the booking widget sits at the end
-// of a long page, so a bar at the bottom shows the price and a button that
-// scrolls to the widget. The bar slides away while the widget itself is on
-// screen (animation.md §8.5); with reduced motion it simply hides.
+// The price and a button that scrolls to the booking widget, whenever the
+// widget is off screen. Phones: a bar at the bottom (the widget sits at the
+// end of a long page). Computers: a header at the top, once the booking card
+// has scrolled away above the map and reviews, with the listing's title. It
+// slides away while the widget itself is on screen (animation.md §8.5); with
+// reduced motion it simply hides.
 
 function priceText(kind: BookingKind): string {
   const { details } = kind;
@@ -26,7 +28,7 @@ function actionText(kind: BookingKind): string {
   return 'Choose a start date';
 }
 
-export default function PhoneBookingBar({ listing, kind }: { listing: BookingListing; kind: BookingKind }) {
+export default function BookingBar({ listing, kind }: { listing: BookingListing; kind: BookingKind }) {
   const [widgetInView, setWidgetInView] = useState(false);
 
   useEffect(() => {
@@ -47,12 +49,13 @@ export default function PhoneBookingBar({ listing, kind }: { listing: BookingLis
   };
 
   return (
-    <div className={`phone-bar${widgetInView ? ' is-hidden' : ''}`} aria-hidden={widgetInView} inert={widgetInView}>
-      <div className="phone-bar-price">
+    <div className={`booking-bar${widgetInView ? ' is-hidden' : ''}`} aria-hidden={widgetInView} inert={widgetInView}>
+      <p className="booking-bar-title">{listing.title}</p>
+      <div className="booking-bar-price">
         <strong>{priceText(kind)}</strong>
-        {kind.listingUnavailable ? <span>Not taking bookings</span> : <span>{listing.title}</span>}
+        {kind.listingUnavailable ? <span>Not taking bookings</span> : <span className="is-title">{listing.title}</span>}
       </div>
-      <button type="button" className="phone-bar-btn" onClick={goToWidget}>{actionText(kind)}</button>
+      <button type="button" className="booking-bar-btn" onClick={goToWidget}>{actionText(kind)}</button>
     </div>
   );
 }

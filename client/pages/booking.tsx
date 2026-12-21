@@ -22,7 +22,7 @@ import ListingLinks from '../components/booking/ListingLinks';
 import BookingWidget from '../components/booking/BookingWidget';
 import { TableReservationDialog } from '../components/booking/ReservationDialogs';
 import { BOOKING_STYLES } from '../components/booking/bookingStyles';
-import PhoneBookingBar from '../components/booking/PhoneBookingBar';
+import BookingBar from '../components/booking/BookingBar';
 import TrailNav, { TRAIL_STYLES } from '../components/marketplace/TrailNav';
 import { crumbs, decodeTrail, marketplaceHref } from '../lib/marketplace/drilldown';
 import { sideOfCategory } from '../lib/marketplace/sides';
@@ -202,6 +202,18 @@ export default function BookingPage() {
     if (!window.closed) void router.push(browseHref);
   }, [router, browseHref]);
 
+  // Computers: a booking card taller than the window sticks by its bottom
+  // (CSS reads --side-top), so its button is always in reach.
+  useEffect(() => {
+    const side = document.getElementById('col-side');
+    const shell = side && side.closest<HTMLElement>('.page-shell');
+    if (!side || !shell || typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(() => side.style.setProperty('--side-top', `${Math.min(20, shell.clientHeight - side.offsetHeight - 20)}px`));
+    observer.observe(side);
+    observer.observe(shell);
+    return () => observer.disconnect();
+  }, [showable]);
+
   const photoUrls = useMemo(() => (listing && listing.listing_photos || [])
     .map((photo) => resolveStoredPhotoUrl(photo.storage_path, 'listing-photos', client))
     .filter((url): url is string => Boolean(url)), [listing, client]);
@@ -215,6 +227,7 @@ export default function BookingPage() {
       </Head>
       <style dangerouslySetInnerHTML={{ __html: BOOKING_STYLES + TRAIL_STYLES }} />
       <div className="page-shell booking-page">
+        {showable && listing && kind && <BookingBar listing={listing} kind={kind} />}
         <div className="main-shell">
           {!showable && !pageError && <Skeleton />}
           <div id="booking-page" style={{ display: showable ? 'block' : 'none', height: '100%' }}>
@@ -265,7 +278,6 @@ export default function BookingPage() {
             </div>
           )}
         </div>
-        {showable && listing && kind && <PhoneBookingBar listing={listing} kind={kind} />}
         <div className={`booking-toast${notice ? ' show' : ''}`} role="status" aria-live="polite">{notice || ''}</div>
       </div>
       {tableOpen && !isOwner && listing && bundle && bundle.diningConfig && (
