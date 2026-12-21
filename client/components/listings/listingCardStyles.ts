@@ -8,8 +8,7 @@
 // count as CSS variables on the .grid; the minmax fallback gives the same
 // result before it runs. On phones (SINGLE_COLUMN_QUERY) there is one
 // full-width card per row. Their corners are a flat --mkt-card-radius at
-// every width, and the details panel sits an even 2cqw from the photo's
-// bottom and side edges.
+// every width; the details sit under a 4:3 photo, never over it.
 
 import { SINGLE_COLUMN_QUERY } from '../marketplace/useCardGrid';
 
@@ -33,26 +32,28 @@ export const listingCardStyles = (scope: string): string => `
     display:grid; place-items:center; aspect-ratio:4/3; background:#050505;
   }
 
-  /* Listing cards: one standard at every width. A full-bleed photo, a
-     category tag and a floating details panel. Cards aim for 280px wide
-     (never fewer than two columns, and one full-width card per row on
-     phones); useCardGrid's ResizeObserver sets --mkt-cols, and the two
-     fallbacks below give the same result before it runs. Panel sizes scale with the card (cqw), so a card
-     keeps its proportions on phones and desktops alike. */
+  /* Listing cards: one standard at every width. A 4:3 photo with the
+     category tag and photo count in its top corners, and the details under
+     it. Cards aim for 280px wide (never fewer than two columns, and one
+     full-width card per row on phones); useCardGrid's ResizeObserver sets
+     --mkt-cols, and the two fallbacks below give the same result before it
+     runs. Detail sizes scale with the card (cqw), so a card keeps its
+     proportions on phones and desktops alike. */
   ${scope}{
-    --mkt-panel-bg:var(--va-light); --mkt-panel-ink:#1B1D21; --mkt-panel-muted:#8A8F98; --mkt-panel-rule:rgba(27,29,33,.1);
+    --mkt-panel-bg:var(--va-light); --mkt-panel-ink:#1B1D21; --mkt-panel-muted:#6B7079; --mkt-panel-rule:rgba(27,29,33,.1);
     --mkt-accent:#000000; --mkt-accent-soft:rgba(0,0,0,.06); --mkt-accent-soft-hover:rgba(0,0,0,.12);
-    --mkt-card-placeholder:#E9E7E2;
+    --mkt-card-bg:#FFFFFF; --mkt-card-placeholder:#E9E7E2;
     --mkt-card-radius:12px;
   }
   [data-theme="dark"] ${scope}{
     --mkt-panel-bg:#151515; --mkt-panel-ink:#FFFFFF; --mkt-panel-muted:#A1A1AA; --mkt-panel-rule:rgba(255,255,255,.12);
     --mkt-accent:#FFFFFF; --mkt-accent-soft:rgba(255,255,255,.10); --mkt-accent-soft-hover:rgba(255,255,255,.18);
-    --mkt-card-placeholder:#1A1A1A;
+    --mkt-card-bg:#151515; --mkt-card-placeholder:#1A1A1A;
   }
+  /* Cards in a row share its height, so the row's edges line up. */
   ${scope} .grid{
     --mkt-gap:16px;
-    display:grid; gap:var(--mkt-gap); align-items:start;
+    display:grid; gap:var(--mkt-gap); align-items:stretch;
     grid-template-columns:repeat(auto-fill, minmax(min(var(--mkt-card-target, 280px), calc(50% - var(--mkt-gap) / 2)), 1fr));
   }
   ${scope} .grid[data-cols]{ grid-template-columns:repeat(var(--mkt-cols), minmax(0, 1fr)); }
@@ -64,15 +65,17 @@ export const listingCardStyles = (scope: string): string => `
     ${scope} .grid{ grid-template-columns:minmax(0, 1fr); }
   }
   ${scope} .card{
-    position:relative; container-type:inline-size; isolation:isolate; min-width:0; width:100%;
-    aspect-ratio:1 / 0.95; border-radius:var(--mkt-card-radius); overflow:hidden; background:var(--mkt-card-placeholder);
+    position:relative; container-type:inline-size; isolation:isolate; min-width:0; width:100%; box-sizing:border-box;
+    display:flex; flex-direction:column; border:1px solid var(--mkt-panel-rule);
+    border-radius:var(--mkt-card-radius); overflow:hidden; background:var(--mkt-card-bg);
     cursor:pointer; transition:transform var(--motion-quick, 200ms) var(--ease-out, ease), box-shadow var(--motion-quick, 200ms) var(--ease-out, ease);
   }
   /* The global dark theme (public/js/varoom-dark-theme.css, on every
      route) turns any .card / .skeleton-card into a flat, square feed row
-     with !important. Listing cards keep their own shape in every theme. */
+     with !important. Listing cards keep their own shape in every theme;
+     on the black page they need no border. */
   [data-theme="dark"] ${scope} .card{
-    background:var(--mkt-card-placeholder) !important; border:0 !important;
+    background:var(--mkt-card-bg) !important; border:0 !important;
     border-radius:var(--mkt-card-radius) !important; box-shadow:none !important;
   }
   /* Motion (animation.md §8.6): one hover effect, the lift, on pointer devices only; press to .97. */
@@ -86,9 +89,10 @@ export const listingCardStyles = (scope: string): string => `
     ${scope} .card, ${scope} .card-media img{ transition:none; }
     ${scope} .card:hover, ${scope} .card:active, [data-theme="dark"] ${scope} .card:hover{ transform:none; }
   }
-  ${scope} .card-media{ position:absolute; inset:0; overflow:hidden; background:var(--mkt-card-placeholder); }
+  ${scope} .card-media{ position:relative; flex:none; aspect-ratio:4 / 3; overflow:hidden; background:var(--mkt-card-placeholder); }
   ${scope} .card-media img, ${scope} .card-video{ width:100%; height:100%; object-fit:cover; display:block; }
-  ${scope} .card-media.is-loading{ position:absolute; }
+  /* Loading keeps the photo's 4:3 size (the shared rule above sizes it to its parent). */
+  ${scope} .card-media.is-loading{ height:auto; padding:0; }
   ${scope} .card-media.is-loading::before{ position:absolute; z-index:1; top:50%; left:50%; margin:-18px 0 0 -18px; }
   ${scope} .card-media-loading{ position:absolute; inset:0; height:100%; aspect-ratio:auto; }
 
@@ -111,11 +115,12 @@ export const listingCardStyles = (scope: string): string => `
   [data-theme="dark"] ${scope} .card-category--rose{ color:#FB7185; }
   [data-theme="dark"] ${scope} .card-category--teal{ color:#2DD4BF; }
 
+  /* The details, under the photo: the title and location beside Save, then
+     the price row. Side padding 5cqw, the category tag's inset, so the words
+     line up with it. A card stretched to its row keeps the spare room at its foot. */
   ${scope} .card-body{
-    position:absolute; z-index:2; left:2cqw; right:2cqw; bottom:2cqw;
-    display:flex; flex-wrap:wrap; align-items:flex-start; gap:2.6cqw 3cqw; padding:4.4cqw 4.4cqw 4cqw;
-    border-radius:clamp(8px, 3.4cqw, 10px); background:var(--mkt-panel-bg); color:var(--mkt-panel-ink);
-    box-shadow:0 6px 18px rgba(15,19,24,.12);
+    flex:1 1 auto; display:flex; flex-wrap:wrap; align-items:flex-start; align-content:flex-start;
+    gap:2.6cqw 3cqw; padding:4.4cqw 5cqw 4.8cqw; color:var(--mkt-panel-ink);
   }
   ${scope} .card-text{ flex:1 1 0; min-width:0; display:flex; flex-direction:column; gap:1.6cqw; }
   ${scope} .card-title{
@@ -184,7 +189,7 @@ export const listingCardStyles = (scope: string): string => `
     -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px); pointer-events:none;
   }
   ${scope} .card-nav{
-    position:absolute; z-index:2; top:38%; transform:translateY(-50%);
+    position:absolute; z-index:2; top:37.5cqw; transform:translateY(-50%); /* the middle of the 4:3 photo */
     display:grid; place-items:center; width:clamp(26px, 11cqw, 34px); height:clamp(26px, 11cqw, 34px);
     border:0; border-radius:50%; background:rgba(255,255,255,.92); color:#1B1D21; cursor:pointer;
     box-shadow:0 2px 8px rgba(0,0,0,.18); opacity:0; transition:opacity .15s ease;

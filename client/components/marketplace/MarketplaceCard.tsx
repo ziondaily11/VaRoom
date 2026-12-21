@@ -14,9 +14,9 @@ import { orderedPhotos } from '../../lib/listings/photoOrder';
 import { amenityIcon } from '../../lib/marketplace/amenityIcons';
 import { observeNearView } from '../../lib/media/nearView';
 
-// One Marketplace listing card: a full-bleed photo (or the listing's muted
-// looping video once the card is near the viewport), a category tag, and a
-// floating panel: the title, location and save button, a rule, then the price
+// One Marketplace listing card: a 4:3 photo (or the listing's muted looping
+// video once the card is near the viewport) with a category tag, and under it
+// the details: the title, location and save button, a rule, then the price
 // with up to five features beside it (beds, baths, main amenities).
 
 const svg = (markup: string) => ({ __html: markup });
