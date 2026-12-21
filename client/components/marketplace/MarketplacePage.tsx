@@ -121,8 +121,8 @@ function SkeletonCard() {
         <div className="card-text">
           <div className="skeleton skeleton-line title" />
           <div className="skeleton skeleton-line host" />
-          <div className="skeleton skeleton-line price" />
         </div>
+        <div className="card-foot"><div className="skeleton skeleton-line price" /></div>
       </div>
     </div>
   );

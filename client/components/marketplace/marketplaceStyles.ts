@@ -379,9 +379,10 @@ export const MARKETPLACE_STYLES = `
     .marketplace-page.map-open .mkt-near{ display:none; }
     /* What stands at the foot of the map clears the strip: the locate button,
        and the note saying the live map is still coming, which is the only
-       explanation the viewer gets when it cannot load. */
-    .marketplace-page.map-open .mkt-map-near{ bottom:calc(var(--mkt-strip) * .95 + 22px); }
-    .marketplace-page.map-open .vr-loc-notice{ bottom:calc(var(--mkt-strip) * .95 + 22px); }
+       explanation the viewer gets when it cannot load. A card here is about
+       1.12 times as tall as it is wide: a 4:3 photo and its details. */
+    .marketplace-page.map-open .mkt-map-near{ bottom:calc(var(--mkt-strip) * 1.12 + 22px); }
+    .marketplace-page.map-open .vr-loc-notice{ bottom:calc(var(--mkt-strip) * 1.12 + 22px); }
 
     /* The places, over the map. Only the cards and the chosen marker's line
        come with them: the rest of the column belongs to the list. */

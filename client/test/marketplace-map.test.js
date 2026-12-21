@@ -237,8 +237,9 @@ test('under 1100px the map is the page, with the places as a strip of the same c
   for (const part of ['mkt-crumbs', 'mkt-summary', 'pagination']) {
     assert.match(narrow, new RegExp(`\.results-col \.${part},?`), `${part} stays off the strip`);
   }
-  // The locate button sits clear of the strip instead of under it.
-  assert.match(narrow, /\.mkt-map-near\{ bottom:calc\(var\(--mkt-strip\) \* \.95 \+ 22px\); \}/);
+  // The locate button sits clear of the strip instead of under it (a card is
+  // about 1.12 times as tall as it is wide: a 4:3 photo and its details).
+  assert.match(narrow, /\.mkt-map-near\{ bottom:calc\(var\(--mkt-strip\) \* 1\.12 \+ 22px\); \}/);
   // An empty or failed search still reads: one panel the width of a card.
   assert.match(narrow, /\.map-open \.grid > \.empty-state\{ flex:0 0 calc\(100% - 24px\)/);
 });
@@ -315,5 +316,5 @@ test('the drawing that stands in for a live map carries its own look here too', 
   // The drawing's zoom stack stood on Near me's corner, with nothing to zoom to.
   assert.match(styles, /\.marketplace-page \.vr-loc-zoom\{ display:none; \}/);
   // On the phone map its notice would otherwise sit behind the card strip.
-  assert.match(styles, /\.marketplace-page\.map-open \.vr-loc-notice\{ bottom:calc\(var\(--mkt-strip\) \* \.95 \+ 22px\); \}/);
+  assert.match(styles, /\.marketplace-page\.map-open \.vr-loc-notice\{ bottom:calc\(var\(--mkt-strip\) \* 1\.12 \+ 22px\); \}/);
 });

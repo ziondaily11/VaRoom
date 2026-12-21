@@ -622,7 +622,7 @@ export default function HostProfile({ hostKey }: {
         .host-profile-skeleton-tabs .host-profile-skeleton-line { width:72px; height:14px; }
         /* The same sizes as the cards: about 280px, one per row on phones. */
         .host-profile-skeleton-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:16px; padding-top:20px; }
-        .host-profile-skeleton-card { aspect-ratio:1 / 0.95; border-radius:24px; }
+        .host-profile-skeleton-card { aspect-ratio:1 / 1.08; border-radius:24px; }
         @keyframes host-profile-shimmer { to { background-position-x:-220%; } }
         @media(prefers-reduced-motion:reduce) { .host-profile-skeleton-avatar,.host-profile-skeleton-line,.host-profile-skeleton-message,.host-profile-skeleton-card { animation:none; } }
         .host-profile-banner-wrap { position: relative; isolation: isolate; }

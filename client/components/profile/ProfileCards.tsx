@@ -25,7 +25,8 @@ export const PROFILE_CARD_STYLES = `
   ${listingCardStyles('.profile-cards')}
 
   .profile-cards a.card{ display:block; color:inherit; text-decoration:none; }
-  .profile-cards .draft-card-link{ position:absolute; inset:0; display:block; color:inherit; text-decoration:none; border-radius:inherit; }
+  /* The draft's link is the whole card: its photo and details, in the card's column. */
+  .profile-cards .draft-card-link{ position:relative; flex:1 1 auto; display:flex; flex-direction:column; color:inherit; text-decoration:none; border-radius:inherit; }
   .profile-cards .draft-card-link:focus-visible{ outline:2px solid #e5384f; outline-offset:2px; }
   .profile-cards .draft-card .draft-discard-btn{ display:grid; place-items:center; cursor:pointer; }
   .profile-cards .draft-card .draft-discard-btn svg{ width:46%; height:46%; }
@@ -35,7 +36,7 @@ export const PROFILE_CARD_STYLES = `
   .profile-cards .draft-card .card-category{ color:#C41E3A; }
   .profile-cards .draft-card .card-status{ color:#C41E3A; }
 
-  .profile-cards .pc-skeleton{ aspect-ratio:1 / .95; border-radius:24px; background:linear-gradient(100deg, var(--mkt-card-placeholder) 20%, rgba(127,127,127,.18) 38%, var(--mkt-card-placeholder) 58%); background-size:220% 100%; animation:pc-shimmer 1.4s linear infinite; }
+  .profile-cards .pc-skeleton{ aspect-ratio:1 / 1.08; border-radius:24px; background:linear-gradient(100deg, var(--mkt-card-placeholder) 20%, rgba(127,127,127,.18) 38%, var(--mkt-card-placeholder) 58%); background-size:220% 100%; animation:pc-shimmer 1.4s linear infinite; }
   @keyframes pc-shimmer{ to{ background-position-x:-220%; } }
 
   .pc-empty{

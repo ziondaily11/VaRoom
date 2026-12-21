@@ -17,8 +17,6 @@ export const MIN_COLUMNS = 2;
  * JavaScript; change both together.
  */
 export const SINGLE_COLUMN_QUERY = '(max-width: 760px)';
-/** Card height ÷ width, from the reference design. */
-export const CARD_ASPECT = 0.95;
 
 /** Columns for a grid of the given inner width and column gap. */
 export function gridColumns(width: number, gap: number, target: number = CARD_TARGET_WIDTH, minColumns: number = MIN_COLUMNS): number {
