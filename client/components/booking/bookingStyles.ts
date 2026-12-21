@@ -244,6 +244,20 @@ export const BOOKING_STYLES = `
   .booking-page .reviews-empty-title{ font-size:.95rem; font-weight:700; }
   .booking-page .reviews-empty-text{ max-width:340px; font-size:.84rem; line-height:1.45; color:var(--muted); }
 
+  /* ---------- Help and policy links ---------- */
+  .booking-page .listing-links{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px 16px; margin-top:28px; padding-top:22px; border-top:1px solid var(--line); }
+  .booking-page .listing-links-title{ font-size:.82rem; font-weight:700; margin-bottom:8px; }
+  .booking-page .listing-links ul{ display:flex; flex-direction:column; gap:6px; }
+  .booking-page .listing-links a{ font-size:.82rem; line-height:1.4; color:var(--muted); }
+  @media (hover:hover){ .booking-page .listing-links a:hover{ color:var(--ink); text-decoration:underline; } }
+  @media (min-width:640px){ .booking-page .listing-links{ grid-template-columns:repeat(3,minmax(0,1fr)); } }
+  .booking-page .listing-links.on-details{ display:none; }
+  .booking-page .listing-links.on-end{ margin:28px 20px 0; }
+  @media (min-width:960px){
+    .booking-page .listing-links.on-details{ display:grid; }
+    .booking-page .listing-links.on-end{ display:none; }
+  }
+
   /* ---------- Booking widget ---------- */
   .booking-page .booking-widget{ padding:20px; border-radius:20px; background:var(--card); border:1px solid var(--line); box-shadow:var(--widget-shadow); }
   .booking-page .widget-price-row{ display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin-bottom:4px; }
