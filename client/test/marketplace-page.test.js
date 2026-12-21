@@ -340,7 +340,8 @@ test('page: wording; the shared shell sidebar; the shared shell sidebar; the hid
   assert.ok(read('components', 'marketplace', 'SearchBox.tsx').includes('Search by area, city or name'));
   assert.match(page, /if \(userId\) openListingTab\(target\);\s*else router\.push\(loginUrl\(target\)\);/, 'a new tab; visitors sign in first, then return to the listing (with its trail)');
   assert.match(page, /<div className="mkt-heading">\s*<MenuButton \/>/, 'phones: the hamburger opens the sidebar');
-  assert.match(page, /<h1>\{SIDES\[side\]\.label\}<\/h1>/, 'the page is titled Stays or Properties');
+  assert.match(page, /<h1 className="mkt-title-trail">/);
+  assert.match(page, /const titleHere = mapOpen \? 'Map' : trail\.length \? trail\[trail\.length - 1\]\.label : SIDES\[side\]\.label;/, 'the page is titled Stays or Properties, then › the category');
   assert.doesNotMatch(page, /price-min|verified-only|filters-reset/);
   assert.equal(fs.existsSync(path.join(root, 'components', 'marketplace', 'MarketplaceNav.tsx')), false, 'the role sidebar comes from the shared shell');
   assert.doesNotMatch(page, /desktop-sidebar|RoleSidebarLinks|MarketplaceBottomNav/);

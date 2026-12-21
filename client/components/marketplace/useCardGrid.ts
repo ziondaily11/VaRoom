@@ -12,6 +12,13 @@ export const CARD_TARGET_WIDTH = 280;
 export const MAP_CARD_TARGET = 230;
 export const MIN_COLUMNS = 2;
 /**
+ * The Marketplace on laptops and desktops (wider than its PHONE_QUERY): five
+ * cards to a row, each at least `target` wide, so a narrower screen shows
+ * fewer instead of squeezing five. marketplaceStyles has the same rule for
+ * the first paint.
+ */
+export const DESKTOP_GRID = { query: '(min-width: 861px)', target: 190, maxColumns: 5 } as const;
+/**
  * Phones: one full-width card per row, on every page that shows these cards.
  * listingCardStyles has the same query, for the first paint and without
  * JavaScript; change both together.
@@ -42,6 +49,11 @@ export interface CardGridOptions {
    * listener is needed.
    */
   singleColumnQuery?: string;
+  /**
+   * From this query up, another target and most columns (DESKTOP_GRID).
+   * Read on each size change, as singleColumnQuery is.
+   */
+  wide?: { query: string; target: number; maxColumns: number };
   /** Told the column count whenever it changes (Marketplace sizes its pages by it). */
   onColumns?: (columns: number) => void;
 }
@@ -49,7 +61,7 @@ export interface CardGridOptions {
 // Layout before paint in the browser; a no-op during server rendering.
 const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
-export function useCardGrid(gridRef: RefObject<HTMLElement | null>, { minColumns = MIN_COLUMNS, maxColumns = Infinity, target = CARD_TARGET_WIDTH, singleColumnQuery = SINGLE_COLUMN_QUERY, onColumns }: CardGridOptions = {}): void {
+export function useCardGrid(gridRef: RefObject<HTMLElement | null>, { minColumns = MIN_COLUMNS, maxColumns = Infinity, target = CARD_TARGET_WIDTH, singleColumnQuery = SINGLE_COLUMN_QUERY, wide, onColumns }: CardGridOptions = {}): void {
   // The latest callback, without re-creating the observer when it changes.
   const onColumnsRef = useRef(onColumns);
   onColumnsRef.current = onColumns;
@@ -63,8 +75,10 @@ export function useCardGrid(gridRef: RefObject<HTMLElement | null>, { minColumns
       if (width === lastWidth) return;
       lastWidth = width;
       const gap = parseFloat(getComputedStyle(grid).columnGap) || 0;
-      const single = Boolean(singleColumnQuery && window.matchMedia && window.matchMedia(singleColumnQuery).matches);
-      const columns = single ? 1 : Math.min(maxColumns, gridColumns(width, gap, target, minColumns));
+      const matches = (query?: string) => Boolean(query && window.matchMedia && window.matchMedia(query).matches);
+      const big = wide && matches(wide.query) ? wide : null;
+      const columns = matches(singleColumnQuery) ? 1
+        : Math.min(big ? big.maxColumns : maxColumns, gridColumns(width, gap, big ? big.target : target, minColumns));
       if (columns !== lastColumns) {
         lastColumns = columns;
         grid.style.setProperty('--mkt-cols', String(columns));
@@ -83,5 +97,5 @@ export function useCardGrid(gridRef: RefObject<HTMLElement | null>, { minColumns
     });
     observer.observe(grid);
     return () => observer.disconnect();
-  }, [gridRef, minColumns, maxColumns, target, singleColumnQuery]);
+  }, [gridRef, minColumns, maxColumns, target, singleColumnQuery, wide]);
 }

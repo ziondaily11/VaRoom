@@ -32,7 +32,8 @@ test('an unpinned listing says so on the host’s own card, and the chip pins it
   // The chip is a control, so clicking it must not open the listing as well.
   const card = read('components', 'marketplace', 'MarketplaceCard.tsx');
   assert.match(card, /className="vr-listing-pin-notice card-nav"/);
-  assert.match(card, /\.closest\('\.card-save, \.card-nav, \.card-owner'\)/, 'the card ignores clicks on its own controls');
+  assert.match(card, /const CONTROLS = '\.card-save, \.card-go, \.card-nav, \.card-owner';/);
+  assert.equal(card.match(/\.closest\(CONTROLS\)/g).length, 2, 'the card ignores clicks and keys on its own controls');
   assert.match(card, /notice\?: \{ label: string; title\?: string; onClick: \(\) => void \}/);
 });
 

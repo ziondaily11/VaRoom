@@ -6,7 +6,7 @@ import {
   cardFeatures, cardLocation, categoryLabel, categoryTone, formatPrice, normalizeListingTitle, type MarketplaceListing,
 } from '../../lib/marketplace/marketplace';
 import {
-  ICON_BATH, ICON_BED, ICON_BOOKMARK_FILLED, ICON_BOOKMARK_OUTLINE, ICON_CHEVRON_LEFT, ICON_CHEVRON_RIGHT, ICON_PIN,
+  ICON_ARROW_UP_RIGHT, ICON_BATH, ICON_BED, ICON_CHEVRON_LEFT, ICON_CHEVRON_RIGHT, ICON_HEART_FILLED, ICON_HEART_OUTLINE, ICON_PIN,
 } from './marketplaceIcons';
 import { isMarkedStatus, statusLabel } from '../../lib/listings/listingAction';
 import { MarkedText, VerifiedListingMark } from '../ui/VerifiedMarks';
@@ -15,11 +15,14 @@ import { amenityIcon } from '../../lib/marketplace/amenityIcons';
 import { observeNearView } from '../../lib/media/nearView';
 
 // One Marketplace listing card: a 4:3 photo (or the listing's muted looping
-// video once the card is near the viewport) with a category tag, and under it
-// the details: the title, location and save button, a rule, then the price
-// with up to five features beside it (beds, baths, main amenities).
+// video once the card is near the viewport) with a category tag and a heart
+// (Save), and under it the details: the title, location and an arrow to the
+// listing, a rule, then the price with up to five features beside it (beds,
+// baths, main amenities). The whole card opens the listing too.
 
 const svg = (markup: string) => ({ __html: markup });
+/** The card's own controls: a click on one does its own work, not the card's. */
+const CONTROLS = '.card-save, .card-go, .card-nav, .card-owner';
 
 /** The owner's controls on their own card (/profile): the ⋮ menu, the status and where the card leads. */
 export interface CardOwnerControls {
@@ -37,7 +40,9 @@ interface Props {
   token: string | null;
   onOpen: (href: string) => void;
   onSave: (listingId: string) => void;
-  /** Present on the owner's own profile: replaces the save button. */
+  /** The arrow's action, when it is not the card's own (the custom filter's cards feature a place; the arrow still opens it). */
+  onGo?: (href: string) => void;
+  /** Present on the owner's own profile: replaces the heart and the arrow. */
   owner?: CardOwnerControls;
   /** How far it is from the viewer ("~5 km away"), when they have shared where they are. */
   distance?: string | null;
@@ -65,7 +70,7 @@ function CardPhoto({ url, alt, fallback, eager }: { url: string; alt: string; fa
   );
 }
 
-export default function MarketplaceCard({ listing, saved, token, onOpen, onSave, owner, distance = null, chosen = false }: Props) {
+export default function MarketplaceCard({ listing, saved, token, onOpen, onSave, onGo = onOpen, owner, distance = null, chosen = false }: Props) {
   const mediaRef = useRef<HTMLDivElement>(null);
   const slidesRef = useRef<HTMLDivElement>(null);
   const [slide, setSlide] = useState(0);
@@ -107,8 +112,8 @@ export default function MarketplaceCard({ listing, saved, token, onOpen, onSave,
   const showVideo = Boolean(video && video.videoUrl && !videoFailed);
   const slideCount = photoUrls.length + (showVideo ? 1 : 0);
 
-  // Swipe (touch) or the arrows (pointer) move through the slides; the
-  // counter follows the scroll position.
+  // Swipe (touch) or the arrows (pointer) move through the slides; the slide
+  // shown follows the scroll position, so the arrows stop at either end.
   const go = (step: number) => {
     const strip = slidesRef.current;
     if (strip) strip.scrollBy({ left: step * strip.clientWidth, behavior: 'smooth' });
@@ -156,13 +161,13 @@ export default function MarketplaceCard({ listing, saved, token, onOpen, onSave,
       role="link"
       aria-label={`Open listing: ${title}`}
       onClick={(event) => {
-        if ((event.target as Element).closest('.card-save, .card-nav, .card-owner')) return;
+        if ((event.target as Element).closest(CONTROLS)) return;
         event.preventDefault();
         onOpen(href);
       }}
       onKeyDown={(event) => {
         if (event.key !== 'Enter' && event.key !== ' ') return;
-        if ((event.target as Element).closest('.card-save, .card-nav, .card-owner')) return;
+        if ((event.target as Element).closest(CONTROLS)) return;
         event.preventDefault();
         onOpen(href);
       }}
@@ -172,13 +177,22 @@ export default function MarketplaceCard({ listing, saved, token, onOpen, onSave,
       </div>
       {slideCount > 1 && (
         <>
-          <span className="card-count" aria-hidden="true">{`${Math.min(slide, slideCount - 1) + 1}/${slideCount}`}</span>
           <button type="button" className="card-nav card-nav--prev" aria-label="Previous photo" disabled={slide === 0} onClick={() => go(-1)} dangerouslySetInnerHTML={svg(ICON_CHEVRON_LEFT)} />
           <button type="button" className="card-nav card-nav--next" aria-label="Next photo" disabled={slide >= slideCount - 1} onClick={() => go(1)} dangerouslySetInnerHTML={svg(ICON_CHEVRON_RIGHT)} />
         </>
       )}
       <span className={`card-category card-category--${categoryTone(listing.category)}`}>{label}</span>
-      {owner && <div className="card-owner">{owner.menu}</div>}
+      {owner ? <div className="card-owner">{owner.menu}</div> : (
+        <button
+          type="button"
+          className={`card-save${saved ? ' saved' : ''}`}
+          data-listing-id={listing.id}
+          aria-label={saved ? 'Remove from saved' : 'Save'}
+          aria-pressed={saved}
+          onClick={(event) => { event.stopPropagation(); onSave(listing.id); }}
+          dangerouslySetInnerHTML={svg(saved ? ICON_HEART_FILLED : ICON_HEART_OUTLINE)}
+        />
+      )}
       <div className="card-body">
         <div className="card-text">
           <div className="card-title"><MarkedText mark={<VerifiedListingMark verified={listing.host?.verified && listing.rights_verified} size={14} />}>{title}</MarkedText></div>
@@ -203,15 +217,13 @@ export default function MarketplaceCard({ listing, saved, token, onOpen, onSave,
             <span className={`card-status ${owner.status.className}`.trim()} data-listing-status style={owner.status.style}>{owner.status.label}</span>
           </>
         ) : (
-        <button
-          type="button"
-          className={`card-save${saved ? ' saved' : ''}`}
-          data-listing-id={listing.id}
-          aria-label={saved ? 'Remove from saved' : 'Save'}
-          aria-pressed={saved}
-          onClick={(event) => { event.stopPropagation(); onSave(listing.id); }}
-          dangerouslySetInnerHTML={svg(saved ? ICON_BOOKMARK_FILLED : ICON_BOOKMARK_OUTLINE)}
-        />
+          <button
+            type="button"
+            className="card-go"
+            aria-label={`Open ${title}`}
+            onClick={(event) => { event.stopPropagation(); onGo(href); }}
+            dangerouslySetInnerHTML={svg(ICON_ARROW_UP_RIGHT)}
+          />
         )}
         <div className="card-foot">
           <div className="card-price-row">

@@ -17,8 +17,11 @@
 
 import { listingCardStyles } from '../listings/listingCardStyles';
 import { pagerStyles } from '../ui/Pager';
-import { MAP_CARD_TARGET } from './useCardGrid';
+import { DESKTOP_GRID, MAP_CARD_TARGET } from './useCardGrid';
 import { buildStateStyles } from '../BuildState';
+
+/** At most DESKTOP_GRID.maxColumns to a row, each at least its target wide. */
+const DESKTOP_COLUMNS = `repeat(auto-fill, minmax(max(${DESKTOP_GRID.target}px, calc((100% - ${DESKTOP_GRID.maxColumns - 1} * var(--mkt-gap)) / ${DESKTOP_GRID.maxColumns})), 1fr))`;
 
 export const MARKETPLACE_STYLES = `
   .marketplace-page{
@@ -87,6 +90,11 @@ export const MARKETPLACE_STYLES = `
   /* ---------- Listings ---------- */
   .marketplace-page .mkt-body{ min-width:0; }
   .marketplace-page .results-col{ padding:8px clamp(16px, 2.5vw, 32px) 40px; min-width:0; }
+  /* Laptops and desktops: five to a row, each at least DESKTOP_GRID's width
+     (useCardGrid's rule, for the first paint before it runs). */
+  @media ${DESKTOP_GRID.query}{
+    .marketplace-page:not(.map-open):not(.filters-open) .grid:not([data-cols]){ grid-template-columns:${DESKTOP_COLUMNS}; }
+  }
   .marketplace-page .grid > .empty-state{ grid-column:1 / -1; }
   .marketplace-page .empty-state{
     display:flex; flex-direction:column; align-items:center; gap:6px; padding:48px 20px; text-align:center;
@@ -129,12 +137,13 @@ export const MARKETPLACE_STYLES = `
      The list itself is unchanged in both: it is what the breadcrumb goes back to. */
   .marketplace-page .mkt-spot{ display:flex; align-items:center; gap:10px; margin:0 0 .8rem; font-size:.85rem; font-weight:600; }
   .marketplace-page .mkt-map-col{ display:none; }
-  /* The way out of the map, in place of the title. */
-  .marketplace-page .mkt-mapcrumb{ display:flex; align-items:center; gap:8px; font-size:1.75rem; font-weight:700; letter-spacing:-.02em; }
-  .marketplace-page .mkt-mapcrumb button{ border:0; background:none; padding:0; font:inherit; color:var(--muted); }
-  .marketplace-page .mkt-mapcrumb span[aria-hidden]{ color:var(--muted); font-weight:400; }
-  @media (hover:hover){ .marketplace-page .mkt-mapcrumb button:hover{ color:var(--ink); } }
-  .marketplace-page .mkt-mapcrumb button:focus-visible{ outline:2px solid var(--red); outline-offset:3px; border-radius:4px; }
+  /* The title is the breadcrumb (Stays › Airbnbs, and › Map on the map):
+     every part but the last is the way back to it. */
+  .marketplace-page .mkt-title-trail{ display:flex; flex-wrap:wrap; align-items:center; gap:0 8px; min-width:0; font-size:1.75rem; font-weight:700; letter-spacing:-.02em; }
+  .marketplace-page .mkt-title-trail a{ color:var(--muted); text-decoration:none; }
+  .marketplace-page .mkt-title-trail span[aria-hidden]{ color:var(--muted); font-weight:400; }
+  @media (hover:hover){ .marketplace-page .mkt-title-trail a:hover{ color:var(--ink); } }
+  .marketplace-page .mkt-title-trail a:focus-visible{ outline:2px solid var(--red); outline-offset:3px; border-radius:4px; }
   /* A chosen marker's place, picked out among the cards. An outline, because
      the global dark theme overrides a card's border and shadow with !important. */
   .marketplace-page .card.is-chosen{ outline:2px solid var(--red); outline-offset:2px; }
@@ -342,7 +351,6 @@ export const MARKETPLACE_STYLES = `
       position:absolute; left:0; right:0; bottom:0; z-index:3;
       padding:0 0 10px; background:none; border:0; overflow:visible;
     }
-    .marketplace-page.map-open .results-col .mkt-crumbs,
     .marketplace-page.map-open .results-col .mkt-summary,
     .marketplace-page.map-open .results-col .pagination{ display:none; }
     .marketplace-page.map-open .mkt-spot{
