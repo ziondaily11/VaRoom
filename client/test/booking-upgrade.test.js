@@ -97,8 +97,8 @@ test('page: scoped styles, no Google Fonts, no pop-ups, phone bar, table sheet',
   const page = read('pages', 'booking.tsx');
   assert.doesNotMatch(page, /fonts\.googleapis|window\.alert/);
   assert.match(page, /<div className="page-shell booking-page">/);
-  assert.match(page, /<PhoneBookingBar listing=\{listing\} kind=\{kind\} \/>/);
-  const bar = read('components', 'booking', 'PhoneBookingBar.tsx');
+  assert.match(page, /<BookingBar listing=\{listing\} kind=\{kind\} \/>/);
+  const bar = read('components', 'booking', 'BookingBar.tsx');
   assert.match(bar, /new IntersectionObserver/);
   assert.match(bar, /observer\.disconnect\(\)/);
   const sheet = read('components', 'booking', 'ReservationDialogs.tsx');
