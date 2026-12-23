@@ -461,20 +461,23 @@ export const BOOKING_STYLES = `
     transition:transform var(--motion-quick,200ms) var(--ease-out,ease), opacity var(--motion-quick,200ms) var(--ease-out,ease);
   }
   .booking-page .booking-bar.is-hidden{ transform:translateY(110%); opacity:0; transition-timing-function:var(--ease-in,ease); }
-  .booking-page .booking-bar-title{ display:none; }
+  .booking-page .booking-bar-head{ display:none; }
   .booking-page .booking-bar-price{ min-width:0; }
   .booking-page .booking-bar-price strong{ display:block; font-size:1rem; font-variant-numeric:tabular-nums; }
   .booking-page .booking-bar-price span{ display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.76rem; color:var(--muted); }
   .booking-page .booking-bar-btn{ flex-shrink:0; min-height:44px; padding:0 20px; border-radius:999px; background:var(--red); color:#fff; font-size:.9rem; font-weight:700; transition:transform var(--motion-press,120ms) var(--ease-out,ease); }
   .booking-page .booking-bar-btn:active{ transform:scale(var(--press-scale,.97)); }
-  /* Computers: [title] … [price] [button], stuck to the top of the page's scroll; it takes no room. */
+  /* Computers: [cover photo] [title] … [price] [button], stuck to the top of the page's scroll; it takes no room. */
   @media (min-width:960px){
     .booking-page .booking-bar{
       position:sticky; top:0; bottom:auto; height:68px; margin-bottom:-68px; gap:24px;
       padding:0 max(32px, calc((100% - 1176px) / 2)); border-top:0; border-bottom:1px solid var(--line); box-shadow:0 8px 24px -18px rgba(0,0,0,.35);
     }
     .booking-page .booking-bar.is-hidden{ transform:translateY(-110%); }
-    .booking-page .booking-bar-title{ display:block; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:1rem; font-weight:700; }
+    .booking-page .booking-bar-head{ display:flex; align-items:center; gap:12px; flex:1; min-width:0; }
+    .booking-page .booking-bar-photo{ flex-shrink:0; width:44px; height:44px; border-radius:8px; object-fit:cover; background:var(--soft); }
+    .booking-page .booking-bar-title{ min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:1rem; font-weight:700; }
+    .booking-page .booking-bar-btn{ border-radius:10px; }
     .booking-page .booking-bar-price{ text-align:right; }
     .booking-page .booking-bar-price .is-title{ display:none; }
   }
