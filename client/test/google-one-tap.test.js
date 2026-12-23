@@ -104,6 +104,7 @@ test('choosing the account type on the sign-up panel sets up the signed-in Googl
 test('One Tap shows only to signed-out visitors on pages anyone can open, and the sign-up panel opens on the account type', () => {
   const lazy = fs.readFileSync(path.join(root, 'components', 'auth', 'LazyGoogleOneTap.tsx'), 'utf8');
   assert.match(lazy, /status === 'signed-out'/);
+  assert.match(lazy, /^\s*const \{ pathname \} = useRouter\(\);\s*$/m);
   for (const page of ['/', '/marketplace', '/[username]', '/host/[hostId]', '/property-news']) assert.ok(lazy.includes(`'${page}'`), page);
   assert.ok(!lazy.includes("'/onboarding'") && !lazy.includes("'/auth-callback'"));
   const signup = fs.readFileSync(path.join(root, 'components', 'landing', 'SignupForm.tsx'), 'utf8');
