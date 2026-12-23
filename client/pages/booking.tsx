@@ -227,7 +227,7 @@ export default function BookingPage() {
       </Head>
       <style dangerouslySetInnerHTML={{ __html: BOOKING_STYLES + TRAIL_STYLES }} />
       <div className="page-shell booking-page">
-        {showable && listing && kind && <BookingBar listing={listing} kind={kind} />}
+        {showable && listing && kind && <BookingBar listing={listing} kind={kind} photoUrl={photoUrls[0] || null} />}
         <div className="main-shell">
           {!showable && !pageError && <Skeleton />}
           <div id="booking-page" style={{ display: showable ? 'block' : 'none', height: '100%' }}>

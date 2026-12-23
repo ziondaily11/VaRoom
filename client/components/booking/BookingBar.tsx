@@ -4,7 +4,8 @@ import type { BookingKind, BookingListing } from '../../lib/booking/bookingListi
 // The price and a button (Book now, for stays) that jumps to the booking
 // widget's dates, whenever the widget is off screen. Phones: a bar at the bottom (the widget sits at the
 // end of a long page). Computers: a header at the top, once the booking card
-// has scrolled away above the map and reviews, with the listing's title. It
+// has scrolled away above the map and reviews, with the cover photo and the
+// listing's title. It
 // slides away while the widget itself is on screen (animation.md §8.5); with
 // reduced motion it simply hides.
 
@@ -28,7 +29,7 @@ function actionText(kind: BookingKind): string {
   return 'Choose a start date';
 }
 
-export default function BookingBar({ listing, kind }: { listing: BookingListing; kind: BookingKind }) {
+export default function BookingBar({ listing, kind, photoUrl }: { listing: BookingListing; kind: BookingKind; photoUrl: string | null }) {
   const [widgetInView, setWidgetInView] = useState(false);
 
   useEffect(() => {
@@ -52,7 +53,10 @@ export default function BookingBar({ listing, kind }: { listing: BookingListing;
 
   return (
     <div className={`booking-bar${widgetInView ? ' is-hidden' : ''}`} aria-hidden={widgetInView} inert={widgetInView}>
-      <p className="booking-bar-title">{listing.title}</p>
+      <div className="booking-bar-head">
+        {photoUrl && <img className="booking-bar-photo" src={photoUrl} alt="" loading="lazy" decoding="async" />}
+        <p className="booking-bar-title">{listing.title}</p>
+      </div>
       <div className="booking-bar-price">
         <strong>{priceText(kind)}</strong>
         {kind.listingUnavailable ? <span>Not taking bookings</span> : <span className="is-title">{listing.title}</span>}

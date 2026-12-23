@@ -91,14 +91,18 @@ test('a booking card taller than the window sticks by its bottom, so Book now st
 test('computers: once the card has scrolled away, a header shows the title, the price and the button', () => {
   const bar = loadTs(path.join(root, 'components', 'booking', 'BookingBar.tsx'), { mocks: { react: React } });
   const kind = { details: { price_amount: 4500, price_unit: 'night' }, isProperty: false, supportsStay: true, isShortStay: true, isHourly: false, listingUnavailable: false };
-  const html = renderToStaticMarkup(React.createElement(bar.default, { listing: { id: 'L1', title: 'Modern Loft' }, kind }));
-  assert.match(html, /^<div class="booking-bar"[^>]*><p class="booking-bar-title">Modern Loft<\/p><div class="booking-bar-price"><strong>KSh 4,500 \/ night<\/strong><span class="is-title">Modern Loft<\/span><\/div><button type="button" class="booking-bar-btn">Book now<\/button><\/div>$/);
+  const html = renderToStaticMarkup(React.createElement(bar.default, { listing: { id: 'L1', title: 'Modern Loft' }, kind, photoUrl: 'cover.jpg' }));
+  assert.match(html, /^<div class="booking-bar"[^>]*><div class="booking-bar-head"><img class="booking-bar-photo" src="cover\.jpg" alt="" loading="lazy" decoding="async"\/><p class="booking-bar-title">Modern Loft<\/p><\/div><div class="booking-bar-price"><strong>KSh 4,500 \/ night<\/strong><span class="is-title">Modern Loft<\/span><\/div><button type="button" class="booking-bar-btn">Book now<\/button><\/div>$/);
   const page = read('pages', 'booking.tsx');
-  assert.match(page, /<div className="page-shell booking-page">\s*\{showable && listing && kind && <BookingBar listing=\{listing\} kind=\{kind\} \/>\}\s*<div className="main-shell">/, 'first in the page, so it can stick to the top');
+  assert.match(page, /<div className="page-shell booking-page">\s*\{showable && listing && kind && <BookingBar listing=\{listing\} kind=\{kind\} photoUrl=\{photoUrls\[0\] \|\| null\} \/>\}\s*<div className="main-shell">/, 'first in the page, so it can stick to the top');
+  assert.doesNotMatch(renderToStaticMarkup(React.createElement(bar.default, { listing: { id: 'L1', title: 'Modern Loft' }, kind, photoUrl: null })), /<img/, 'no photo: just the title');
   const styles = read('components', 'booking', 'bookingStyles.ts');
   assert.match(styles, /position:sticky; top:0; bottom:auto; height:68px; margin-bottom:-68px;/, 'stuck to the top of the scroll and taking no room');
   assert.match(styles, /\.booking-page \.booking-bar\.is-hidden\{ transform:translateY\(-110%\); \}/);
   assert.match(styles, /\.booking-page \.booking-bar-price \.is-title\{ display:none; \}/);
+  assert.match(styles, /\.booking-page \.booking-bar-head\{ display:none; \}/, 'phones: no photo or title in the bottom bar');
+  assert.match(styles, /\.booking-page \.booking-bar-photo\{ flex-shrink:0; width:44px; height:44px; border-radius:8px; object-fit:cover;/);
+  assert.match(styles, /@media \(min-width:960px\)\{[\s\S]*?\.booking-page \.booking-bar-btn\{ border-radius:10px; \}/, 'the header button: 10px corners');
   assert.match(styles, /\.booking-page \.listing-map-section\{ scroll-margin-top:88px; \}/, '"View on map" lands below the header');
 });
 
