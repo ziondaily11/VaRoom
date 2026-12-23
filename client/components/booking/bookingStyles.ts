@@ -259,7 +259,13 @@ export const BOOKING_STYLES = `
   .booking-page .listing-links ul{ display:flex; flex-direction:column; gap:6px; }
   .booking-page .listing-links a{ font-size:.82rem; line-height:1.4; color:var(--muted); }
   @media (hover:hover){ .booking-page .listing-links a:hover{ color:var(--ink); text-decoration:underline; } }
-  @media (min-width:640px){ .booking-page .listing-links{ grid-template-columns:repeat(3,minmax(0,1fr)); } }
+  /* Socials: icons in a row, each in a 36px target; Facebook and LinkedIn are dimmed placeholders. */
+  .booking-page .listing-links .listing-socials{ flex-direction:row; flex-wrap:wrap; gap:4px; margin:-8px 0 0 -8px; }
+  .booking-page .listing-social{ display:inline-flex; align-items:center; justify-content:center; width:36px; height:36px; color:var(--muted); }
+  .booking-page .listing-social svg{ display:block; width:20px; height:20px; }
+  .booking-page .listing-social.is-soon{ opacity:.4; cursor:default; }
+  @media (hover:hover){ .booking-page a.listing-social:hover{ color:var(--ink); } }
+  @media (min-width:640px){ .booking-page .listing-links{ grid-template-columns:repeat(4,minmax(0,1fr)); } }
   @media (min-width:960px){ .booking-page .listing-links{ margin:28px 0 0; } }
 
   /* ---------- Booking widget ---------- */

@@ -7,7 +7,8 @@ const { renderToStaticMarkup } = require('react-dom/server');
 const { loadTs } = require('./helpers/loadTs');
 
 // A listing's page ends with links to the rules for booking (or buying) it,
-// to staying safe and to the legal pages; its ✕ on phones closes the tab.
+// to staying safe, to the legal pages and to VaRoom's social accounts; its ✕
+// on phones closes the tab.
 
 const root = path.join(__dirname, '..');
 const read = (...parts) => fs.readFileSync(path.join(root, ...parts), 'utf8');
@@ -42,10 +43,30 @@ test('the links open in a tab of their own, at the end of the page', () => {
   const html = renderToStaticMarkup(React.createElement(links.default, { saleOnly: false }));
   assert.match(html, /^<footer class="listing-links" aria-label="Help and policies">/);
   const anchorTags = html.match(/<a [^>]*>/g);
-  assert.equal(anchorTags.length, 14);
+  assert.equal(anchorTags.length, 16);
   for (const tag of anchorTags) assert.match(tag, /target="_blank" rel="noopener noreferrer"/);
   assert.match(html, /<a href="\/terms#cancellations-and-refunds" target="_blank" rel="noopener noreferrer">Cancellations and refunds<\/a>/);
   assert.equal(read('pages', 'booking.tsx').match(/<ListingLinks /g).length, 1, 'one set of links');
+});
+
+test('Socials after Legal: Instagram and TikTok link to VaRoom; Facebook and LinkedIn are placeholders', () => {
+  const { SOCIAL_LINKS } = loadTs(path.join(root, 'components', 'shell', 'socialIcons.ts'));
+  assert.deepEqual(links.LISTING_SOCIALS.map(([name]) => name), ['Instagram', 'Facebook', 'LinkedIn', 'TikTok']);
+  for (const [name, icon] of links.LISTING_SOCIALS) assert.match(icon, /^<svg [^>]*fill="currentColor" aria-hidden="true">/, `${name} has an icon`);
+  const html = renderToStaticMarkup(React.createElement(links.default, { saleOnly: true }));
+  assert.match(html, /<nav class="listing-links-group" aria-label="Legal">[\s\S]*<\/nav><nav class="listing-links-group" aria-label="Socials"><h2 class="listing-links-title">Socials<\/h2><ul class="listing-socials">/);
+  for (const name of ['Instagram', 'TikTok']) {
+    const href = SOCIAL_LINKS[name.toLowerCase()].replace(/&/g, '&amp;');
+    assert.ok(html.includes(`<a class="listing-social" href="${href}" target="_blank" rel="noopener noreferrer" aria-label="${name}"><svg`), `${name} links to VaRoom's account`);
+  }
+  for (const name of ['Facebook', 'LinkedIn']) {
+    assert.ok(html.includes(`<span class="listing-social is-soon" role="img" aria-label="${name} (coming soon)" title="Coming soon"><svg`), `${name} is a placeholder`);
+  }
+  assert.doesNotMatch(html, /facebook\.com|linkedin\.com/);
+  const styles = read('components', 'booking', 'bookingStyles.ts');
+  assert.match(styles, /@media \(min-width:640px\)\{ \.booking-page \.listing-links\{ grid-template-columns:repeat\(4,minmax\(0,1fr\)\); \} \}/);
+  assert.match(styles, /\.booking-page \.listing-links \.listing-socials\{ flex-direction:row;/);
+  assert.match(styles, /\.booking-page \.listing-social\.is-soon\{ opacity:\.4; cursor:default; \}/);
 });
 
 test('the details and the booking card side by side; the map, reviews and links full width under them', () => {
