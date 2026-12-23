@@ -42,7 +42,8 @@ test('the card: a rule under the location, the price row across the whole panel'
   // The details sit under a 4:3 photo, never over it.
   assert.match(styles, /\.card\{[^}]*display:flex; flex-direction:column;/);
   assert.doesNotMatch(styles, /aspect-ratio:1 \/ 0\.95/, 'the card is as tall as its photo and details');
-  assert.match(styles, /\.card-media\{ position:relative; flex:none; aspect-ratio:4 \/ 3;/);
+  assert.match(styles, /\.card-media\{\s*position:relative; flex:none; aspect-ratio:4 \/ 3;/);
+  assert.match(styles, /\.card-media\{[^}]*border-radius:0 0 var\(--mkt-card-radius\) var\(--mkt-card-radius\);/, 'the photo curves where it meets the details');
   assert.match(styles, /\.card-body\{\s*flex:1 1 auto; display:flex; flex-wrap:wrap; align-items:flex-start; align-content:flex-start;/);
   assert.doesNotMatch(styles, /\.card-body\{[^}]*position:absolute/);
   assert.match(styles, /\.grid\{[^}]*align-items:stretch;/, 'cards in a row share its height');

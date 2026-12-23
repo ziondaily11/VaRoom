@@ -89,7 +89,11 @@ export const listingCardStyles = (scope: string): string => `
     ${scope} .card, ${scope} .card-media img{ transition:none; }
     ${scope} .card:hover, ${scope} .card:active, [data-theme="dark"] ${scope} .card:hover{ transform:none; }
   }
-  ${scope} .card-media{ position:relative; flex:none; aspect-ratio:4 / 3; overflow:hidden; background:var(--mkt-card-placeholder); }
+  /* The photo's foot curves where it meets the details, as the card's corners do. */
+  ${scope} .card-media{
+    position:relative; flex:none; aspect-ratio:4 / 3; overflow:hidden; background:var(--mkt-card-placeholder);
+    border-radius:0 0 var(--mkt-card-radius) var(--mkt-card-radius);
+  }
   ${scope} .card-media img, ${scope} .card-video{ width:100%; height:100%; object-fit:cover; display:block; }
   /* Loading keeps the photo's 4:3 size (the shared rule above sizes it to its parent). */
   ${scope} .card-media.is-loading{ height:auto; padding:0; }
