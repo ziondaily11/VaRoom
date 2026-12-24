@@ -14,7 +14,8 @@ const PUBLIC_PAGES = new Set([
 
 export default function LazyGoogleOneTap() {
   const { status } = useAuth();
-  const wanted = status === 'signed-out' && PUBLIC_PAGES.has(useRouter().pathname);
+  const { pathname } = useRouter();
+  const wanted = status === 'signed-out' && PUBLIC_PAGES.has(pathname);
   const [loaded, setLoaded] = useState(false);
   useEffect(() => { if (wanted) setLoaded(true); }, [wanted]);
   return loaded ? <GoogleOneTap wanted={wanted} /> : null;
